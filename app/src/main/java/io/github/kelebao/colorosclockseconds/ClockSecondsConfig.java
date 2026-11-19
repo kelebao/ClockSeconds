@@ -283,6 +283,8 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
             "io.github.kelebao.colorosclockseconds.action.PONG_MODULE";
     /** Secure 键：模块注入 SystemUI 时写入心跳（格式 `时间戳|versionName|versionCode`），供设置页兜底判定。 */
     public static final String MODULE_ACTIVE_KEY = "coloros_clock_seconds_active";
+    /** Secure key: legacy hook detected LSPosed/libxposed API level (>=102 means API 102 support; -1 = unknown). */
+    public static final String LSPOSED_API_LEVEL_KEY = "coloros_clock_seconds_lsposed_api_level";
     /** String extra：PONG 回传的模块版本名。 */
     public static final String EXTRA_MODULE_VERSION = "module_version";
     /** int extra：PONG 回传的模块 versionCode。 */
@@ -326,6 +328,30 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     public static String readActiveHeartbeat(ContentResolver resolver) {
         String v = Settings.Secure.getString(resolver, MODULE_ACTIVE_KEY);
         return v == null ? "" : v;
+    }
+
+    /** 读取 hook 检测到的 LSPosed API level；未写入或读取失败返回 -1。 */
+    public static int getLsposedApiLevel(ContentResolver resolver) {
+        if (resolver == null) {
+            return -1;
+        }
+        try {
+            return Settings.Secure.getInt(resolver, LSPOSED_API_LEVEL_KEY, -1);
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
+    /** 由 SystemUI 进程内的 hook 发布检测到的 API level（SystemUI 持有写入权限）。 */
+    public static void setLsposedApiLevel(ContentResolver resolver, int apiLevel) {
+        if (resolver == null) {
+            return;
+        }
+        try {
+            Settings.Secure.putInt(resolver, LSPOSED_API_LEVEL_KEY, apiLevel);
+        } catch (Throwable ignored) {
+            // 非 SystemUI 进程无写入权限，忽略。
+        }
     }
 
     /** 解析心跳时间戳（毫秒）；格式错误或为空返回 0。 */

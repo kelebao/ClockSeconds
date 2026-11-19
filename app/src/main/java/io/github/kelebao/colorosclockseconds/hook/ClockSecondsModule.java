@@ -2570,6 +2570,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return (int) (dp * context.getResources().getDisplayMetrics().density + 0.5f);
     }
 
+    /** 发布当前框架的 Xposed API level，供 legacy 设置页判断能否升级到 API 102 版本。 */
+    private static void publishLsposedApiLevel(ContentResolver cr) {
+        int apiLevel = -1;
+        try {
+            apiLevel = XposedBridge.getXposedVersion();
+        } catch (Throwable ignored) {
+            // 框架不提供该 API 时保持 -1，设置页不显示升级卡。
+        }
+        try {
+            ClockSecondsConfig.setLsposedApiLevel(cr, apiLevel);
+        } catch (Throwable ignored) {
+            // 写入失败不影响显秒主流程。
+        }
+    }
+
     /** 进程内首次需要判断显秒状态时，读一次 {@code Settings.Secure} 并缓存（之后不再每次读）。 */
     private static void ensureStateLoaded(View view) {
         if (sStateLoaded) {
@@ -2580,6 +2595,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return;
         }
         try {
+            // 发布当前框架 API level（legacy 旧 bridge / modern 兼容层转发 libxposed）。
+            publishLsposedApiLevel(context.getContentResolver());
             sSecondsEnabled = ClockSecondsConfig.isEnabled(context.getContentResolver());
             // 通知栏时钟开关也在这里读一次：面板时钟的 setText 分支早于 configureClockView，
             // 必须在第一帧之前就知道开关状态（否则要等用户动一次颜色才生效）。

@@ -28,6 +28,19 @@ public final class XposedBridge {
         sApi = api;
     }
 
+    /** 供 ClockSecondsModule 发布检测值：modern 框架直接上报 libxposed API level。 */
+    public static int getXposedVersion() {
+        XposedInterface api = sApi;
+        if (api == null) {
+            return -1;
+        }
+        try {
+            return api.getApiVersion();
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
     public static void log(String text) {
         XposedInterface api = sApi;
         if (api != null) {

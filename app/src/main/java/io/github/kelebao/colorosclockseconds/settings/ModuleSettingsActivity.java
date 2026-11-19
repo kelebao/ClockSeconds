@@ -109,7 +109,8 @@ public final class ModuleSettingsActivity extends Activity {
     private static final String PREFS_NAME = "clock_seconds_settings";
     private static final String KEY_AUTO_UPDATE = "auto_update";
     private static final String PREF_SEEN_INTRO = "seen_intro";
-    private static final String PREF_SEEN_API102_INSTALL = "seen_api102_notice_install";
+    /** 每次安装后 API 102 升级提示只弹一次的记账键（值为该次安装的 lastUpdateTime）。 */
+    private static final String PREF_SEEN_API102_INSTALL = "seen_api102_notice_install_at";
 
     /**
      * 每一位数字可选的颜色（第一项为默认红）。
@@ -460,7 +461,7 @@ public final class ModuleSettingsActivity extends Activity {
         reconcileLauncherIcon();
         refreshStatus();
         maybeShowIntro();
-        maybeShowApi102LegacyNotice();   // U-20261119: legacy 每次安装后进入模块界面提示一次 API 102 版本
+        maybeShowApi102Notice();
         maybeAutoCheckUpdate();
     }
 
@@ -768,6 +769,7 @@ public final class ModuleSettingsActivity extends Activity {
         buildHeader(root);
         // 双版本共存提醒放在最顶部：两份同时 hook 时任何设置都不可信。
         buildDualInstallCard(root);
+
         buildActivationCard(root);
         buildPreviewCard(root);
         buildStatsRow(root);
@@ -7112,21 +7114,41 @@ public final class ModuleSettingsActivity extends Activity {
                 .show();
     }
 
-    /** U-20261119: legacy 包每次安装后首次进入模块界面提示一次 API 102 版本（modern 不提示）。 */
-    private void maybeShowApi102LegacyNotice() {
-        if (!"legacy".equals(BuildConfig.FLAVOR)) return;
-        long installTime;
+    /**
+     * legacy 包且检测到本机 LSPosed/libxposed API ≥ 102 时，每装一次（含同版本覆盖安装）弹一次提示：
+     * 本机支持 API 102，可换用 API 102 版本模块，点「前往 GitHub」跳转下载页。
+     * 记账用本次安装的 lastUpdateTime：同一次安装内只弹一次，重装/升级后 lastUpdateTime 变化会再弹一次；
+     * 检测不到（键缺失 / &lt; 102）绝不打扰。
+     */
+    private void maybeShowApi102Notice() {
+        if (!"legacy".equals(BuildConfig.FLAVOR)) {
+            return;
+        }
+        if (ClockSecondsConfig.getLsposedApiLevel(getContentResolver()) < 102) {
+            return;
+        }
+        long installTime = 0L;
         try {
-            installTime = getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
-        } catch (Throwable ignored) { return; }
+            installTime = getPackageManager()
+                    .getPackageInfo(getPackageName(), 0).lastUpdateTime;
+        } catch (Exception ignored) {
+            // 取不到安装时间就退回按 versionCode 记账，宁可少弹一次也不重复打扰。
+            installTime = BuildConfig.VERSION_CODE;
+        }
         SharedPreferences sp = prefs();
-        if (sp.getLong(PREF_SEEN_API102_INSTALL, -1L) == installTime) return;
+        // 历史版本把该键写成 int，直接 getLong 会抛 ClassCastException，这里按 Number 统一取值。
+        Object seen = sp.getAll().get(PREF_SEEN_API102_INSTALL);
+        long seenAt = seen instanceof Number ? ((Number) seen).longValue() : -1L;
+        if (seenAt == installTime) {
+            return;
+        }
         sp.edit().putLong(PREF_SEEN_API102_INSTALL, installTime).apply();
         new AlertDialog.Builder(this)
                 .setTitle(R.string.settings_api102_notice_title)
                 .setMessage(R.string.settings_api102_notice_msg)
-                .setPositiveButton(R.string.settings_api102_notice_open, (d, w) -> openUrl(REPO_URL + "/releases"))
-                .setNegativeButton(android.R.string.ok, null)
+                .setPositiveButton(R.string.settings_api102_notice_open,
+                        (d, w) -> openUrl(REPO_URL + "/releases"))
+                .setNegativeButton(R.string.update_later, null)
                 .show();
     }
 
