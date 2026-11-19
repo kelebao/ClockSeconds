@@ -1559,6 +1559,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             root.put("lastTouchY", (int) sLastTouchY);
             root.put("lastTouchTime", sLastTouchTime);
             root.put("lastHit", sLastHit);
+            Rect lastText = clockTextOnScreen(sClockView);
+            boolean lastOnText = !lastText.isEmpty()
+                    && lastText.contains((int) sLastTouchX, (int) sLastTouchY);
+            root.put("lastTouchOnText", lastOnText);
+            root.put("lastTouchTextIndex", clockTextIndexAt(sClockView, sLastTouchX));
             // 机型 / 版本 / 识别状态（vc357）：用户反馈「某 ROM 不上色」时，这些字段是判断
             // 「没识别到」还是「识别了但被洗色」的关键，避免再来回问机型。
             root.put("appVersion", BuildConfig.VERSION_NAME);
@@ -1646,6 +1651,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             pr.put("pickedKey", best != null ? clockKey(best) : "null");
             pr.put("pickedLabel", best != null ? clockLabel(best) : "null");
             pr.put("pickedEmpty", best == null);
+            pr.put("hitArea", tappableClockArea().flattenToString());
+            Rect textBounds = clockTextOnScreen(best != null ? best : sClockView);
+            pr.put("textLeft", textBounds.left);
+            pr.put("textRight", textBounds.right);
+            pr.put("textWidth", textBounds.width());
+            pr.put("text", best != null && best.getText() != null ? best.getText().toString() : "");
             root.put("pick", pr);
 
             // 颜色/span 体检：检查模块实际接管的状态栏时钟文本是否还带「小时颜色」span。
@@ -2576,6 +2587,71 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    /** 文字实际绘制范围（屏幕坐标）。某些 ROM 的 TextView 宽度不包含追加的秒数，右半段画在控件外。 */
+    private static Rect clockTextOnScreen(TextView tv) {
+        Rect out = new Rect();
+        if (tv == null) {
+            return out;
+        }
+        try {
+            int[] loc = new int[2];
+            tv.getLocationOnScreen(loc);
+            CharSequence cs = tv.getText();
+            android.text.Layout layout = tv.getLayout();
+            float left = 0f, right = 0f, top = 0f, bottom = 0f;
+            if (layout != null && layout.getLineCount() > 0) {
+                left = Float.MAX_VALUE;
+                right = -Float.MAX_VALUE;
+                top = Float.MAX_VALUE;
+                bottom = -Float.MAX_VALUE;
+                for (int i = 0; i < layout.getLineCount(); i++) {
+                    left = Math.min(left, layout.getLineLeft(i));
+                    right = Math.max(right, layout.getLineRight(i));
+                    top = Math.min(top, layout.getLineTop(i));
+                    bottom = Math.max(bottom, layout.getLineBottom(i));
+                }
+            } else {
+                right = cs == null ? 0f : tv.getPaint().measureText(cs.toString());
+                bottom = tv.getLineHeight();
+            }
+            int pl = tv.getPaddingLeft();
+            int pt = tv.getPaddingTop();
+            out.set(loc[0] + pl + (int) left, loc[1] + pt + (int) top,
+                    loc[0] + pl + (int) (right + 0.999f), loc[1] + pt + (int) (bottom + 0.999f));
+            if (out.right <= out.left) {
+                out.right = out.left + 1;
+            }
+        } catch (Throwable ignored) {
+            // 读不到文字布局就退回空矩形，热区仍按 View 边界
+        }
+        return out;
+    }
+
+    /** 最近一次点击落在时钟文字的第几个字符（0-based，-1=无法判定），用于区分右半段点空。 */
+    private static int clockTextIndexAt(TextView tv, float rawX) {
+        if (tv == null || rawX < 0) {
+            return -1;
+        }
+        try {
+            CharSequence cs = tv.getText();
+            if (cs == null) {
+                return -1;
+            }
+            int[] loc = new int[2];
+            tv.getLocationOnScreen(loc);
+            float x = rawX - loc[0] - tv.getPaddingLeft();
+            android.text.Layout layout = tv.getLayout();
+            if (layout == null || layout.getLineCount() == 0) {
+                float w = tv.getPaint().measureText(cs.toString());
+                return x >= 0 && x <= w ? Math.min(cs.length(), (int) (x / Math.max(1f, w / cs.length()))) : -1;
+            }
+            int idx = layout.getOffsetForHorizontal(0, Math.max(0f, x));
+            return Math.max(0, Math.min(cs.length(), idx));
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
     /**
      * 时钟的可点击热区：在真实时钟矩形外侧扩一圈
      * （左右 16dp、上 6dp、下 18dp，下沿夹到状态栏高度内，避免抢走应用内手势）。
@@ -2598,6 +2674,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 out.right = right + mx;
                 out.top = Math.max(0, top - floatDp(ctx, 6));
                 out.bottom = bottom + floatDp(ctx, 18);
+                // vc358：文字可能画在 View 边界之外（MIUI/HyperOS 追加秒数后常见），热区必须覆盖真实文字。
+                Rect text = clockTextOnScreen(sClockView);
+                if (!text.isEmpty()) {
+                    int pad = floatDp(ctx, 6);
+                    out.left = Math.max(0, Math.min(out.left, text.left - pad));
+                    out.right = Math.max(out.right, text.right + pad);
+                    int sw = ctx.getResources().getDisplayMetrics().widthPixels;
+                    if (sw > 0 && out.right > sw) {
+                        out.right = sw;
+                    }
+                }
                 int bar = statusBarHeight(ctx);
                 if (bar > 0 && out.bottom > bar) {
                     out.bottom = bar;

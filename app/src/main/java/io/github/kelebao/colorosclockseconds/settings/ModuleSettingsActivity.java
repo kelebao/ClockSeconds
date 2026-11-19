@@ -4306,6 +4306,10 @@ public final class ModuleSettingsActivity extends Activity {
                 // 掉色优先于「点击没命中」：跨机型反馈里最常见的就是「时间能走但不变色」。
                 conclusion = "时钟已识别、秒数正常，但颜色被系统洗掉了（掉色）。"
                         + "请把这份诊断发给开发者，并按【环境与版本】里的机型补适配。";
+            } else if (!lastHit && d.optBoolean("lastTouchOnText", false)) {
+                // vc358：右半段时间点不中——点在文字上却没进热区，命中区比文字窄，需看热区对比。
+                conclusion = "点在时间文字上，但没进模块热区：时钟 View 宽度比实际文字窄，右半段点空。"
+                        + "请看【点击热区】对比，把诊断回传即可按实测文字宽度修。";
             } else if (!lastHit) {
                 conclusion = "状态栏时钟识别正常，但上次点击没落在时钟上。点时间时请按准「时:分」数字区域。";
             } else {
@@ -4329,7 +4333,22 @@ public final class ModuleSettingsActivity extends Activity {
             }
             sb.append("点击手势：")
                     .append(gesture == ClockSecondsConfig.GESTURE_CLICK ? "单击" : "双击").append("\n");
-            sb.append("显秒：").append(secondsOn ? "已开启" : "已关闭").append("\n\n");
+            sb.append("显秒：").append(secondsOn ? "已开启" : "已关闭").append("\n");
+            if (pick != null) {
+                String textRect = "横向 " + pick.optInt("textLeft", -1) + "~" + pick.optInt("textRight", -1)
+                        + "（宽 " + pick.optInt("textWidth", -1) + "）";
+                sb.append("文字绘制：").append(textRect).append("\n");
+                sb.append("点击热区：").append(plainRect(pick.optString("hitArea", ""))).append("\n");
+                String txt = pick.optString("text", "");
+                if (!txt.isEmpty()) {
+                    sb.append("当前文本：").append(txt).append("\n");
+                }
+                if (d.has("lastTouchOnText")) {
+                    sb.append("上次点击是否落在文字上：").append(d.optBoolean("lastTouchOnText", false) ? "是" : "否")
+                            .append("，字符位置=").append(d.optInt("lastTouchTextIndex", -1)).append("\n");
+                }
+            }
+            sb.append("\n");
 
             // 颜色体检：直接判断小时颜色是否还在（ColorOS 17 掉色可一眼看出，无需抓日志）
             JSONObject cc = d.optJSONObject("colorCheck");
