@@ -380,8 +380,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     // 否则面板时钟的接管理由要等状态栏时钟先跑一次 configureClockView 才成立。
                     ensureStateLoaded(view);
                     // 缓存系统原始文本（追加的秒继承系统时钟文字色），供 writeTime 在其后追加秒。
-                    final boolean barClock = isStatusBarClock(view);
-                    final boolean qsClock = !barClock && sQsClockOn && isQsClock(view);
+                    // 日期行防护（vc357）：小米/澎湃等 ROM 的「11月19日 星期四」日期 TextView 与状态栏
+                    // 时钟同类（statusbar.views.MiuiClock），会被内置规则误判成时钟，进而被追加秒数
+                    // 变成「周四:41」（用户反馈）。这里按「本次系统写入的文本」再做一次否决：
+                    // 含 月/日/周/星期/年 且不是纯时间形态的，一律不当时钟。
+                    CharSequence sysArg = (param.args != null && param.args.length > 0
+                            && param.args[0] instanceof CharSequence)
+                            ? (CharSequence) param.args[0] : null;
+                    final boolean dateLike = isDateLikeText(sysArg);
+                    final boolean barClock = !dateLike && isStatusBarClock(view);
+                    final boolean qsClock = !barClock && !dateLike && sQsClockOn && isQsClock(view);
                     if ((barClock || qsClock) && param.args != null && param.args.length > 0
                             && param.args[0] instanceof CharSequence) {
                         BASE_TEXT.put(view, (CharSequence) param.args[0]);
@@ -462,7 +470,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     TextView view = (TextView) param.thisObject;
                     // 三星自绘：数字位 onDraw 时必然已布局（可做位置判断），作为安装触发点；
                     // 同时把系统数字位的当前文字色同步给自绘时钟（状态栏明暗切换时跟随）。
-                    if (isStatusBarClock(view)) {
+                    if (isStatusBarClock(view) && !isDateLikeText(view.getText())) {
                         // onDraw 时视图必然已布局（width/height > 0），此时刷新边界最可靠：
                         // configureClockView 在 setText 时缓存，彼时视图可能尚未布局，
                         // bounds 全 0 → 长按命中区为空 → 长按无反应（C16 实测复现）。
@@ -473,7 +481,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         if (secondsOn()) {
                             refreshClock(view);
                         }
-                    } else if (sQsClockOn && isQsClock(view)) {
+                    } else if (sQsClockOn && !isDateLikeText(view.getText()) && isQsClock(view)) {
                         // 下拉面板时钟：面板展开时系统不一定会再 setText（文本没变），
                         // 所以在绘制时兜一次「首次接管」；ticker 已在跑时什么都不做。
                         if (isClockEnabled(view) && secondsOn()
@@ -948,6 +956,30 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return cn.contains("controlcenter") || cn.contains("notificationshade")
                 || cn.contains("notificationpanel") || cn.contains("notificationstack")
                 || cn.contains("shade");
+    }
+
+    /**
+     * 文本是否像「日期行」而不是时钟：含 年/月/日/周/星期 且不是纯 HH:mm(:ss) 形态。
+     *
+     * <p>小米 HyperOS / MIUI 通知栏与锁屏的日期行（如「11月19日 星期四」）与状态栏时钟同类，
+     * 会被内置识别规则误判成时钟 → 被追加秒数后显示成「周四:41」。真正的时钟文本不会出现
+     * 这些中文字，因此按文本否决最稳，且不依赖各版本不同的资源名 / 容器类名。</p>
+     */
+    private static boolean isDateLikeText(CharSequence text) {
+        if (text == null) {
+            return false;
+        }
+        String s = text.toString();
+        if (s.isEmpty() || s.length() > 48) {
+            return false;
+        }
+        // 纯时间形态（可带秒、可带上下午前缀）不可能是日期行。
+        // 只要文本里出现过「数字:数字」就是时钟（含我们追加的「周四」后缀），不能当日期行。
+        if (s.matches(".*\\d{1,2}[:：]\\d{2}.*")) {
+            return false;
+        }
+        return s.contains("月") || s.contains("日") || s.contains("周")
+                || s.contains("星期") || s.contains("年");
     }
 
     /** 文本是否长得像时钟（HH:mm / HH:mm:ss，允许前后缀）。 */
@@ -1527,6 +1559,23 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             root.put("lastTouchY", (int) sLastTouchY);
             root.put("lastTouchTime", sLastTouchTime);
             root.put("lastHit", sLastHit);
+            // 机型 / 版本 / 识别状态（vc357）：用户反馈「某 ROM 不上色」时，这些字段是判断
+            // 「没识别到」还是「识别了但被洗色」的关键，避免再来回问机型。
+            root.put("appVersion", BuildConfig.VERSION_NAME);
+            root.put("appVersionCode", BuildConfig.VERSION_CODE);
+            root.put("manufacturer", Build.MANUFACTURER);
+            root.put("brand", Build.BRAND);
+            root.put("model", Build.MODEL);
+            root.put("display", Build.DISPLAY);
+            root.put("sdk", Build.VERSION.SDK_INT);
+            root.put("xiaomi", isXiaomiDevice());
+            root.put("oplus", isOplusDevice());
+            root.put("customRule", sCustomRule);
+            root.put("qsClockOn", sQsClockOn);
+            root.put("markOn", sMarkOn);
+            root.put("gradientOn", sGradientOn);
+            root.put("selfDisabled", sSelfDisabled);
+            root.put("errorCount", sErrorCount);
 
             // 候选时钟清单（每个命中「数字:数字」时间格式的非排除 TextView）。
             org.json.JSONArray arr = new org.json.JSONArray();
@@ -1565,6 +1614,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     o.put("enabled", en);
                     o.put("configured", conf);
                     o.put("picked", (v == sClockView));
+                    // 候选原文 + 是否日期行（vc357）：判断「日期行被追加秒数」「时钟没识别」
+                    // 都靠这两个字段，之前的诊断只有资源名和类名，看不到实际文本。
+                    CharSequence vt = v.getText();
+                    String vtext = vt == null ? "" : vt.toString().replace("\u200B", "");
+                    if (vtext.length() > 24) {
+                        vtext = vtext.substring(0, 24);
+                    }
+                    o.put("text", vtext);
+                    o.put("dateLike", isDateLikeText(vt));
+                    o.put("customMatch", !sCustomRule.isEmpty()
+                            && resourceName(v).contains(sCustomRule));
                     arr.put(o);
                     if (sb && laid) {
                         statusBarCount++;

@@ -11,6 +11,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -332,6 +334,8 @@ public final class ModuleSettingsActivity extends Activity {
     };
     /** 诊断是否在途（结果广播或超时兜底，只收尾一次）。 */
     private boolean mDiagPending;
+    /** 最近一次诊断的原始 JSON，供「复制诊断结果」一键回传。 */
+    private String mDiagJson = "";
     /** 诊断超时兜底：模块未就绪时避免一直停在「诊断中…」。 */
     private final Runnable mDiagTimeout = () -> {
         if (mDiagPending && mDiagView != null) {
@@ -775,11 +779,10 @@ public final class ModuleSettingsActivity extends Activity {
         buildStatsRow(root);
         buildColorCard(root);
         buildDisplayCard(root);
-        // 时钟探测（测试）与诊断与工具两张卡片仅用于排查问题，留 debug/probe 版；发布版不需要。
-        if (BuildConfig.DEBUG) {
-            buildClockTestCard(root);
-            buildDiagnosticCard(root);
-        }
+        // vc357：诊断卡在正式版也开放——跨机型（OriginOS / 澎湃OS / MIUI）不上色、日期行被追加秒数
+        // 只能靠用户在本机一键诊断回传，之前 debug-only 导致外部用户无法自助取证。
+        buildClockTestCard(root);
+        buildDiagnosticCard(root);
         buildUpdateCard(root);
         buildAboutCard(root);
         buildPrimaryButton(root);
@@ -3973,6 +3976,29 @@ public final class ModuleSettingsActivity extends Activity {
         mDiagView.setText("点「运行诊断」查看结果。");
         card.addView(mDiagView);
 
+        // 一键复制：用户把诊断结果粘贴到反馈里即可，不必抓 logcat / root。
+        TextView copyBtn = pillButton("复制诊断结果");
+        LinearLayout.LayoutParams cpLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cpLp.topMargin = dp(8);
+        copyBtn.setLayoutParams(cpLp);
+        copyBtn.setOnClickListener(v -> {
+            if (mDiagJson.isEmpty()) {
+                Toast.makeText(this, "请先点「运行诊断」", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(ClipData.newPlainText("ClockSeconds 诊断", mDiagJson));
+                Toast.makeText(this, "诊断结果已复制，可直接粘贴发给我", Toast.LENGTH_SHORT).show();
+            } catch (Throwable t) {
+                Toast.makeText(this, "复制失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
+            }
+        });
+        copyBtn.setClipToOutline(true);
+        mPressTilt.register(copyBtn, 0xFFFFFFFF);
+        card.addView(copyBtn);
+
         root.addView(card);
     }
 
@@ -4227,10 +4253,26 @@ public final class ModuleSettingsActivity extends Activity {
         }
         try {
             JSONObject d = new JSONObject(json);
+            mDiagJson = json;
             StringBuilder sb = new StringBuilder();
             String doneTime = new java.text.SimpleDateFormat("HH:mm:ss",
                     java.util.Locale.getDefault()).format(new java.util.Date());
             sb.append("✅ 诊断完成 ").append(doneTime).append("\n\n");
+            sb.append("【环境与版本】\n");
+            sb.append("应用：").append(d.optString("appVersion", "?")).append(" (vc")
+                    .append(d.optInt("appVersionCode", 0)).append(")\n");
+            sb.append("设备：").append(d.optString("manufacturer", "?")).append(" ")
+                    .append(d.optString("brand", "?")).append(" ").append(d.optString("model", "?"))
+                    .append(" / Android ").append(d.optInt("sdk", 0)).append("\n");
+            sb.append("系统：").append(d.optString("display", "?")).append("\n");
+            sb.append("小米系=").append(d.optBoolean("xiaomi", false) ? "是" : "否")
+                    .append("，OPlus系=").append(d.optBoolean("oplus", false) ? "是" : "否")
+                    .append("，自定义识别名=").append(d.optString("customRule", "无")).append("\n");
+            if (d.optBoolean("selfDisabled", false)) {
+                sb.append("⚠ 模块自保护已触发（hook 异常 ").append(d.optInt("errorCount", 0))
+                        .append(" 次）：本模块逻辑已暂停，重启手机后重试。\n");
+            }
+            sb.append("\n");
 
             int n = d.optInt("candidateCount", 0);
             int sbLaid = d.optInt("statusBarLaidCount", 0);
@@ -4348,6 +4390,16 @@ public final class ModuleSettingsActivity extends Activity {
                         sb.append("（状态栏）");
                     }
                     sb.append(o.optBoolean("enabled") ? " — 已启用" : " — 已关闭").append("\n");
+                    String ctext = o.optString("text", "");
+                    if (!ctext.isEmpty()) {
+                        sb.append("    文本：[").append(ctext).append("]\n");
+                    }
+                    if (o.optBoolean("dateLike")) {
+                        sb.append("    已按日期行排除（不会追加秒）\n");
+                    }
+                    if (o.optBoolean("customMatch")) {
+                        sb.append("    命中自定义识别名\n");
+                    }
                 }
             }
             mDiagView.setText(sb.toString());
