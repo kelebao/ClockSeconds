@@ -911,6 +911,115 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    /** vc360：通知栏时钟识别来源，便于区分「没识别」与「识别了但掉色」。 */
+    private static String qsMatchReason(TextView view) {
+        try {
+            String name = resourceName(view);
+            if ("qs_footer_clock".equals(name) || "oplus_qs_clock".equals(name)) {
+                return "resource:" + name;
+            }
+            String cls = view.getClass().getName();
+            if (cls.toLowerCase(Locale.ROOT).contains("qsclock")) {
+                return "class:" + cls;
+            }
+            if (isXiaomiShadeClock(view)) {
+                return "xiaomi-shade";
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    /**
+     * vc360：把 TextView 当前文本上的颜色 span 状态整理成诊断 JSON。
+     * stage="status" 表示状态栏；stage="qs" 表示通知栏/下拉面板。
+     */
+    private static org.json.JSONObject colorStateJson(TextView view, ContentResolver cr, String stage) {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            o.put("stage", stage == null ? "" : stage);
+            if (view == null) {
+                o.put("applicable", false);
+                o.put("state", "no_view");
+                return o;
+            }
+            o.put("applicable", true);
+            CharSequence ct = view.getText();
+            String text = ct == null ? "" : ct.toString().replace("\u200B", "");
+            boolean isSpanned = ct instanceof Spanned;
+            boolean hasSpan = false, hasGradientSpan = false;
+            int spanColor = -1, spanStart = -1, spanEnd = -1;
+            if (isSpanned) {
+                Spanned sp = (Spanned) ct;
+                ForegroundColorSpan[] fs = sp.getSpans(0, sp.length(), ForegroundColorSpan.class);
+                if (fs.length > 0) {
+                    hasSpan = true;
+                    spanColor = fs[0].getForegroundColor();
+                    spanStart = sp.getSpanStart(fs[0]);
+                    spanEnd = sp.getSpanEnd(fs[0]);
+                }
+                GradientTextSpan[] gs = sp.getSpans(0, sp.length(), GradientTextSpan.class);
+                if (gs.length > 0) {
+                    hasGradientSpan = true;
+                    if (!hasSpan) {
+                        spanStart = sp.getSpanStart(gs[0]);
+                        spanEnd = sp.getSpanEnd(gs[0]);
+                    }
+                }
+            }
+            int[] expected = ClockSecondsConfig.getDigitColors(cr);
+            boolean needsColor = false;
+            if (expected != null) {
+                for (int c : expected) {
+                    if (c != ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
+                        needsColor = true;
+                        break;
+                    }
+                }
+            }
+            boolean enabled = isClockEnabled(view);
+            boolean hourColorOn = ClockSecondsConfig.isHourColorEnabled(cr);
+            boolean qs = "qs".equals(stage);
+            String state;
+            if (qs && !sQsClockOn) {
+                state = "qs_off";
+            } else if (!enabled) {
+                state = "disabled";
+            } else if (!hourColorOn) {
+                state = "hour_color_off";
+            } else if (!needsColor) {
+                state = "follow_only";
+            } else if (!isSpanned) {
+                state = "stripped";
+            } else if (!hasSpan && !hasGradientSpan) {
+                state = "no_span";
+            } else if (hasGradientSpan) {
+                state = "ok_gradient";
+            } else {
+                state = "ok";
+            }
+            o.put("state", state);
+            o.put("isSpanned", isSpanned);
+            o.put("hasColorSpan", hasSpan);
+            o.put("hasGradientSpan", hasGradientSpan);
+            o.put("spanColor", spanColor);
+            o.put("spanStart", spanStart);
+            o.put("spanEnd", spanEnd);
+            o.put("needsAppliedColor", needsColor);
+            o.put("hourColorEnabled", hourColorOn);
+            o.put("viewTextColor", view.getCurrentTextColor());
+            o.put("expectedColor", expected != null && expected.length > 0 ? expected[0] : -1);
+            o.put("expectedDigitColors", java.util.Arrays.toString(expected));
+            o.put("text", text.length() > 16 ? text.substring(0, 16) : text);
+        } catch (Throwable t) {
+            try {
+                o.put("error", String.valueOf(t));
+            } catch (Throwable ignored) {
+            }
+        }
+        return o;
+    }
+
     // ==================================================================
     // 小米 HyperOS 3 适配：状态栏小钟 + 下拉通知栏大钟
     // ==================================================================
@@ -1160,6 +1269,96 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** 见过并接管的全部面板时钟实例（弱引用，面板回收后自动消失）。 */
     private static final java.util.Set<TextView> QS_CLOCKS =
             Collections.newSetFromMap(new WeakHashMap<TextView, Boolean>());
+
+    /**
+     * vc360：通知栏时钟最近一次上色后的体检快照。面板收起后 View 可能被回收，
+     * 但诊断卡仍需要看到「刚才下拉时到底有没有颜色 span」，故按时钟 key 保留短历史。
+     */
+    private static final java.util.Map<String, org.json.JSONObject> QS_COLOR_SNAPSHOTS =
+            Collections.synchronizedMap(new java.util.LinkedHashMap<String, org.json.JSONObject>());
+
+    /** vc360：记住一次通知栏上色结果，供面板收起后的诊断回传。 */
+    private static void rememberQsColorState(TextView view, ContentResolver cr, String stage) {
+        if (view == null || !sQsClockOn || !isQsClock(view)) {
+            return;
+        }
+        try {
+            org.json.JSONObject snap = colorStateJson(view, cr, "qs");
+            snap.put("stage", stage);
+            snap.put("at", System.currentTimeMillis());
+            String key = clockKey(view);
+            snap.put("key", key);
+            snap.put("label", clockLabel(view));
+            snap.put("res", resourceName(view));
+            snap.put("cls", view.getClass().getName());
+            snap.put("qsMatch", qsMatchReason(view));
+            synchronized (QS_COLOR_SNAPSHOTS) {
+                QS_COLOR_SNAPSHOTS.put(key, snap);
+                while (QS_COLOR_SNAPSHOTS.size() > 24) {
+                    java.util.Iterator<String> it = QS_COLOR_SNAPSHOTS.keySet().iterator();
+                    if (!it.hasNext()) {
+                        break;
+                    }
+                    it.next();
+                    it.remove();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** vc360：把单个通知栏时钟视图打包成诊断项。 */
+    private static org.json.JSONObject qsClockJson(TextView view, ContentResolver cr,
+                                                   String source, java.util.Set<TextView> seen) {
+        if (view == null || (seen != null && !seen.add(view))) {
+            return null;
+        }
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            int[] loc = new int[2];
+            view.getLocationOnScreen(loc);
+            o.put("source", source);
+            o.put("key", clockKey(view));
+            o.put("label", clockLabel(view));
+            o.put("res", resourceName(view));
+            o.put("cls", view.getClass().getName());
+            ViewParent p = view.getParent();
+            o.put("parent", p != null ? p.getClass().getName() : "?");
+            o.put("w", view.getWidth());
+            o.put("h", view.getHeight());
+            o.put("x", loc[0]);
+            o.put("y", loc[1]);
+            o.put("attached", view.isAttachedToWindow());
+            o.put("shown", view.isShown());
+            o.put("live", isLiveQsClock(view));
+            o.put("enabled", isClockEnabled(view));
+            synchronized (QS_CLOCKS) {
+                o.put("inQsSet", QS_CLOCKS.contains(view));
+            }
+            synchronized (QS_CONFIGURED) {
+                o.put("configured", QS_CONFIGURED.contains(view));
+            }
+            String reason = qsMatchReason(view);
+            o.put("qsMatch", reason);
+            o.put("recognized", !reason.isEmpty());
+            CharSequence vt = view.getText();
+            String vtext = vt == null ? "" : vt.toString().replace("\u200B", "");
+            o.put("text", vtext.length() > 24 ? vtext.substring(0, 24) : vtext);
+            Integer misses = GRADIENT_MISSES.get(view);
+            o.put("gradientMisses", misses == null ? 0 : misses);
+            o.put("gradientUnreliable", GRADIENT_UNRELIABLE.contains(view));
+            o.put("colorCheck", colorStateJson(view, cr, "qs"));
+            return o;
+        } catch (Throwable t) {
+            try {
+                org.json.JSONObject err = new org.json.JSONObject();
+                err.put("error", String.valueOf(t));
+                return err;
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+    }
 
 
     // ==================================================================
@@ -1624,6 +1823,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     o.put("attached", attached);
                     o.put("laidOut", laid);
                     o.put("isStatusBar", sb);
+                    boolean qs = isQsClock(v);
+                    String qsReason = qs ? qsMatchReason(v) : "";
+                    o.put("isQsClock", qs);
+                    o.put("qsMatch", qsReason);
                     o.put("enabled", en);
                     o.put("configured", conf);
                     o.put("picked", (v == sClockView));
@@ -1669,70 +1872,70 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             pr.put("text", best != null && best.getText() != null ? best.getText().toString() : "");
             root.put("pick", pr);
 
-            // 颜色/span 体检：检查模块实际接管的状态栏时钟文本是否还带「小时颜色」span。
-            // 用于在 App 内直接判断 ColorOS 17 掉色（span 被系统 setText 重建时洗掉），无需抓 logcat。
-            org.json.JSONObject cc = new org.json.JSONObject();
-            TextView colorClock = sClockView != null ? sClockView : best;
-            boolean hourColorOn = ClockSecondsConfig.isHourColorEnabled(cr);
-            cc.put("hourColorEnabled", hourColorOn);
-            if (colorClock == null) {
-                cc.put("applicable", false);
-                cc.put("state", "no_clock");
-            } else {
-                CharSequence ct = colorClock.getText();
-                String ctText = ct == null ? "" : ct.toString().replace("\u200B", "");
-                boolean isSpanned = ct instanceof Spanned;
-                boolean hasSpan = false, hasGradientSpan = false;
-                int spanColor = -1, spanStart = -1, spanEnd = -1;
-                if (isSpanned) {
-                    Spanned sp = (Spanned) ct;
-                    ForegroundColorSpan[] fs = sp.getSpans(0, sp.length(),
-                            ForegroundColorSpan.class);
-                    if (fs.length > 0) {
-                        hasSpan = true;
-                        spanColor = fs[0].getForegroundColor();
-                        spanStart = sp.getSpanStart(fs[0]);
-                        spanEnd = sp.getSpanEnd(fs[0]);
-                    }
-                    // vc359：渐变模式整串只挂一个 GradientTextSpan，不是逐位 ForegroundColorSpan。
-                    GradientTextSpan[] gs = sp.getSpans(0, sp.length(), GradientTextSpan.class);
-                    if (gs.length > 0) {
-                        hasGradientSpan = true;
-                        if (!hasSpan) {
-                            spanStart = sp.getSpanStart(gs[0]);
-                            spanEnd = sp.getSpanEnd(gs[0]);
-                        }
-                    }
-                }
-                boolean clockEnabled = isClockEnabled(colorClock);
-                String state;
-                if (!clockEnabled) {
-                    state = "disabled";        // 测试卡里已关闭：不接管、不上色（正常）
-                } else if (!hourColorOn) {
-                    state = "hour_color_off";  // 小时颜色总开关关闭：不上色（正常）
-                } else if (!isSpanned) {
-                    state = "stripped";        // 文本被洗成非 Spanned = ColorOS 17 掉色典型
-                } else if (!hasSpan && !hasGradientSpan) {
-                    state = "no_span";         // 是 Spanned 但没有颜色 span = 掉色/未上色
-                } else if (hasGradientSpan) {
-                    state = "ok_gradient";     // vc359：渐变上色正常（整串色带）
-                } else {
-                    state = "ok";
-                }
-                cc.put("applicable", true);
-                cc.put("state", state);
-                cc.put("isSpanned", isSpanned);
-                cc.put("hasColorSpan", hasSpan);
-                cc.put("hasGradientSpan", hasGradientSpan);
-                cc.put("spanColor", spanColor);
-                cc.put("spanStart", spanStart);
-                cc.put("spanEnd", spanEnd);
-                cc.put("expectedColor", ClockSecondsConfig.getDigitColors(cr)[0]);
-                cc.put("expectedDigitColors",
-                        java.util.Arrays.toString(ClockSecondsConfig.getDigitColors(cr)));
-                cc.put("text", ctText.length() > 16 ? ctText.substring(0, 16) : ctText);
-            }
+            // vc360：状态栏颜色体检改为通用颜色状态分析，同时给通知栏复用。
+            org.json.JSONObject cc = colorStateJson(sClockView != null ? sClockView : best, cr, "status");
             root.put("colorCheck", cc);
+
+            // vc360：通知栏（下拉面板）时间掉色专项体检。面板收起后 View 可能被回收，
+            // 所以同时收集「当前还活着的 QS 时钟」和「最近一次上色时的快照」。
+            org.json.JSONArray qsArr = new org.json.JSONArray();
+            java.util.Set<TextView> qsSeen = java.util.Collections.newSetFromMap(
+                    new java.util.IdentityHashMap<TextView, Boolean>());
+            java.util.Set<String> qsKeySeen = new java.util.HashSet<>();
+            java.util.List<TextView> qsViews = new java.util.ArrayList<>();
+            synchronized (QS_CLOCKS) {
+                qsViews.addAll(QS_CLOCKS);
+            }
+            for (WeakReference<TextView> ref : sClockCandidates) {
+                TextView v = ref.get();
+                if (v != null && isQsClock(v)) {
+                    qsViews.add(v);
+                }
+            }
+            for (TextView qv : qsViews) {
+                org.json.JSONObject qo = qsClockJson(qv, cr, "live", qsSeen);
+                if (qo != null) {
+                    qsArr.put(qo);
+                    qsKeySeen.add(qo.optString("key", ""));
+                }
+            }
+            synchronized (QS_COLOR_SNAPSHOTS) {
+                for (java.util.Map.Entry<String, org.json.JSONObject> e : QS_COLOR_SNAPSHOTS.entrySet()) {
+                    if (qsKeySeen.contains(e.getKey())) {
+                        continue;
+                    }
+                    org.json.JSONObject snap = new org.json.JSONObject(e.getValue().toString());
+                    snap.put("source", "snapshot");
+                    qsArr.put(snap);
+                    qsKeySeen.add(e.getKey());
+                }
+            }
+            boolean qsLost = false, qsLive = false, qsUnrecognized = false;
+            for (int qi = 0; qi < qsArr.length(); qi++) {
+                org.json.JSONObject q = qsArr.optJSONObject(qi);
+                if (q == null) {
+                    continue;
+                }
+                org.json.JSONObject qc = q.optJSONObject("colorCheck");
+                String qst = qc == null ? "" : qc.optString("state", "");
+                if ("no_span".equals(qst) || "stripped".equals(qst)) {
+                    qsLost = true;
+                }
+                if (q.optBoolean("live", false)) {
+                    qsLive = true;
+                }
+                if (q.optString("qsMatch", "").isEmpty()) {
+                    qsUnrecognized = true;
+                }
+            }
+            org.json.JSONObject qsCheck = new org.json.JSONObject();
+            qsCheck.put("on", sQsClockOn);
+            qsCheck.put("checked", qsArr.length());
+            qsCheck.put("live", qsLive);
+            qsCheck.put("colorLost", qsLost);
+            qsCheck.put("unrecognized", qsUnrecognized);
+            root.put("qsCheck", qsCheck);
+            root.put("qsColorChecks", qsArr);
 
             // 冒号对齐体检（vc347）：不同 ROM / 字体的冒号字形高度不同，固定抬升比例会偏高或偏低。
             // 这里把当前时钟画笔的字号、字形边界和实际抬升量写进诊断，用户反馈「冒号偏移」时
@@ -1791,6 +1994,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                             + " @(" + (int) sLastTouchX + "," + (int) sLastTouchY + ")"
                             + "，若 hit=false 说明触摸点没落进命中区（边界算错或被面板拦截）。";
                 }
+            }
+            // vc360：通知栏掉色优先级最高——用户反馈的 OriginOS / MIUI 问题发生在下拉面板时钟，
+            // 状态栏正常也不能掩盖通知栏掉色。
+            if (sQsClockOn && qsLost) {
+                verdict = "通知栏时间（下拉面板）已接管，但颜色 span 丢失：这是通知栏掉色。"
+                        + "请把这份诊断回传，按【通知栏时间体检】里的资源名/类名补适配。";
+            } else if (sQsClockOn && qsArr.length() == 0) {
+                verdict = "没有捕获到通知栏时间：请先下拉通知栏停留 3 秒，收起后再点「运行诊断」；"
+                        + "若仍没有，说明面板时钟还没被识别，请看【通知栏时间体检】里的候选。";
+            } else if (sQsClockOn && !qsLive && qsUnrecognized && !qsLost) {
+                verdict = "看到疑似通知栏时间，但没按通知栏规则识别：请看候选的资源名/类名，补进识别规则即可。";
             }
             root.put("verdict", verdict);
         } catch (Throwable t) {
@@ -3002,6 +3216,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // 渐变自愈（二）：连续多次确认自定义 span 被 ROM 的 setText 吞掉后才降级（单次失败可能只是
         // 该视图尚未布局/未 attach，不能据此永久降级，否则正常 ROM 会被误判成「渐变不可靠」）。
         noteGradientResult(view);
+        if (isQsClock(view)) {
+            rememberQsColorState(view, view.getContext().getContentResolver(), "write");
+        }
         if (BuildConfig.DEBUG) {
             // 澎湃3 排查：确认 setText 之后颜色 span 是否真的留在 View 上
             CharSequence cur = view.getText();
@@ -3887,6 +4104,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             logSpans(view, "now");
             scheduleSpanDump(view);
         }
+        if (isQsClock(view)) {
+            rememberQsColorState(view, view.getContext().getContentResolver(), "minute");
+        }
         return code;
     }
 
@@ -4233,6 +4453,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
             }
             noteGradientResult(view);
+            if (isQsClock(view)) {
+                rememberQsColorState(view, view.getContext().getContentResolver(), "force");
+            }
 
         } catch (Throwable ignored) {
             // 兜底绝不崩宿主

@@ -4257,6 +4257,57 @@ public final class ModuleSettingsActivity extends Activity {
         return "no_span".equals(st) || "stripped".equals(st);
     }
 
+    /** vc360：通知栏时钟掉色（no_span / stripped）优先于状态栏结论展示。 */
+    private static boolean isQsColorLost(JSONObject d) {
+        JSONObject q = d.optJSONObject("qsCheck");
+        return q != null && q.optBoolean("colorLost", false);
+    }
+
+    /** vc360：候选里是否存在「看起来像时钟但没识别为通知栏」的视图。 */
+    private static boolean sQsUnrecognizedCandidate(JSONObject d) {
+        org.json.JSONArray arr = d.optJSONArray("candidates");
+        if (arr == null) {
+            return false;
+        }
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject c = arr.optJSONObject(i);
+            if (c != null && !c.optBoolean("isStatusBar", false) && c.optString("qsMatch", "").isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** vc360：把通知栏颜色体检的 state 翻成用户能看懂的话。 */
+    private static String qsColorText(JSONObject c) {
+        String st = c.optString("state", "");
+        if ("ok_gradient".equals(st)) {
+            return "正常 ✓（渐变整串色带）";
+        }
+        if ("ok".equals(st)) {
+            return "正常 ✓（色标 " + colorHex(c.optInt("spanColor", -1)) + "）";
+        }
+        if ("no_span".equals(st)) {
+            return "⚠ 掉色：文本还在，颜色标记没了";
+        }
+        if ("stripped".equals(st)) {
+            return "⚠ 掉色：文本被洗成纯文本";
+        }
+        if ("follow_only".equals(st)) {
+            return "未设自定义色，跟随系统（正常）";
+        }
+        if ("qs_off".equals(st)) {
+            return "通知栏跟随开关未开";
+        }
+        if ("hour_color_off".equals(st)) {
+            return "小时颜色总开关未开";
+        }
+        if ("disabled".equals(st)) {
+            return "测试卡里已关闭该时钟";
+        }
+        return "未知状态：" + st;
+    }
+
     private void renderDiagnostic(String json) {
         if (mDiagView == null) {
             return;
@@ -4314,6 +4365,15 @@ public final class ModuleSettingsActivity extends Activity {
                 conclusion = "状态栏时钟识别正常，但上次点击没落在时钟上。点时间时请按准「时:分」数字区域。";
             } else {
                 conclusion = "一切正常：状态栏时钟已识别，点击能命中。";
+            }
+            if (isQsColorLost(d)) {
+                conclusion = "通知栏时间（下拉面板）识别到了，但颜色在面板里被洗掉了：这是通知栏掉色。"
+                        + "状态栏正常不代表通知栏正常，请把这份诊断回传。";
+            } else if (d.optJSONObject("qsCheck") != null
+                    && d.optJSONObject("qsCheck").optBoolean("on", false)
+                    && d.optJSONObject("qsCheck").optInt("checked", 0) == 0) {
+                conclusion = "没抓到通知栏时间：请下拉通知栏停留 3 秒再收起，然后点「运行诊断」；"
+                        + "仍抓不到就把候选时钟列表回传，补 OriginOS / MIUI 识别规则。";
             }
             sb.append("【结论】\n").append(conclusion).append("\n\n");
 
@@ -4381,6 +4441,51 @@ public final class ModuleSettingsActivity extends Activity {
                     String txt = cc.optString("text", "");
                     if (!txt.isEmpty()) {
                         sb.append("当前文本：").append(txt).append("\n");
+                    }
+                }
+                sb.append("\n");
+            }
+
+            // vc360：通知栏时间（下拉面板）专项体检——OriginOS / MIUI 用户反馈的掉色发生在这里。
+            JSONObject qsCheck = d.optJSONObject("qsCheck");
+            org.json.JSONArray qsArr = d.optJSONArray("qsColorChecks");
+            if (qsCheck != null) {
+                sb.append("【通知栏时间体检】\n");
+                if (!qsCheck.optBoolean("on", false)) {
+                    sb.append("「通知栏时间跟随状态栏」未开启，面板时间由系统自己画（正常）。\n");
+                } else if (qsArr == null || qsArr.length() == 0) {
+                    sb.append("未捕获到面板时钟：请先下拉通知栏停留 3 秒，收起后再点「运行诊断」。\n");
+                } else {
+                    for (int qi = 0; qi < qsArr.length(); qi++) {
+                        JSONObject q = qsArr.optJSONObject(qi);
+                        if (q == null) {
+                            continue;
+                        }
+                        JSONObject qc = q.optJSONObject("colorCheck");
+                        String label = q.optString("label", "");
+                        sb.append("· ").append(label.isEmpty() ? q.optString("key", "?") : label)
+                                .append("（").append(q.optString("source", "?")).append("）");
+                        String match = q.optString("qsMatch", "");
+                        sb.append(match.isEmpty() ? "，未识别" : "，识别=").append(match);
+                        sb.append("，显示=").append(q.optBoolean("shown", false) ? "是" : "否");
+                        sb.append("\n");
+                        sb.append("  res=").append(q.optString("res", "?"))
+                                .append(" cls=").append(q.optString("cls", "?"));
+                        sb.append("\n");
+                        if (qc != null) {
+                            sb.append("  颜色：").append(qsColorText(qc));
+                            sb.append("；span=").append(qc.optInt("spanStart", -1)).append("~")
+                                    .append(qc.optInt("spanEnd", -1));
+                            sb.append("；预期=").append(qc.optString("expectedDigitColors", "?"));
+                            sb.append("\n");
+                        }
+                        String qtext = q.optString("text", "");
+                        if (!qtext.isEmpty()) {
+                            sb.append("  文本：").append(qtext).append("\n");
+                        }
+                    }
+                    if (sQsUnrecognizedCandidate(d)) {
+                        sb.append("  提示：候选里有未识别的时间控件，请回传 res/cls 补规则。\n");
                     }
                 }
                 sb.append("\n");
