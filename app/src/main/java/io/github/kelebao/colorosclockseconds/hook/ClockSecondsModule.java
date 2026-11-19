@@ -1560,9 +1560,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             root.put("lastTouchTime", sLastTouchTime);
             root.put("lastHit", sLastHit);
             Rect lastText = clockTextOnScreen(sClockView);
+            // vc359：Layout 的 line box 上下边界比可见字形/点击热区窄，按 8dp/12dp 容差判定，
+            // 避免「点中且能正常切换」却报「没落在文字上」。
+            float density = sClockView != null
+                    ? sClockView.getResources().getDisplayMetrics().density : 1f;
+            int textTolX = Math.round(8f * density), textTolY = Math.round(12f * density);
+            Rect tolerantText = new Rect(lastText.left - textTolX, lastText.top - textTolY,
+                    lastText.right + textTolX, lastText.bottom + textTolY);
             boolean lastOnText = !lastText.isEmpty()
-                    && lastText.contains((int) sLastTouchX, (int) sLastTouchY);
+                    && tolerantText.contains((int) sLastTouchX, (int) sLastTouchY);
             root.put("lastTouchOnText", lastOnText);
+            root.put("lastTouchTextTolerance", textTolX + "," + textTolY);
             root.put("lastTouchTextIndex", clockTextIndexAt(sClockView, sLastTouchX));
             // 机型 / 版本 / 识别状态（vc357）：用户反馈「某 ROM 不上色」时，这些字段是判断
             // 「没识别到」还是「识别了但被洗色」的关键，避免再来回问机型。
@@ -1656,6 +1664,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             pr.put("textLeft", textBounds.left);
             pr.put("textRight", textBounds.right);
             pr.put("textWidth", textBounds.width());
+            pr.put("textTop", textBounds.top);
+            pr.put("textBottom", textBounds.bottom);
             pr.put("text", best != null && best.getText() != null ? best.getText().toString() : "");
             root.put("pick", pr);
 
@@ -1672,7 +1682,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 CharSequence ct = colorClock.getText();
                 String ctText = ct == null ? "" : ct.toString().replace("\u200B", "");
                 boolean isSpanned = ct instanceof Spanned;
-                boolean hasSpan = false;
+                boolean hasSpan = false, hasGradientSpan = false;
                 int spanColor = -1, spanStart = -1, spanEnd = -1;
                 if (isSpanned) {
                     Spanned sp = (Spanned) ct;
@@ -1684,6 +1694,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         spanStart = sp.getSpanStart(fs[0]);
                         spanEnd = sp.getSpanEnd(fs[0]);
                     }
+                    // vc359：渐变模式整串只挂一个 GradientTextSpan，不是逐位 ForegroundColorSpan。
+                    GradientTextSpan[] gs = sp.getSpans(0, sp.length(), GradientTextSpan.class);
+                    if (gs.length > 0) {
+                        hasGradientSpan = true;
+                        if (!hasSpan) {
+                            spanStart = sp.getSpanStart(gs[0]);
+                            spanEnd = sp.getSpanEnd(gs[0]);
+                        }
+                    }
                 }
                 boolean clockEnabled = isClockEnabled(colorClock);
                 String state;
@@ -1693,8 +1712,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     state = "hour_color_off";  // 小时颜色总开关关闭：不上色（正常）
                 } else if (!isSpanned) {
                     state = "stripped";        // 文本被洗成非 Spanned = ColorOS 17 掉色典型
-                } else if (!hasSpan) {
+                } else if (!hasSpan && !hasGradientSpan) {
                     state = "no_span";         // 是 Spanned 但没有颜色 span = 掉色/未上色
+                } else if (hasGradientSpan) {
+                    state = "ok_gradient";     // vc359：渐变上色正常（整串色带）
                 } else {
                     state = "ok";
                 }
@@ -1702,6 +1723,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 cc.put("state", state);
                 cc.put("isSpanned", isSpanned);
                 cc.put("hasColorSpan", hasSpan);
+                cc.put("hasGradientSpan", hasGradientSpan);
                 cc.put("spanColor", spanColor);
                 cc.put("spanStart", spanStart);
                 cc.put("spanEnd", spanEnd);

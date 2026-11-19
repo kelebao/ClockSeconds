@@ -4344,8 +4344,11 @@ public final class ModuleSettingsActivity extends Activity {
                     sb.append("当前文本：").append(txt).append("\n");
                 }
                 if (d.has("lastTouchOnText")) {
-                    sb.append("上次点击是否落在文字上：").append(d.optBoolean("lastTouchOnText", false) ? "是" : "否")
-                            .append("，字符位置=").append(d.optInt("lastTouchTextIndex", -1)).append("\n");
+                    sb.append("上次点击是否落在文字上（含边缘容差）：")
+                            .append(d.optBoolean("lastTouchOnText", false) ? "是" : "否")
+                            .append("，字符位置=").append(d.optInt("lastTouchTextIndex", -1))
+                            .append("；文字纵向=").append(pick.optInt("textTop", -1)).append("~")
+                            .append(pick.optInt("textBottom", -1)).append("\n");
                 }
             }
             sb.append("\n");
@@ -4356,7 +4359,9 @@ public final class ModuleSettingsActivity extends Activity {
                 sb.append("【颜色体检】\n");
                 String st = cc.optString("state", "");
                 String msg;
-                if ("ok".equals(st)) {
+                if ("ok_gradient".equals(st)) {
+                    msg = "颜色正常 ✓（渐变上色中，整串色带；逐位色标不适用）";
+                } else if ("ok".equals(st)) {
                     msg = "颜色正常 ✓（十位数带色 " + colorHex(cc.optInt("spanColor", -1)) + "）";
                 } else if ("stripped".equals(st)) {
                     msg = "⚠ 颜色被系统洗掉了（掉色）：文本已变成纯文本，颜色丢失";
