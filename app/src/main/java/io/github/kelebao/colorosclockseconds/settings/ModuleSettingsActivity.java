@@ -4247,6 +4247,16 @@ public final class ModuleSettingsActivity extends Activity {
     }
 
     /** 把 SystemUI 回传的诊断 JSON 渲染成易读文本。 */
+    /** 颜色体检结果是否属于「掉色」（no_span / stripped）——跨机型诊断时优先展示。 */
+    private static boolean isColorLost(JSONObject d) {
+        JSONObject cc = d.optJSONObject("colorCheck");
+        if (cc == null) {
+            return false;
+        }
+        String st = cc.optString("state", "");
+        return "no_span".equals(st) || "stripped".equals(st);
+    }
+
     private void renderDiagnostic(String json) {
         if (mDiagView == null) {
             return;
@@ -4292,6 +4302,10 @@ public final class ModuleSettingsActivity extends Activity {
             } else if (pickedEmpty) {
                 conclusion = "认出了状态栏时钟，但它现在没有位置信息（可能还没显示出来）。"
                         + "先下拉一次通知栏，再点「运行诊断」。";
+            } else if (isColorLost(d)) {
+                // 掉色优先于「点击没命中」：跨机型反馈里最常见的就是「时间能走但不变色」。
+                conclusion = "时钟已识别、秒数正常，但颜色被系统洗掉了（掉色）。"
+                        + "请把这份诊断发给开发者，并按【环境与版本】里的机型补适配。";
             } else if (!lastHit) {
                 conclusion = "状态栏时钟识别正常，但上次点击没落在时钟上。点时间时请按准「时:分」数字区域。";
             } else {
