@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 361
-        versionName = "1.3.4-test.qsall"
+        versionCode = 362
+        versionName = "1.3.4"
     }
 
     signingConfigs {
@@ -38,12 +38,19 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            buildConfigField("boolean", "ENABLE_DIAGNOSTICS", "false")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
         debug {
+            versionNameSuffix = "-test.qsall"
+            buildConfigField("boolean", "ENABLE_DIAGNOSTICS", "true")
             // 调试期用生产 key 签名，便于直接覆盖安�?v1.0.4 �?release 包抓日志（无需卸载）�?
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")

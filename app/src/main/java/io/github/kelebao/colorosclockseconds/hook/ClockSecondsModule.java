@@ -415,7 +415,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     // （同时登记到测试卡片清单，供设置页逐项勾选定位状态栏时钟）。
                     recordCandidate(view);
                     // vc361：跨 ROM 诊断探针，不受 isClockNameExcluded 限制。
-                    rememberQsTimeProbe(view);
+                    if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                        rememberQsTimeProbe(view);
+                    }
                     // 非状态栏时钟，或用户在测试卡片里停用了该时钟 → 不接管（不显秒、不标红）。
                     if ((!barClock && !qsClock) || !isClockEnabled(view)) {
                         return;
@@ -478,7 +480,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 try {
                     TextView view = (TextView) param.thisObject;
                     // vc361：onDraw 时视图已 attach，跨 ROM 探针在这里兜底登记最可靠。
-                    rememberQsTimeProbe(view);
+                    if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                        rememberQsTimeProbe(view);
+                    }
                     // 三星自绘：数字位 onDraw 时必然已布局（可做位置判断），作为安装触发点；
                     // 同时把系统数字位的当前文字色同步给自绘时钟（状态栏明暗切换时跟随）。
                     if (isStatusBarClock(view) && !isDateLikeText(view.getText())) {
@@ -5451,7 +5455,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 filter.addAction(ClockSecondsConfig.ACTION_SET_NET_OFFSET);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_CLOCK_TEST);
                 filter.addAction(ClockSecondsConfig.ACTION_RESTART_SYSTEMUI);
-                filter.addAction(ClockSecondsConfig.ACTION_RUN_DIAGNOSTIC);
+                if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                    filter.addAction(ClockSecondsConfig.ACTION_RUN_DIAGNOSTIC);
+                }
                 filter.addAction(ClockSecondsConfig.ACTION_PING_MODULE);
         // 系统时间/时区/日期被改：任务窗口与定时器都是按旧时间算的，必须整份重算。
         filter.addAction(Intent.ACTION_TIME_CHANGED);
@@ -5801,7 +5807,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 }
                                 android.os.Process.killProcess(android.os.Process.myPid());
                                 System.exit(0);
-                            } else if (ClockSecondsConfig.ACTION_RUN_DIAGNOSTIC.equals(action)) {
+                            } else if (BuildConfig.ENABLE_DIAGNOSTICS
+                                    && ClockSecondsConfig.ACTION_RUN_DIAGNOSTIC.equals(action)) {
                                 // 设置页请求一次性全量诊断：候选时钟 / 命中区 / 上次触摸结论。
                                 try {
                                     org.json.JSONObject diag = buildDiagnostic(cr);

@@ -353,7 +353,8 @@ public final class ModuleSettingsActivity extends Activity {
     private final BroadcastReceiver mDiagReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            if (ClockSecondsConfig.ACTION_DIAG_RESULT.equals(intent.getAction())) {
+            if (BuildConfig.ENABLE_DIAGNOSTICS
+                    && ClockSecondsConfig.ACTION_DIAG_RESULT.equals(intent.getAction())) {
                 mDiagPending = false;
                 mPingHandler.removeCallbacks(mDiagSendRunnable);
                 mPingHandler.removeCallbacks(mDiagTimeout);
@@ -510,6 +511,7 @@ public final class ModuleSettingsActivity extends Activity {
         // 但不能要求 CONFIG_PERMISSION——SystemUI 是 OEM 签名，并不持有我们模块的 signature 权限，
         // 要求该权限反而会把 PONG/诊断回传全部丢弃。广播已用 setPackage(本应用) 定向，第三方无法截获，无需权限。
         // 前台注册，离开注销。
+        if (BuildConfig.ENABLE_DIAGNOSTICS) {
         try {
             IntentFilter f = new IntentFilter(ClockSecondsConfig.ACTION_DIAG_RESULT);
             if (android.os.Build.VERSION.SDK_INT >= 33) {
@@ -522,6 +524,7 @@ public final class ModuleSettingsActivity extends Activity {
             }
         } catch (Throwable ignored) {
             // 注册失败不影响其它功能
+        }
         }
         // 刷新列表回传接收器：SystemUI（不同 UID）发出，同理用 EXPORTED + null 权限（见上）。
         try {
@@ -785,7 +788,10 @@ public final class ModuleSettingsActivity extends Activity {
         // vc357：诊断卡在正式版也开放——跨机型（OriginOS / 澎湃OS / MIUI）不上色、日期行被追加秒数
         // 只能靠用户在本机一键诊断回传，之前 debug-only 导致外部用户无法自助取证。
         buildClockTestCard(root);
-        buildDiagnosticCard(root);
+        // vc361b：诊断卡只留在测试包；正式包剔除诊断/探测 UI，减小包体。
+        if (BuildConfig.ENABLE_DIAGNOSTICS) {
+            buildDiagnosticCard(root);
+        }
         buildUpdateCard(root);
         buildAboutCard(root);
         buildPrimaryButton(root);
