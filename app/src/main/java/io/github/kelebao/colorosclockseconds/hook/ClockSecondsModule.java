@@ -263,7 +263,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile boolean sFloatHourColorEnabled = true;
     private static volatile boolean sFloatColorLoaded;
     /** 浮窗背景板底色（深色半透明，配合窗口级模糊即毛玻璃效果）。 */
-    private static final int FLOAT_BG_BASE = 0x8C111118;
+    private static final int FLOAT_BG_BASE = 0x5E101A2B;
 
     /** 自定义状态栏时钟识别名（设置页填写，空 = 内置规则）；广播更新。 */
     private static volatile String sCustomRule = "";
