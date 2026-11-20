@@ -2247,10 +2247,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     // 容器：时间 + 两个浮层按钮，整体可拖动、可拉伸。
                     final FloatBox box = new FloatBox(context);
                     // 半透明深色底座（配合窗口级模糊即毛玻璃效果）。悬浮时间不做呼吸灯。
-                    GradientDrawable bg = new GradientDrawable();
-                    bg.setCornerRadius(floatDp(context, 12));
-                    bg.setColor(FLOAT_BG_BASE);
-                    box.setBackground(bg);
+                    // U-20261121①：底座换成 3D 质感边缘光影（顶/左上冷光 + 底/右下内阴影），
+                    // 不改变窗口尺寸与触摸行为；缩放时由 Drawable 按新 bounds 重算。
+                    box.setBackground(new FloatRimDrawable(FLOAT_BG_BASE,
+                            floatDp(context, 12),
+                            context.getResources().getDisplayMetrics().density));
 
                     // 时间：填满容器，点击它显示/隐藏按钮。
                     final FloatTimeView tv = new FloatTimeView(context);
