@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 373
-        versionName = "1.3.5-colorlossdiag"
+        versionCode = 374
+        versionName = "1.3.5-vectorcompat"
     }
 
     signingConfigs {
