@@ -1101,6 +1101,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return false;
         }
         String s = text.toString();
+        // U-20261120②：去掉首尾空白与零宽字符再判定。writeTime 会在「周五」后补 \u200B
+        // 防 ROM 模式重建；这里不剥的话 rest 会变成「周五\u200B」，精确匹配失败后落到
+        // contains("周")，把真实状态栏时钟误判成日期行（onDraw 会跳过热区/秒数刷新）。
+        int start = 0, end = s.length();
+        while (start < end && isClockPadding(s.charAt(start))) {
+            start++;
+        }
+        while (end > start && isClockPadding(s.charAt(end - 1))) {
+            end--;
+        }
+        s = s.substring(start, end);
         if (s.isEmpty() || s.length() > 48) {
             return false;
         }
@@ -1894,17 +1905,22 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             synchronized (sClockRectLock) {
                 pr.put("rect", sClockRect.flattenToString());
             }
+            TextView pickView = best != null ? best : sClockView;
             pr.put("pickedKey", best != null ? clockKey(best) : "null");
             pr.put("pickedLabel", best != null ? clockLabel(best) : "null");
             pr.put("pickedEmpty", best == null);
+            pr.put("cachedKey", sClockView != null ? clockKey(sClockView) : "null");
+            pr.put("cachedLabel", sClockView != null ? clockLabel(sClockView) : "null");
+            pr.put("cachedLive", isLiveStatusBarClock(sClockView));
             pr.put("hitArea", tappableClockArea().flattenToString());
-            Rect textBounds = clockTextOnScreen(best != null ? best : sClockView);
+            Rect textBounds = clockTextOnScreen(pickView);
             pr.put("textLeft", textBounds.left);
             pr.put("textRight", textBounds.right);
             pr.put("textWidth", textBounds.width());
             pr.put("textTop", textBounds.top);
             pr.put("textBottom", textBounds.bottom);
-            pr.put("text", best != null && best.getText() != null ? best.getText().toString() : "");
+            pr.put("text", pickView != null && pickView.getText() != null
+                    ? pickView.getText().toString() : "");
             root.put("pick", pr);
 
             // vc360：状态栏颜色体检改为通用颜色状态分析，同时给通知栏复用。
@@ -2027,8 +2043,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         + "（资源名不在内置名单、或类名被排除如 qsclock/keyguard/aod）。"
                         + "建议：到「时钟识别」卡片点「自动检测」或手动填写状态栏时钟的资源名。";
             } else if (best == null) {
-                verdict = "状态栏时钟已识别但命中区为空（pickClockView 返回 null）：所有候选时钟都未布局"
-                        + "（bounds 全 0）或被下拉面板时钟覆盖（sClockView 指向了面板时钟）。";
+                // U-20261120②：best==null 不等于「热区为空」——下拉面板展开/锁屏时状态栏时钟
+                // 仍已识别、已布局，只是 visibility/alpha 被系统临时改掉，pickClockView 会跳过它。
+                if (sClockView != null && !isLiveStatusBarClock(sClockView)) {
+                    verdict = "状态栏时钟已识别，但当前不可见（可能下拉面板展开、锁屏或状态栏被遮挡）："
+                            + "pickClockView 返回 null，不是热区为空。缓存时钟=" + clockLabel(sClockView)
+                            + "；收起面板回到桌面后重跑诊断即可。";
+                } else {
+                    verdict = "状态栏时钟已识别但当前没有可用的可见实例（pickClockView 返回 null）："
+                            + "候选时钟都未布局（bounds 全 0）或不在状态栏区域。";
+                }
             } else {
                 synchronized (sClockRectLock) {
                     Rect area = tappableClockArea();
