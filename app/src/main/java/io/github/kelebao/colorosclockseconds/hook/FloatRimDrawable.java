@@ -3,44 +3,33 @@ package io.github.kelebao.colorosclockseconds.hook;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
-import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 
 /**
- * 悬浮时间窗底座：半透明深色 + 3D 质感边缘光影。
+ * 悬浮时间窗底座：半透明深色平面 + 一圈均匀的细白亮边，四角稍亮。
  *
- * <p>参考用户给的 3D 卡片：顶边和左上角有一层冷白高光，底边和右下角有很轻的内阴影，
- * 让半透明底座看起来像一块有厚度的玻璃，而不是一张纯色贴纸。光影由“宽柔光 + 细亮边”
- * 两层组成：宽柔光负责厚度，细亮边负责玻璃切口，二者都画在圆角内部，不改变窗口尺寸、
- * 不拦截触摸，也不影响原有的窗口级模糊。</p>
+ * <p>用户口径（vc370/vc371）：不要 3D、不要方向性高光和内阴影，
+ * 就是“贴了一圈亮边”的平面卡：边框四面亮度一致，四个转角再叠一层
+ * 角部高光让它看起来更亮。所有描边画在圆角矩形内侧，不改变窗口尺寸、
+ * 不拦截触摸，也不影响窗口级背景模糊。</p>
  */
 final class FloatRimDrawable extends Drawable {
 
-    private static final int RIM_TOP = 0x82DCEBFF;
-    private static final int RIM_UPPER = 0x30E8F2FF;
-    private static final int RIM_MID = 0x0AFFFFFF;
-    private static final int RIM_BOTTOM = 0x3CFFFFFF;
-    private static final int CORNER_TOP = 0x60E8F2FF;
-    private static final int CORNER_MID = 0x18FFFFFF;
-    private static final int CORNER_END = 0x00FFFFFF;
-    private static final int GLOW_TOP = 0x2CCFE4FF;
-    private static final int GLOW_MID = 0x0EFFFFFF;
-    private static final int GLOW_END = 0x00FFFFFF;
-    private static final int SHADOW_END = 0x40000000;
+    /** 四周亮边：只留一点隐约的白，不抢眼。 */
+    private static final int RIM = 0x4DFFFFFF;
+    /** 角部高光：转角才是重点，明显更亮。 */
+    private static final int CORNER = 0xC8FFFFFF;
 
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint cornerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint innerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
-    private final RectF glowRect = new RectF();
-    private final RectF innerRect = new RectF();
+    private final Path cornerPath = new Path();
     private final float radius;
     private final float stroke;
     private final int baseColor;
@@ -52,17 +41,12 @@ final class FloatRimDrawable extends Drawable {
         this.stroke = Math.max(1f, density * 1.15f);
         fillPaint.setStyle(Paint.Style.FILL);
         fillPaint.setDither(true);
-        glowPaint.setStyle(Paint.Style.STROKE);
-        glowPaint.setStrokeWidth(stroke * 3.6f);
-        glowPaint.setDither(true);
         rimPaint.setStyle(Paint.Style.STROKE);
         rimPaint.setStrokeWidth(stroke * 1.15f);
         rimPaint.setDither(true);
         cornerPaint.setStyle(Paint.Style.STROKE);
         cornerPaint.setStrokeWidth(stroke * 1.15f);
         cornerPaint.setDither(true);
-        innerPaint.setStyle(Paint.Style.STROKE);
-        innerPaint.setStrokeWidth(stroke * 2.0f);
     }
 
     @Override
@@ -70,30 +54,22 @@ final class FloatRimDrawable extends Drawable {
         float inset = stroke * 0.5f;
         rect.set(bounds.left + inset, bounds.top + inset,
                 bounds.right - inset, bounds.bottom - inset);
-        float glowInset = stroke * 1.8f;
-        glowRect.set(rect.left + glowInset, rect.top + glowInset,
-                rect.right - glowInset, rect.bottom - glowInset);
-        float innerInset = stroke * 1.6f;
-        innerRect.set(rect.left + innerInset, rect.top + innerInset,
-                rect.right - innerInset, rect.bottom - innerInset);
+        rebuildCornerPath();
+    }
 
-        // 顶亮、中段几乎透明、底部再轻微回亮：像玻璃边缘被环境光扫过。
-        rimPaint.setShader(new LinearGradient(rect.left, rect.top, rect.left, rect.bottom,
-                new int[]{RIM_TOP, RIM_UPPER, RIM_MID, RIM_BOTTOM},
-                new float[]{0f, 0.16f, 0.62f, 1f}, Shader.TileMode.CLAMP));
-        // 左上角额外一层斜向高光，让高光有方向感，而不是均匀描边。
-        cornerPaint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-                new int[]{CORNER_TOP, CORNER_MID, CORNER_END},
-                new float[]{0f, 0.38f, 0.78f}, Shader.TileMode.CLAMP));
-        // 宽一点的柔光层：让边缘高光有厚度，不是一根细描边。
-        glowPaint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-                new int[]{GLOW_TOP, GLOW_MID, GLOW_END},
-                new float[]{0f, 0.42f, 0.80f}, Shader.TileMode.CLAMP));
-        // 右下内阴影：只压底部约一半，避免把整块底座压脏。
-        innerPaint.setShader(new LinearGradient(rect.left, rect.top + rect.height() * 0.42f,
-                rect.right, rect.bottom,
-                new int[]{0x00000000, 0x00000000, SHADOW_END},
-                new float[]{0f, 0.50f, 1f}, Shader.TileMode.CLAMP));
+    private void rebuildCornerPath() {
+        cornerPath.reset();
+        // 每段 90° 圆弧的包围盒必须是以「圆角圆心」为中心的 2r×2r 正方形；
+        // 圆心在 (left+r, top+r) 等位置，不是矩形角点本身。
+        float r = radius;
+        // 左上
+        cornerPath.addArc(rect.left, rect.top, rect.left + 2 * r, rect.top + 2 * r, 180f, 90f);
+        // 右上
+        cornerPath.addArc(rect.right - 2 * r, rect.top, rect.right, rect.top + 2 * r, 270f, 90f);
+        // 左下
+        cornerPath.addArc(rect.left, rect.bottom - 2 * r, rect.left + 2 * r, rect.bottom, 90f, 90f);
+        // 右下
+        cornerPath.addArc(rect.right - 2 * r, rect.bottom - 2 * r, rect.right, rect.bottom, 0f, 90f);
     }
 
     @Override
@@ -104,18 +80,17 @@ final class FloatRimDrawable extends Drawable {
         int baseAlpha = (int) (Color.alpha(baseColor) * (alpha / 255f));
         fillPaint.setColor(baseColor);
         fillPaint.setAlpha(baseAlpha);
-        glowPaint.setAlpha(alpha);
-        rimPaint.setAlpha(alpha);
-        cornerPaint.setAlpha(alpha);
-        innerPaint.setAlpha(alpha);
 
         canvas.drawRoundRect(rect, radius, radius, fillPaint);
-        float glowRadius = Math.max(0f, radius - stroke * 1.8f);
-        canvas.drawRoundRect(glowRect, glowRadius, glowRadius, glowPaint);
+        // 注意：setAlpha 会覆盖颜色里自带的 alpha，必须把常量 alpha 乘回去，
+        // 否则 RIM/CORNER 会变成整条不透明纯白（vc371 真机首版就是这个现象）。
+        rimPaint.setColor(RIM);
+        rimPaint.setAlpha(Math.round(Color.alpha(RIM) * (alpha / 255f)));
         canvas.drawRoundRect(rect, radius, radius, rimPaint);
-        canvas.drawRoundRect(rect, radius, radius, cornerPaint);
-        float innerRadius = Math.max(0f, radius - stroke * 1.6f);
-        canvas.drawRoundRect(innerRect, innerRadius, innerRadius, innerPaint);
+
+        cornerPaint.setColor(CORNER);
+        cornerPaint.setAlpha(Math.round(Color.alpha(CORNER) * (alpha / 255f)));
+        canvas.drawPath(cornerPath, cornerPaint);
     }
 
     @Override
@@ -127,10 +102,8 @@ final class FloatRimDrawable extends Drawable {
     @Override
     public void setColorFilter(ColorFilter colorFilter) {
         fillPaint.setColorFilter(colorFilter);
-        glowPaint.setColorFilter(colorFilter);
         rimPaint.setColorFilter(colorFilter);
         cornerPaint.setColorFilter(colorFilter);
-        innerPaint.setColorFilter(colorFilter);
         invalidateSelf();
     }
 
