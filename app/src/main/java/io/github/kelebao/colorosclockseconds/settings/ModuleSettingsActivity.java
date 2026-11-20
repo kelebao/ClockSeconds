@@ -336,6 +336,8 @@ public final class ModuleSettingsActivity extends Activity {
     private boolean mDiagPending;
     /** 最近一次诊断的原始 JSON，供「复制诊断结果」一键回传。 */
     private String mDiagJson = "";
+    /** vc361：延迟发诊断广播，留出时间让用户下拉通知栏后再取样。 */
+    private Runnable mDiagSendRunnable;
     /** 诊断超时兜底：模块未就绪时避免一直停在「诊断中…」。 */
     private final Runnable mDiagTimeout = () -> {
         if (mDiagPending && mDiagView != null) {
@@ -353,6 +355,7 @@ public final class ModuleSettingsActivity extends Activity {
         public void onReceive(Context context, Intent intent) {
             if (ClockSecondsConfig.ACTION_DIAG_RESULT.equals(intent.getAction())) {
                 mDiagPending = false;
+                mPingHandler.removeCallbacks(mDiagSendRunnable);
                 mPingHandler.removeCallbacks(mDiagTimeout);
                 String json = intent.getStringExtra(ClockSecondsConfig.EXTRA_DIAG_JSON);
                 if (json != null) {
@@ -1116,6 +1119,7 @@ public final class ModuleSettingsActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        mPingHandler.removeCallbacks(mDiagSendRunnable);
         if (mPressPool != null) {
             mPressPool.release();
             mPressPool = null;
@@ -3871,7 +3875,7 @@ public final class ModuleSettingsActivity extends Activity {
 
         TextView hint = new TextView(this);
         hint.setText("一键诊断可一次性定位「时钟未识别 / 边界算错 / 触摸被拦截」；重启 SystemUI 免 adb 重新加载模块。"
-                + "诊断前先让状态栏时钟显示出来，最好点一下状态栏再点「运行诊断」。");
+                + "诊断状态栏前先点一下状态栏；诊断通知栏时间时，点「运行诊断」后立即下拉通知栏，3 秒后自动取样。");
         hint.setTextSize(11f);
         hint.setTextColor(text2());
         hint.setPadding(0, dp(4), 0, dp(10));
@@ -3922,20 +3926,27 @@ public final class ModuleSettingsActivity extends Activity {
         diagBtn.setOnClickListener(v -> {
             mDiagPending = true;
             if (mDiagView != null) {
-                mDiagView.setText("诊断中…（让状态栏时钟显示出来后，点一下状态栏再点这里）");
+                mDiagView.setText("3 秒后取样：请立即下拉通知栏（诊断状态栏则点一下状态栏）…");
             }
+            mPingHandler.removeCallbacks(mDiagSendRunnable);
+            mDiagSendRunnable = () -> {
+                if (!mDiagPending) {
+                    return;
+                }
+                try {
+                    Intent it = new Intent(ClockSecondsConfig.ACTION_RUN_DIAGNOSTIC);
+                    it.setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE);
+                    sendBroadcast(it);
+                } catch (Throwable t) {
+                    mDiagPending = false;
+                    mPingHandler.removeCallbacks(mDiagTimeout);
+                    Toast.makeText(this, "诊断失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
+                }
+            };
             // 超时兜底：模块未就绪时避免一直停在「诊断中…」。
             mPingHandler.removeCallbacks(mDiagTimeout);
-            mPingHandler.postDelayed(mDiagTimeout, 5000L);
-            try {
-                Intent it = new Intent(ClockSecondsConfig.ACTION_RUN_DIAGNOSTIC);
-                it.setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE);
-                sendBroadcast(it);
-            } catch (Throwable t) {
-                mDiagPending = false;
-                mPingHandler.removeCallbacks(mDiagTimeout);
-                Toast.makeText(this, "诊断失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
-            }
+            mPingHandler.postDelayed(mDiagSendRunnable, 3000L);
+            mPingHandler.postDelayed(mDiagTimeout, 8000L);
         });
         row.addView(diagBtn);
         diagBtn.setClipToOutline(true);
@@ -4374,6 +4385,11 @@ public final class ModuleSettingsActivity extends Activity {
                     && d.optJSONObject("qsCheck").optInt("checked", 0) == 0) {
                 conclusion = "没抓到通知栏时间：请下拉通知栏停留 3 秒再收起，然后点「运行诊断」；"
                         + "仍抓不到就把候选时钟列表回传，补 OriginOS / MIUI 识别规则。";
+            } else if (d.optJSONObject("qsCheck") != null
+                    && d.optJSONObject("qsCheck").optBoolean("on", false)
+                    && d.optJSONObject("qsCheck").optBoolean("unrecognized", false)) {
+                conclusion = "抓到了面板里的时间样式控件，但还没认出哪个是通知栏大钟。"
+                        + "请把【通知栏时间体检】里的 res / cls / qsMatch 回传，补跨机型识别规则。";
             }
             sb.append("【结论】\n").append(conclusion).append("\n\n");
 

@@ -298,6 +298,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             new java.util.concurrent.CopyOnWriteArrayList<>();
 
     /**
+     * vc361：跨 ROM 通知栏时间探针池（弱引用）。只用于诊断兜底：即使白名单没覆盖，
+     * 面板里真实可见的时间 TextView 也能出现在体检结果里；绝不参与状态栏点击/上色判定。
+     */
+    private static final java.util.List<WeakReference<TextView>> QS_TIME_PROBES =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /**
      * 测试卡片（诊断用）：模块实时检测到的候选时钟清单。
      * key = {@code 类名|资源名|父容器类名}（稳定且能区分状态栏/通知栏同名时钟），
      * value = 给人看的标签（资源名 · 简类名）。由 SystemUI 在检测到时钟时写入 Secure，设置页读取展示。
@@ -407,6 +414,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     // 自动检测：把任何正在显示时间格式、且非排除类的 TextView 收入候选池
                     // （同时登记到测试卡片清单，供设置页逐项勾选定位状态栏时钟）。
                     recordCandidate(view);
+                    // vc361：跨 ROM 诊断探针，不受 isClockNameExcluded 限制。
+                    rememberQsTimeProbe(view);
                     // 非状态栏时钟，或用户在测试卡片里停用了该时钟 → 不接管（不显秒、不标红）。
                     if ((!barClock && !qsClock) || !isClockEnabled(view)) {
                         return;
@@ -468,6 +477,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
                 try {
                     TextView view = (TextView) param.thisObject;
+                    // vc361：onDraw 时视图已 attach，跨 ROM 探针在这里兜底登记最可靠。
+                    rememberQsTimeProbe(view);
                     // 三星自绘：数字位 onDraw 时必然已布局（可做位置判断），作为安装触发点；
                     // 同时把系统数字位的当前文字色同步给自绘时钟（状态栏明暗切换时跟随）。
                     if (isStatusBarClock(view) && !isDateLikeText(view.getText())) {
@@ -484,10 +495,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     } else if (sQsClockOn && !isDateLikeText(view.getText()) && isQsClock(view)) {
                         // 下拉面板时钟：面板展开时系统不一定会再 setText（文本没变），
                         // 所以在绘制时兜一次「首次接管」；ticker 已在跑时什么都不做。
+                        // vc361：ACTIVE 只挡重复装 ticker，不能挡 QS_CLOCKS 登记——
+                        // 之前「文本已有我们写的零宽标记但诊断看不到」就是这里漏登记。
+                        QS_CLOCKS.add(view);
+                        configureQsClockView(view);
                         if (isClockEnabled(view) && secondsOn()
                                 && isLiveQsClock(view) && !ACTIVE.containsKey(view)) {
-                            QS_CLOCKS.add(view);
-                            configureQsClockView(view);
                             installTicker(view);
                             refreshClock(view);
                         } else if (isClockEnabled(view) && !secondsOn() && isLiveQsClock(view)) {
@@ -905,13 +918,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // SimpleQsClock / OplusQSClock / 三星 QSClockIndicatorView 都落在这里。
             // 这类视图以前被 isClockNameExcluded 排除（怕抢走 sClockView），
             // 现在走独立通道、绝不写 sClockView，所以可以放心接管。
-            return cls.contains("qsclock") || isXiaomiShadeClock(view);
+            if (cls.contains("qsclock") || isXiaomiShadeClock(view)) {
+                return true;
+            }
+            // vc361：其它 ROM 的面板大钟可能换类名/资源名，用「面板结构 + 时间文本」兜底。
+            return !qsGenericMatchReason(view).isEmpty();
         } catch (Throwable t) {
             return false;
         }
     }
 
-    /** vc360：通知栏时钟识别来源，便于区分「没识别」与「识别了但掉色」。 */
+    /** vc360/vc361：通知栏时钟识别来源，便于区分「没识别」与「识别了但掉色」。 */
     private static String qsMatchReason(TextView view) {
         try {
             String name = resourceName(view);
@@ -925,6 +942,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (isXiaomiShadeClock(view)) {
                 return "xiaomi-shade";
             }
+            return qsGenericMatchReason(view);
         } catch (Throwable ignored) {
         }
         return "";
@@ -1279,7 +1297,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     /** vc360：记住一次通知栏上色结果，供面板收起后的诊断回传。 */
     private static void rememberQsColorState(TextView view, ContentResolver cr, String stage) {
-        if (view == null || !sQsClockOn || !isQsClock(view)) {
+        if (view == null || !sQsClockOn) {
+            return;
+        }
+        if (!isQsClock(view) && !isQsTimeProbe(view)) {
             return;
         }
         try {
@@ -1892,6 +1913,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     qsViews.add(v);
                 }
             }
+            // vc361：跨 ROM 探针兜底——即使识别规则未覆盖，也要把面板里真实可见的时间控件展示出来。
+            for (WeakReference<TextView> ref : QS_TIME_PROBES) {
+                TextView v = ref.get();
+                if (v != null) {
+                    qsViews.add(v);
+                }
+            }
             for (TextView qv : qsViews) {
                 org.json.JSONObject qo = qsClockJson(qv, cr, "live", qsSeen);
                 if (qo != null) {
@@ -1916,16 +1944,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 if (q == null) {
                     continue;
                 }
-                org.json.JSONObject qc = q.optJSONObject("colorCheck");
-                String qst = qc == null ? "" : qc.optString("state", "");
-                if ("no_span".equals(qst) || "stripped".equals(qst)) {
-                    qsLost = true;
-                }
-                if (q.optBoolean("live", false)) {
+                // vc361：只有当前可见的面板时钟才算掉色/未识别；历史快照或已 detach 的旧探针
+                // 只是排查证据，不能把正常状态误判成故障。
+                boolean qLiveNow = q.optBoolean("live", false);
+                if (qLiveNow) {
                     qsLive = true;
-                }
-                if (q.optString("qsMatch", "").isEmpty()) {
-                    qsUnrecognized = true;
+                    org.json.JSONObject qc = q.optJSONObject("colorCheck");
+                    String qst = qc == null ? "" : qc.optString("state", "");
+                    if ("no_span".equals(qst) || "stripped".equals(qst)) {
+                        qsLost = true;
+                    }
+                    if (q.optString("qsMatch", "").isEmpty()) {
+                        qsUnrecognized = true;
+                    }
                 }
             }
             org.json.JSONObject qsCheck = new org.json.JSONObject();
@@ -5124,6 +5155,103 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /**
+     * vc361：跨 ROM 通知栏时间探针。放宽资源名/类名白名单，只按「时间文本 + 下拉面板结构」
+     * 收集疑似时钟，供诊断兜底；绝不写 sClockView、绝不参与状态栏触摸。
+     */
+    private static void rememberQsTimeProbe(TextView view) {
+        try {
+            if (view == null || !looksLikeTimeText(view.getText())
+                    || isStatusBarClock(view) || isInsideKeyguard(view)
+                    || isDateLikeText(view.getText())) {
+                return;
+            }
+            // setText 时视图可能尚未 attach；onDraw 时 isInsideShade 可靠。两者取其一。
+            if (!isInsideShade(view) && qsMatchReason(view).isEmpty()) {
+                return;
+            }
+            for (WeakReference<TextView> ref : QS_TIME_PROBES) {
+                if (ref.get() == view) {
+                    return;
+                }
+            }
+            java.util.Iterator<WeakReference<TextView>> it = QS_TIME_PROBES.iterator();
+            while (it.hasNext() && it.next().get() == null) {
+                it.remove();
+            }
+            while (QS_TIME_PROBES.size() >= 80) {
+                QS_TIME_PROBES.remove(0);
+            }
+            QS_TIME_PROBES.add(new WeakReference<>(view));
+            if (BuildConfig.DEBUG) {
+                XposedBridge.log(LOG_PREFIX + "QS PROBE add res=" + resourceName(view)
+                        + " cls=" + view.getClass().getName()
+                        + " text=[" + view.getText() + "]"
+                        + " match=" + qsMatchReason(view));
+            }
+        } catch (Throwable ignored) {
+            // 诊断探针绝不影响 SystemUI
+        }
+    }
+
+    /** vc361：该视图是否已在跨 ROM 探针池里。 */
+    private static boolean isQsTimeProbe(TextView view) {
+        if (view == null) {
+            return false;
+        }
+        for (WeakReference<TextView> ref : QS_TIME_PROBES) {
+            if (ref.get() == view) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** vc361：只认「数字:数字」形态，容忍零宽标记与空格，不看资源名/类名。 */
+    private static boolean looksLikeTimeText(CharSequence text) {
+        if (TextUtils.isEmpty(text)) {
+            return false;
+        }
+        String s = text.toString().replace("\u200B", "").replace("\u200C", "")
+                .replace(" ", "").replace("\u00A0", "");
+        return s.matches(".*\\d{1,2}[:：]\\d{2}.*");
+    }
+
+    /**
+     * vc361：跨 ROM 面板时钟通用兜底识别。严格排除状态栏/锁屏/日期；必须位于下拉面板祖先链中，
+     * 并满足「大字号」或「资源/类名强特征」，避免把通知里的小时间戳误判为面板大钟。
+     */
+    private static String qsGenericMatchReason(TextView view) {
+        try {
+            if (view == null || isStatusBarClock(view) || isInsideKeyguard(view)) {
+                return "";
+            }
+            CharSequence t = view.getText();
+            if (isDateLikeText(t) || !looksLikeTimeText(t)) {
+                return "";
+            }
+            if (!isInsideShade(view)) {
+                return "";
+            }
+            String name = resourceName(view);
+            String cls = view.getClass().getName().toLowerCase(Locale.ROOT);
+            String searchable = (name + " " + cls).toLowerCase(Locale.ROOT);
+            if (searchable.contains("clock") || searchable.contains("qsclock")
+                    || searchable.contains("big_time") || searchable.contains("bigtime")
+                    || searchable.contains("quick") || searchable.contains("controlcenter")
+                    || searchable.contains("center") || searchable.contains("header")) {
+                return "shade-time-name:" + name + "|" + cls;
+            }
+            float density = view.getResources().getDisplayMetrics().density;
+            float sp = view.getTextSize() / Math.max(0.01f, density);
+            if (sp >= 20f) {
+                return "shade-time-large:" + name + "|" + cls;
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    /**
      * 自动检测状态栏时钟识别名：扫描候选池，挑出最像状态栏时钟的 TextView，
      * 返回其资源 entry 名（空串表示未检测到 / 命中内置规则无需自定义）。
      */
@@ -5187,8 +5315,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     private static boolean isSystemUiProcess(String processName) {
-        // AOSP 把锁屏 UI 放在主进程；ColorOS 用独立的 :ui 进程；其它子进程（截图/前台服务）无关。
-        return SYSTEM_UI.equals(processName) || (SYSTEM_UI + ":ui").equals(processName);
+        // AOSP 把锁屏 UI 放在主进程；ColorOS 用独立的 :ui 进程；其它 ROM 也可能把通知栏做成
+        // :qs / :shade / :notification 子进程。只放行 SystemUI 自家进程，不碰第三方进程。
+        if (processName == null) {
+            return false;
+        }
+        return SYSTEM_UI.equals(processName)
+                || processName.startsWith(SYSTEM_UI + ":ui")
+                || processName.startsWith(SYSTEM_UI + ":qs")
+                || processName.startsWith(SYSTEM_UI + ":shade")
+                || processName.startsWith(SYSTEM_UI + ":notification");
     }
 
     private static boolean isOplusDevice() {
