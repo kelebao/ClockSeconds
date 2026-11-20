@@ -2031,7 +2031,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         + "（bounds 全 0）或被下拉面板时钟覆盖（sClockView 指向了面板时钟）。";
             } else {
                 synchronized (sClockRectLock) {
-                    verdict = "状态栏时钟识别正常，命中区=" + sClockRect.flattenToString()
+                    Rect area = tappableClockArea();
+                    verdict = "状态栏时钟识别正常，时钟=" + sClockRect.flattenToString()
+                            + "，命中区=" + area.flattenToString()
                             + "。若点击仍无反应：① 检查手势设置（当前="
                             + (ClockSecondsConfig.getGesture(cr) == ClockSecondsConfig.GESTURE_CLICK
                                 ? "单击" : "双击")
@@ -2969,8 +2971,18 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     }
                 }
                 int bar = statusBarHeight(ctx);
-                if (bar > 0 && out.bottom > bar) {
-                    out.bottom = bar;
+                // vc366：MIUI 的 status_bar_height 可能小于时钟文字下沿（实测 82 < 94），
+                // 只夹到状态栏高度会把数字下半截排除在热区外；下沿至少要覆盖真实文字。
+                int bottomLimit = bar;
+                if (!text.isEmpty()) {
+                    bottomLimit = Math.max(bar, text.bottom + floatDp(ctx, 6));
+                }
+                int sh = ctx.getResources().getDisplayMetrics().heightPixels;
+                if (sh > 0 && bottomLimit > sh) {
+                    bottomLimit = sh;
+                }
+                if (bottomLimit > 0 && out.bottom > bottomLimit) {
+                    out.bottom = bottomLimit;
                 }
             }
         } catch (Throwable ignored) {
