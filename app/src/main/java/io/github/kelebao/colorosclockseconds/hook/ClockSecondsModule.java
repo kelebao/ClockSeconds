@@ -2184,9 +2184,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /**
-     * 长按状态栏时间：弹出毛玻璃浮窗显示**网络时间**（HH:mm:ss，小时十位跟随设置的颜色）。
+     * 长按状态栏时间：弹出毛玻璃浮窗显示**系统时间**（HH:mm:ss，与状态栏/预览同一秒；小时十位跟随设置的颜色）。
      * 默认只显示时间；点击时间才浮现「关闭 / 拉伸」按钮，可拖动移位、拉伸改尺寸。
-     * 后台向网络校准一次偏移并写回。全程 try/catch，绝不影响系统。
+     * 网络时间卡片仍可校准参考；浮窗为三处同秒不再消费网络偏移。全程 try/catch，绝不影响系统。
      */
     private static void showFloatPreview(View clockView) {
         try {
@@ -2443,11 +2443,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 return;
                             }
                             updateFloatText(tv, context, offset[0], lp);
-                            sTouchHandler.postDelayed(this, 1000L);
+                            sTouchHandler.postDelayed(this,
+                                    ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis()));
                         }
                     };
                     sFloatTicker = tickerTask;
-                    sTouchHandler.postDelayed(tickerTask, 1000L);
+                    sTouchHandler.postDelayed(tickerTask,
+                            ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis()));
                 } catch (Throwable ignored) {
                     // 浮窗失败不应影响系统
                 }
@@ -2735,17 +2737,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /**
-     * 浮窗文本：网络时间 HH:mm:ss（系统时间 + 网络偏移），小时十位用设置的小时颜色（若启用）。
+     * 浮窗文本：系统时间 HH:mm:ss（与状态栏/预览同一秒），小时十位用设置的小时颜色（若启用）。
      * 字号按窗口当前宽高自适应（10~60sp），保证任何尺寸下都完整显示、不被裁切。
      *
-     * @param offsetMs 网络 - 系统的偏移（毫秒）
+     * @param offsetMs 兼容旧调用保留；浮窗已不再应用网络偏移。
      * @param lp       浮窗窗口参数（取宽高算字号；可为 null）
      */
     private static void updateFloatText(TextView tv, Context context,
                                         long offsetMs, WindowManager.LayoutParams lp) {
         try {
-            long netNow = System.currentTimeMillis() + offsetMs;
-            String text = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(netNow));
+            long now = System.currentTimeMillis();
+            String text = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(now));
 
             SpannableStringBuilder sb = new SpannableStringBuilder(text);
             // 数字颜色用进程内缓存（设置变更经广播更新），首次读取一次。
@@ -4936,14 +4938,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // 注：系统省电模式不再暂停走秒（vc221 按用户要求删除该行为）。
             Context ctx = view.getContext();
             if (secondsOn() && !isInteractive(ctx)) {
-                view.postDelayed(this, 1000L);
+                view.postDelayed(this,
+                        ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis()));
                 return;
             }
             if (secondsOn()) {
                 refreshClock(view);
                 // 对齐到下一秒边界，避免每秒漂移。
-                long delay = 1000L - (System.currentTimeMillis() % 1000L);
-                view.postDelayed(this, Math.max(50L, delay));
+                long delay = ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis());
+                view.postDelayed(this, delay);
             } else {
                 // 已关闭显秒：自适应兜底补色。
                 //  · 掉色(wrote=2) → 2s 高频硬刚 + 续期本视图守护窗口；

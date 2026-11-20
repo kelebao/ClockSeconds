@@ -50,9 +50,9 @@ public class SettingsPreviewClock extends TextView {
         @Override
         public void run() {
             refreshNow();
-            // 对齐整秒：秒数不会在半秒处跳，视觉上不像「慢半拍」。
+            // 与状态栏/浮窗共用整秒后 20ms 相位，三处秒数不会互相差半拍。
             long now = System.currentTimeMillis();
-            mTickHandler.postDelayed(this, 1000L - now % 1000L + 20L);
+            mTickHandler.postDelayed(this, ClockSecondsConfig.delayToNextSecond(now));
         }
     };
 

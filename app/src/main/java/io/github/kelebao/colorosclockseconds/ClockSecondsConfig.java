@@ -1117,6 +1117,15 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         return (float) ((1 - Math.cos(p * 2 * Math.PI)) / 2);
     }
 
+    /** 秒级视图统一刷新相位：整秒后 20ms，避免浮窗 / 状态栏 / 预览互相差半拍。 */
+    public static final long SECOND_TICK_GRACE_MS = 20L;
+
+    /** 距下一次整秒刷新还应等待的毫秒数（恒 >= {@link #SECOND_TICK_GRACE_MS}）。 */
+    public static long delayToNextSecond(long nowMillis) {
+        long remain = 1000L - Math.floorMod(nowMillis, 1000L);
+        return Math.max(SECOND_TICK_GRACE_MS, remain + SECOND_TICK_GRACE_MS);
+    }
+
     /** 读取网络时间偏移（毫秒，网络 - 系统）。无记录时为 0（按系统时间显示）。 */
     public static long getNetOffset(ContentResolver resolver) {
         return Settings.Secure.getLong(resolver, NET_OFFSET_KEY, 0L);

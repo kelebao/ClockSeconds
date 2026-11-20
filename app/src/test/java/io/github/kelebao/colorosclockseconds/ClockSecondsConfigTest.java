@@ -129,4 +129,13 @@ public class ClockSecondsConfigTest {
         assertEquals(-1, ClockSecondsConfig.slotOfChar(null, 0));
         assertEquals(-1, ClockSecondsConfig.slotOfChar("12:00", -1));
     }
+
+    @Test
+    public void delayToNextSecond_alignsToSamePhase() {
+        // 任何相位都落到「下一整秒 + 20ms」，保证浮窗 / 状态栏 / 预览同一秒翻转。
+        assertEquals(1020L, ClockSecondsConfig.delayToNextSecond(1000L));
+        assertEquals(40L, ClockSecondsConfig.delayToNextSecond(1980L));
+        assertEquals(21L, ClockSecondsConfig.delayToNextSecond(1999L));
+        assertEquals(520L, ClockSecondsConfig.delayToNextSecond(1500L));
+    }
 }

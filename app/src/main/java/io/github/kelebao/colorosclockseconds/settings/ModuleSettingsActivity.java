@@ -412,7 +412,9 @@ public final class ModuleSettingsActivity extends Activity {
         @Override
         public void run() {
             updatePreview();
-            ticker.postDelayed(this, 1000L);
+            ticker.postDelayed(this,
+                    io.github.kelebao.colorosclockseconds.ClockSecondsConfig.delayToNextSecond(
+                            System.currentTimeMillis()));
         }
     };
     /** 选中色块旋转亮弧 + 半弧刻度盘的高频刷新（~50ms）。 */
@@ -5316,7 +5318,7 @@ public final class ModuleSettingsActivity extends Activity {
     }
 
     /**
-     * 把测得的网络时间偏移（网络 - 系统）写入 Secure，供 SystemUI 内的浮窗显示网络时间。
+     * 把测得的网络时间偏移（网络 - 系统）写入 Secure，保留作诊断参考；浮窗已改按系统时间与状态栏/预览同秒。
      * 无 WRITE_SECURE_SETTINGS 时改发广播，由 SystemUI 代写。
      */
     private void saveNetOffset(long drift) {
