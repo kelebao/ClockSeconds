@@ -526,17 +526,19 @@ public final class ModuleSettingsActivity extends Activity {
             // 注册失败不影响其它功能
         }
         }
-        // 刷新列表回传接收器：SystemUI（不同 UID）发出，同理用 EXPORTED + null 权限（见上）。
-        try {
-            IntentFilter rf = new IntentFilter(ClockSecondsConfig.ACTION_REFRESH_CLOCK_LIST_RESULT);
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                registerReceiver(mRefreshReceiver, rf, null,
-                        null, Context.RECEIVER_EXPORTED);
-            } else {
-                registerReceiver(mRefreshReceiver, rf);
+        // vc363：时钟探测（测试）回传接收器只留在测试包。
+        if (BuildConfig.ENABLE_DIAGNOSTICS) {
+            try {
+                IntentFilter rf = new IntentFilter(ClockSecondsConfig.ACTION_REFRESH_CLOCK_LIST_RESULT);
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    registerReceiver(mRefreshReceiver, rf, null,
+                            null, Context.RECEIVER_EXPORTED);
+                } else {
+                    registerReceiver(mRefreshReceiver, rf);
+                }
+            } catch (Throwable ignored) {
+                // 注册失败不影响其它功能
             }
-        } catch (Throwable ignored) {
-            // 注册失败不影响其它功能
         }
         // 激活检测：注册 PONG 接收器（同上，跨 UID 用 EXPORTED，不要求签名权限）并触发一次探测。
         try {
@@ -629,10 +631,12 @@ public final class ModuleSettingsActivity extends Activity {
         } catch (Throwable ignored) {
             // 未注册或已注销，忽略
         }
-        try {
-            unregisterReceiver(mRefreshReceiver);
-        } catch (Throwable ignored) {
-            // 未注册或已注销，忽略
+        if (BuildConfig.ENABLE_DIAGNOSTICS) {
+            try {
+                unregisterReceiver(mRefreshReceiver);
+            } catch (Throwable ignored) {
+                // 未注册或已注销，忽略
+            }
         }
         mPingHandler.removeCallbacks(mPingTimeout);
         try {
@@ -785,11 +789,10 @@ public final class ModuleSettingsActivity extends Activity {
         buildStatsRow(root);
         buildColorCard(root);
         buildDisplayCard(root);
-        // vc357：诊断卡在正式版也开放——跨机型（OriginOS / 澎湃OS / MIUI）不上色、日期行被追加秒数
-        // 只能靠用户在本机一键诊断回传，之前 debug-only 导致外部用户无法自助取证。
-        buildClockTestCard(root);
-        // vc361b：诊断卡只留在测试包；正式包剔除诊断/探测 UI，减小包体。
+        // vc363：时钟探测（测试）卡只留在测试包；正式包不显示、不注册相关广播。
+        // 自动检测（时钟识别名）仍是正式功能，保留在设置弹窗内。
         if (BuildConfig.ENABLE_DIAGNOSTICS) {
+            buildClockTestCard(root);
             buildDiagnosticCard(root);
         }
         buildUpdateCard(root);

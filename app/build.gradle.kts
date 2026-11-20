@@ -21,7 +21,7 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 362
+        versionCode = 363
         versionName = "1.3.4"
     }
 
@@ -49,7 +49,7 @@ android {
             }
         }
         debug {
-            versionNameSuffix = "-test.qsall"
+            versionNameSuffix = "-test.clockprobe"
             buildConfigField("boolean", "ENABLE_DIAGNOSTICS", "true")
             // 调试期用生产 key 签名，便于直接覆盖安�?v1.0.4 �?release 包抓日志（无需卸载）�?
             if (hasReleaseSigning) {

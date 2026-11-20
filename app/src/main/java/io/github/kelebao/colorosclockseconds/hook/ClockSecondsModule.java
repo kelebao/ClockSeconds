@@ -1763,7 +1763,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
             }
         }
-        publishClockList(cr);
+        if (BuildConfig.ENABLE_DIAGNOSTICS) {
+            publishClockList(cr);
+        }
     }
 
     /**
@@ -5148,10 +5150,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
             }
             sClockCandidates.add(new WeakReference<>(view));
-            // 登记到测试卡片清单（key 稳定、标签可读），并节流发布到 Secure 供设置页读取。
-            sClockInfo.put(clockKey(view), clockLabel(view));
-            if (view.getContext() != null) {
-                publishClockList(view.getContext().getContentResolver());
+            // vc363：测试卡片清单只在测试包登记/发布；正式包不写 clock_test_list。
+            if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                sClockInfo.put(clockKey(view), clockLabel(view));
+                if (view.getContext() != null) {
+                    publishClockList(view.getContext().getContentResolver());
+                }
             }
         } catch (Throwable ignored) {
             // 记录失败不影响系统
@@ -5422,7 +5426,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     mirrorNativeSeconds(cr0, ClockSecondsConfig.isEnabled(cr0));
                     // 测试卡片：启动时加载用户对候选时钟的启用选择，并发布一次当前清单。
                     sClockEnabled = loadClockEnabledMap(cr0);
-                    publishClockList(cr0);
+                    if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                        publishClockList(cr0);
+                    }
                     // 激活检测：写入心跳时间戳，供设置页兜底判定模块已注入 SystemUI。
                     ClockSecondsConfig.writeActiveHeartbeat(cr0,
                             BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE);
@@ -5450,10 +5456,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 filter.addAction(ClockSecondsConfig.ACTION_SET_ENABLED);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_CLOCK_RULE);
                 filter.addAction(ClockSecondsConfig.ACTION_DETECT_CLOCK);
-                filter.addAction(ClockSecondsConfig.ACTION_REFRESH_CLOCK_LIST);
+                // vc363：时钟探测（测试）动作只留在测试包；自动检测保持正式可用。
+                if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                    filter.addAction(ClockSecondsConfig.ACTION_REFRESH_CLOCK_LIST);
+                }
                 filter.addAction(ClockSecondsConfig.ACTION_SYNC_TIME);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_NET_OFFSET);
-                filter.addAction(ClockSecondsConfig.ACTION_SET_CLOCK_TEST);
+                if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                    filter.addAction(ClockSecondsConfig.ACTION_SET_CLOCK_TEST);
+                }
                 filter.addAction(ClockSecondsConfig.ACTION_RESTART_SYSTEMUI);
                 if (BuildConfig.ENABLE_DIAGNOSTICS) {
                     filter.addAction(ClockSecondsConfig.ACTION_RUN_DIAGNOSTIC);
@@ -5715,7 +5726,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                     XposedBridge.log(LOG_PREFIX + "DETECT builtin=" + builtinName
                                             + " reported=" + reported);
                                 }
-                            } else if (ClockSecondsConfig.ACTION_REFRESH_CLOCK_LIST.equals(action)) {
+                            } else if (BuildConfig.ENABLE_DIAGNOSTICS
+                                    && ClockSecondsConfig.ACTION_REFRESH_CLOCK_LIST.equals(action)) {
                                 // 测试卡片「刷新列表」：强制重发候选清单（忽略节流），让设置页拿到最新候选。
                                 publishClockList(cr, true);
                                 try {
@@ -5739,7 +5751,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 // 设置页测得的网络时间偏移（浮窗显示网络时间用）。
                                 ClockSecondsConfig.setNetOffset(cr, intent.getLongExtra(
                                         ClockSecondsConfig.EXTRA_NET_OFFSET, 0L));
-                            } else if (ClockSecondsConfig.ACTION_SET_CLOCK_TEST.equals(action)) {
+                            } else if (BuildConfig.ENABLE_DIAGNOSTICS
+                                    && ClockSecondsConfig.ACTION_SET_CLOCK_TEST.equals(action)) {
                                 // 测试卡片：切换某候选时钟的启用/停用。
                                 // 优先采用设置页发来的「全量启用映射」extra（权威、避免单键丢失其它勾选）；
                                 // 缺省时回退到「读 Secure + 单键 put」以保持旧路径兼容。
