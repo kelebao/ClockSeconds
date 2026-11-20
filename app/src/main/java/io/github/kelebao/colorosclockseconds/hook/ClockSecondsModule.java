@@ -232,6 +232,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static long sLastTouchTime = 0L;
     private static boolean sLastHit = false;
 
+    // ===== vc373：掉色事件环形记录（测试包给明细，正式包只留计数）=====
+    /** 小时颜色总开关缓存：渲染热路径与掉色判定共用，不再每次打 binder。 */
+    private static volatile boolean sHourColorOn = true;
+    private static final int LOSS_EVENTS_MAX = 50;
+    private static final java.util.ArrayDeque<org.json.JSONObject> LOSS_EVENTS =
+            new java.util.ArrayDeque<org.json.JSONObject>();
+    private static final Object LOSS_LOCK = new Object();
+    private static final java.util.WeakHashMap<TextView, Long> LOSS_AT = new java.util.WeakHashMap<TextView, Long>();
+    private static final java.util.WeakHashMap<TextView, Long> LOSS_PENDING = new java.util.WeakHashMap<TextView, Long>();
+    private static int sLossCount, sRecoverCount;
+    private static long sLastLossAt, sLastRecoverAt;
+    private static String sLastLossKey = "", sLastLossText = "";
+    /** 同一时钟 800ms 内只记一次掉色，避免 onDraw 每帧刷爆缓冲。 */
+    private static final long LOSS_EVENT_MIN_GAP_MS = 800L;
+
     /** 长按弹出浮窗的按住时长（毫秒）。Android 长按标准 500ms。 */
     private static final long LONG_PRESS_MS = 500L;
 
@@ -2077,6 +2092,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             } else if (sQsClockOn && !qsLive && qsUnrecognized && !qsLost) {
                 verdict = "看到疑似通知栏时间，但没按通知栏规则识别：请看候选的资源名/类名，补进识别规则即可。";
             }
+            root.put("colorLossCheck", colorLossJson());
             root.put("verdict", verdict);
         } catch (Throwable t) {
             try {
@@ -3914,6 +3930,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             sGradientDir = ClockSecondsConfig.getGradientDirection(ctx.getContentResolver());
             // 通知栏时钟开关同样缓存：面板每次 setText 都要判断，不能在那里打 binder。
             sQsClockOn = ClockSecondsConfig.isQsClockEnabled(ctx.getContentResolver());
+            // vc373：小时颜色总开关同批缓存，掉色判定用（渲染路径零 binder）。
+            sHourColorOn = ClockSecondsConfig.isHourColorEnabled(ctx.getContentResolver());
             // 明暗自适应（issue #11）：开关与浅色副键同批读取，渲染路径零 binder。
             sAdaptiveColor = ClockSecondsConfig.isAdaptiveColorEnabled(ctx.getContentResolver());
             Integer[] light = new Integer[ClockSecondsConfig.DIGIT_COUNT];
@@ -4023,6 +4041,204 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /** 目标文本所有已配置颜色的位是否仍带着前景色 Span（掉色判定用）。 */
+    // ===== vc373：掉色事件记录（快照诊断抓不到沉浸全屏/锁屏/下拉面板等瞬时场景）=====
+    /**
+     * 当前是否需要我们维护颜色。全 FOLLOW（用户没设色）的机器返回 false，
+     * 这样红米诊断里 expectedDigitColors 全 0 的情况不会被误报成掉色。
+     */
+    private static boolean needsDigitColor(TextView view) {
+        try {
+            if (view == null || !sHourColorOn || !hourColorEnabled(view)) {
+                return false;
+            }
+            if (sGradientOn) {
+                return true;
+            }
+            int[] colors = digitColors(view);
+            int sys = view.getCurrentTextColor();
+            for (int slot = 0; slot < colors.length; slot++) {
+                if (effectiveSlotColor(slot, colors[slot], sys, view)
+                        != ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 缓存口径的诊断开关（视图尚未缓存时用，避免误报）。 */
+    private static boolean needsColorCached() {
+        if (!sHourColorOn) {
+            return false;
+        }
+        if (sGradientOn) {
+            return true;
+        }
+        int[] colors = sDigitColors;
+        if (colors == null) {
+            return false;
+        }
+        for (int c : colors) {
+            if (c != ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 当前文本数字位是否还带着颜色：渐变优先看 GradientTextSpan，否则逐数字看 FCS。 */
+    private static boolean colorSpansAlive(CharSequence cur) {
+        if (!(cur instanceof Spanned)) {
+            return false;
+        }
+        Spanned sp = (Spanned) cur;
+        if (sGradientOn && sp.getSpans(0, sp.length(), GradientTextSpan.class).length > 0) {
+            return true;
+        }
+        int digits = 0;
+        for (int i = 0; i < sp.length(); i++) {
+            if (Character.isDigit(sp.charAt(i))) {
+                digits++;
+                if (sp.getSpans(i, i + 1, ForegroundColorSpan.class).length == 0) {
+                    return false;
+                }
+            }
+        }
+        return digits > 0;
+    }
+
+    /** 掉色瞬间的场景标记：用视图状态 + 锁屏 / 面板 / 深浅模式区分瞬时掉色。 */
+    private static org.json.JSONObject lossScene(TextView view) {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            o.put("at", System.currentTimeMillis());
+            o.put("key", clockKey(view));
+            o.put("label", clockLabel(view));
+            o.put("text", String.valueOf(view.getText()));
+            o.put("viewTextColor", view.getCurrentTextColor());
+            o.put("viewAlpha", view.getAlpha());
+            o.put("visibility", view.getVisibility());
+            o.put("attached", view.isAttachedToWindow());
+            o.put("barLive", isLiveStatusBarClock(view));
+            o.put("qs", isQsClock(view));
+            o.put("gradient", sGradientOn);
+            if (view.getContext() != null && view.getContext().getContentResolver() != null) {
+                o.put("sysLight", Settings.Secure.getInt(
+                        view.getContext().getContentResolver(), "ui_night_mode", 0) == 1);
+            }
+            try {
+                android.app.KeyguardManager km = (android.app.KeyguardManager)
+                        view.getContext().getSystemService(Context.KEYGUARD_SERVICE);
+                o.put("keyguard", km != null && km.isKeyguardLocked());
+            } catch (Throwable ignored) {
+            }
+            try {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    android.view.WindowInsets insets = view.getRootWindowInsets();
+                    o.put("imeVisible", insets != null
+                            && insets.isVisible(android.view.WindowInsets.Type.ime()));
+                }
+            } catch (Throwable ignored) {
+            }
+            o.put("expected", java.util.Arrays.toString(digitColors(view)));
+        } catch (Throwable ignored) {
+        }
+        return o;
+    }
+
+    /** 记录一次「应当有色却没色」。计数常驻；明细只在测试包写入环形缓冲。 */
+    private static void noteColorLost(TextView view, String source) {
+        try {
+            if (!needsDigitColor(view) || colorSpansAlive(view.getText())) {
+                return;
+            }
+            long now = System.currentTimeMillis();
+            Long prev = LOSS_AT.get(view);
+            if (prev != null && now - prev < LOSS_EVENT_MIN_GAP_MS) {
+                return;
+            }
+            LOSS_AT.put(view, now);
+            LOSS_PENDING.put(view, now);
+            synchronized (LOSS_LOCK) {
+                sLossCount++;
+                sLastLossAt = now;
+                sLastLossKey = clockKey(view);
+                sLastLossText = String.valueOf(view.getText());
+                if (!BuildConfig.ENABLE_DIAGNOSTICS) {
+                    return;
+                }
+                org.json.JSONObject ev = lossScene(view);
+                ev.put("kind", "lost");
+                ev.put("source", source);
+                LOSS_EVENTS.addLast(ev);
+                while (LOSS_EVENTS.size() > LOSS_EVENTS_MAX) {
+                    LOSS_EVENTS.removeFirst();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 颜色存活：只有此前记过掉色的视图才记一次恢复，避免稳态每帧计数。 */
+    private static void noteColorAlive(TextView view) {
+        try {
+            if (view == null || LOSS_PENDING.isEmpty()) {
+                return;
+            }
+            Long lostAt = LOSS_PENDING.remove(view);
+            if (lostAt == null) {
+                return;
+            }
+            long now = System.currentTimeMillis();
+            synchronized (LOSS_LOCK) {
+                sRecoverCount++;
+                sLastRecoverAt = now;
+                if (!BuildConfig.ENABLE_DIAGNOSTICS) {
+                    return;
+                }
+                org.json.JSONObject ev = new org.json.JSONObject();
+                ev.put("kind", "recovered");
+                ev.put("at", now);
+                ev.put("key", clockKey(view));
+                ev.put("gapMs", now - lostAt);
+                LOSS_EVENTS.addLast(ev);
+                while (LOSS_EVENTS.size() > LOSS_EVENTS_MAX) {
+                    LOSS_EVENTS.removeFirst();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 诊断输出：掉色 / 恢复计数常驻，明细只在测试包（ENABLE_DIAGNOSTICS）里给。 */
+    private static org.json.JSONObject colorLossJson() {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            o.put("hourColorOn", sHourColorOn);
+            o.put("gradientOn", sGradientOn);
+            o.put("needsColor", needsColorCached());
+            synchronized (LOSS_LOCK) {
+                o.put("losses", sLossCount);
+                o.put("recovers", sRecoverCount);
+                o.put("lastLossAt", sLastLossAt);
+                o.put("lastRecoverAt", sLastRecoverAt);
+                o.put("lastLossKey", sLastLossKey);
+                o.put("lastLossText", sLastLossText);
+                if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                    org.json.JSONArray arr = new org.json.JSONArray();
+                    for (org.json.JSONObject ev : LOSS_EVENTS) {
+                        arr.put(ev);
+                    }
+                    o.put("events", arr);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return o;
+    }
+
     private static boolean hasAllColorSpans(Spanned sp, int[] starts) {
         // 渐变模式没有逐位 ForegroundColorSpan：整串只要还带着我们的 GradientTextSpan，
         // 就说明颜色存活，属于稳态，无需重写（否则会退化成每秒一次无谓 setText）。
@@ -4162,6 +4378,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (cur instanceof Spanned && cur.length() == sb.length()
                 && cur.toString().contentEquals(sb.toString())
                 && hasAllColorSpans((Spanned) cur, starts)) {
+            noteColorAlive(view);
             LAST_WRITTEN.put(view, cur.toString().replace("\u200B", ""));
             if (BuildConfig.DEBUG) {
                 XposedBridge.log(LOG_PREFIX + "MINUTE steady text=[" + cur + "] viewW="
@@ -4175,6 +4392,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         String curVisible = cur == null ? "" : cur.toString().replace("\u200B", "");
         String last = LAST_WRITTEN.get(view);
         int code = (last != null && last.equals(curVisible)) ? 2 : 1;
+        if (code == 2) {
+            noteColorLost(view, "minute");
+        }
         WRITING_CLOCK.set(true);
         try {
             view.setText(sb);
@@ -4495,6 +4715,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 colorsAlive = ((Spanned) cur0).getSpans(0, cur0.length(), GradientTextSpan.class).length > 0;
             }
             if (colorsAlive) {
+                noteColorAlive(view);
                 return;
             }
             // 200ms 节流：onDraw 每帧都调，避免每帧重排/重写导致卡顿。8Hz 足够视觉保活。
@@ -4504,6 +4725,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 return;
             }
             LAST_FORCE.put(view, now);
+            noteColorLost(view, "force");
             if (!secondsOn()) {
                 applyRedToBaseText(view);
                 return;

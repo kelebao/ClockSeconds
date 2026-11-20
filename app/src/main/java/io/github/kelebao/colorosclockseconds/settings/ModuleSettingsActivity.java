@@ -4519,6 +4519,59 @@ public final class ModuleSettingsActivity extends Activity {
             }
 
             // 冒号对齐体检（vc347）：换机型/字体时冒号可能偏高或偏低，这里直接给出字号与抬升量，
+            // vc373：掉色事件记录。快照式体检抓不到沉浸全屏/锁屏/下拉面板里的瞬时掉色，
+            // 这里显示最近 50 条「掉色 → 恢复」事件（测试包有明细，正式包只有计数）。
+            JSONObject loss = d.optJSONObject("colorLossCheck");
+            if (loss != null) {
+                sb.append("【掉色记录】\n");
+                int losses = loss.optInt("losses", 0);
+                int recovers = loss.optInt("recovers", 0);
+                if (!loss.optBoolean("needsColor", false)) {
+                    sb.append("当前没有设置自定义颜色（全跟随系统），无需上色，不记录掉色。\n");
+                } else if (losses == 0) {
+                    sb.append("最近没有检测到掉色 ✓（沉浸全屏/锁屏/下拉面板等场景持续监控中）\n");
+                } else {
+                    sb.append("检测到掉色 ").append(losses).append(" 次，其中已自动恢复 ")
+                            .append(recovers).append(" 次。\n");
+                    long lastLoss = loss.optLong("lastLossAt", 0);
+                    if (lastLoss > 0) {
+                        sb.append("最近一次：").append(mFmtSec.format(new java.util.Date(lastLoss)));
+                        String lt = loss.optString("lastLossText", "");
+                        if (!lt.isEmpty()) {
+                            sb.append("，文本=").append(lt);
+                        }
+                        sb.append("\n");
+                    }
+                }
+                org.json.JSONArray events = loss.optJSONArray("events");
+                if (events != null && events.length() > 0) {
+                    sb.append("最近事件（新→旧）：\n");
+                    for (int i = events.length() - 1; i >= 0; i--) {
+                        JSONObject ev = events.optJSONObject(i);
+                        if (ev == null) {
+                            continue;
+                        }
+                        long at = ev.optLong("at", 0);
+                        sb.append("  ").append(at > 0 ? mFmtSec.format(new java.util.Date(at)) : "?")
+                                .append(" ").append("recovered".equals(ev.optString("kind", ""))
+                                        ? "恢复" : "掉色");
+                        String et = ev.optString("text", "");
+                        if (!et.isEmpty()) {
+                            sb.append(" 文本=").append(et);
+                        }
+                        String scene = ev.optBoolean("keyguard", false) ? "锁屏"
+                                : (!ev.optBoolean("barLive", true) ? "时钟不可见(面板/沉浸)"
+                                : (ev.optBoolean("sysLight", false) ? "浅色模式" : "常规"));
+                        sb.append(" 场景=").append(scene);
+                        if (ev.has("gapMs")) {
+                            sb.append(" 历时=").append(ev.optLong("gapMs", 0)).append("ms");
+                        }
+                        sb.append("\n");
+                    }
+                }
+                sb.append("\n");
+            }
+
             // 用户反馈「冒号偏移」时点一次「运行诊断」就能提供数据。
             JSONObject colon = d.optJSONObject("colonCheck");
             if (colon != null && colon.optBoolean("applicable", false)) {
