@@ -1104,13 +1104,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (s.isEmpty() || s.length() > 48) {
             return false;
         }
-        // 纯时间形态（可带秒、可带上下午前缀）不可能是日期行。
-        // 只要文本里出现过「数字:数字」就是时钟（含我们追加的「周四」后缀），不能当日期行。
-        if (s.matches(".*\\d{1,2}[:：]\\d{2}.*")) {
+        // 没有「数字:数字」时间形态时，按纯日期/星期行判定（11月19日 星期四 / 周五）。
+        if (!s.matches(".*\\d{1,2}[:：]\\d{2}.*")) {
+            return s.contains("月") || s.contains("日") || s.contains("周")
+                    || s.contains("星期") || s.contains("年");
+        }
+        // 有时间前缀时不能只看「出现过 数字:数字」就放行：小米 horizontal_time 会给
+        // 「18:00 11月20日 周五」这种时间+日期混合文本，被误当成时钟后会追加秒变成
+        // 「18:00 11月20日 周五:40 周五」。这里剥掉开头的 HH:mm(:ss)，剩余部分只允许
+        // 「周X/星期X」后缀（appendMark 的结果）；还残留 月/日/年 或其他日期字段 → 日期行。
+        String rest = s.trim().replaceFirst("^\\d{1,2}[:：]\\d{2}([:：]\\d{2})?", "").trim();
+        if (rest.isEmpty() || rest.matches("^(周[一二三四五六日天]|星期[一二三四五六日天])$")) {
             return false;
         }
-        return s.contains("月") || s.contains("日") || s.contains("周")
-                || s.contains("星期") || s.contains("年");
+        return rest.contains("月") || rest.contains("日") || rest.contains("周")
+                || rest.contains("星期") || rest.contains("年");
     }
 
     /** 文本是否长得像时钟（HH:mm / HH:mm:ss，允许前后缀）。 */
@@ -5047,6 +5055,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 // 小米 HyperOS 3：statusbar.views.MiuiClock 同样是状态栏时钟；同名实例在通知面板里
                 // 还有一个（resource=big_time），按资源名排除，不依赖各版本不同的容器类名。
                 || (isXiaomiDevice() && !"big_time".equals(name)
+                        && !"horizontal_time".equals(name)
                         && (className.contains("miuiclock") || className.contains("statusbar.views.clock")));
     }
 
