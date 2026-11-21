@@ -1,4 +1,5 @@
-package io.github.kelebao.colorosclockseconds.hook;import io.github.kelebao.colorosclockseconds.GradientShaderFactory;
+package io.github.kelebao.colorosclockseconds.hook;
+import io.github.kelebao.colorosclockseconds.GradientShaderFactory;
 
 
 
@@ -443,10 +444,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     if ((!barClock && !qsClock) || !isClockEnabled(view)) {
                         return;
                     }
-                    // 面板时钟：面板收起时不可见（detach / 0 尺寸），此时不接管、不装 ticker；
-                    // 展开后第一帧绘制由 onDraw 钩子兜住「首次接管」。
-                    if (qsClock && !isLiveQsClock(view)) {
-                        return;
+                    // vc379：MIUI 控制中心展开动画期间，大时钟 setText 时 alpha 可能是 0，
+                    // 旧逻辑直接 return 导致 QS_CLOCKS 没登记，后续 onDraw / liveQsClocks 都看不到它。
+                    // 先登记再按可见性决定是否装 ticker。
+                    if (qsClock) {
+                        QS_CLOCKS.add(view);
+                        configureQsClockView(view);
+                        if (!isLiveQsClock(view)) {
+                            return;
+                        }
                     }
                     // 诊断探针：在系统 setText 之后、我们补色之前 dump Span 状态。
                     // ColorOS 17 的 StatClock 疑似在 setText 层把 CharSequence 洗成非 Spanned
@@ -461,10 +467,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         // 澎湃3 兜底：系统 setText 后立即再补一次颜色，对抗 setText 层重建。
                         forceReapplyColors(view);
                         // 只有状态栏时钟能成为 sClockView（长按热区 / 触摸切换都靠它）
-                        configureClockView(view);
                     } else if (qsClock) {
-                        QS_CLOCKS.add(view);
-                        configureQsClockView(view);
+                        // vc379：登记已提前到 live 检查之前，这里不再重复。
                     }
                     if (secondsOn()) {
                         installTicker(view);
@@ -523,10 +527,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         // vc361：ACTIVE 只挡重复装 ticker，不能挡 QS_CLOCKS 登记——
                         // 之前「文本已有我们写的零宽标记但诊断看不到」就是这里漏登记。
                         QS_CLOCKS.add(view);
-                        configureQsClockView(view);
+                        // vc379：可见面板时钟每帧兜底写一次秒。writeTime 自带角色/幂等短路，
+                        // 不会重复 setText，但能修「alpha=0 时漏装 ticker、之后只补色不补秒」。
+                        if (isClockEnabled(view) && secondsOn() && isLiveQsClock(view)) {
+                            writeTime(view);
+                        }
                         if (isClockEnabled(view) && secondsOn()
                                 && isLiveQsClock(view) && !ACTIVE.containsKey(view)) {
                             installTicker(view);
+                            refreshClock(view);
                             refreshClock(view);
                         } else if (isClockEnabled(view) && !secondsOn() && isLiveQsClock(view)) {
                             if (countColons(view.getText()) > 1) {
@@ -5273,6 +5282,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final class ClockTicker implements Runnable {
         private final WeakReference<TextView> reference;
         private long firstDetachedAt;
+        /** vc379：面板动画期间 alpha 会短暂为 0，给 ticker 2 秒宽限，别一帧不可见就自杀。 */
+        private long firstQsNotLiveAt;
         /** 本视图补色兜底间隔（自适应：稳态拉长至 30s，被洗重置 2s）。 */
         private long tickDelay = 2_000L;
         /** 本视图的守护冷却截止时间（uptimeMillis）；窗口内一直没掉色 → 自动停掉本 ticker。0=未启用。 */
@@ -5314,13 +5325,22 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
             firstDetachedAt = 0L;
             // 下拉面板时钟：面板一收起就停掉本 ticker（否则会在不可见的视图上永久每秒 setText）。
-            // 下次展开时由 setText / onDraw 钩子重新接管。
             if (isQsClock(view) && !isLiveQsClock(view)) {
+                long now = SystemClock.uptimeMillis();
+                if (firstQsNotLiveAt == 0L) {
+                    firstQsNotLiveAt = now;
+                }
+                if (now - firstQsNotLiveAt < 2000L) {
+                    view.postDelayed(this, 200L);
+                    return;
+                }
+                firstQsNotLiveAt = 0L;
                 synchronized (ACTIVE) {
                     ACTIVE.remove(view);
                 }
                 return;
             }
+            firstQsNotLiveAt = 0L;
             // 熄屏：暂停秒级刷新（让状态栏秒数冻结在最后一帧），亮屏后自动续走；
             // 仍保持每秒轮询，以便亮屏的瞬间立即恢复走秒。
             // 注：系统省电模式不再暂停走秒（vc221 按用户要求删除该行为）。
