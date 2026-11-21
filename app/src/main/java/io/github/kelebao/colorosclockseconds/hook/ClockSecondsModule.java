@@ -410,8 +410,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                             && param.args[0] instanceof CharSequence)
                             ? (CharSequence) param.args[0] : null;
                     final boolean dateLike = isDateLikeText(sysArg);
-                    final boolean barClock = !dateLike && isStatusBarClock(view);
-                    final boolean qsClock = !barClock && !dateLike && sQsClockOn && isQsClock(view);
+                    final boolean timeLike = looksLikeClockText(sysArg);
+                    final boolean dateClock = isStatusBarDateClock(view, sysArg);
+                    // 双 48 通用修复：空占位 / 纯秒文本（:48）不是时钟，绝不写秒。
+                    // 日期钟例外仅在大屏 + 严格状态栏特征下成立，手机仍沿用 dateLike 排除规则。
+                    final boolean barClock = timeLike
+                            && (dateClock || (!dateLike && isStatusBarClock(view)));
+                    final boolean qsClock = timeLike && !barClock && !dateLike
+                            && sQsClockOn && isQsClock(view);
                     if ((barClock || qsClock) && param.args != null && param.args.length > 0
                             && param.args[0] instanceof CharSequence) {
                         BASE_TEXT.put(view, (CharSequence) param.args[0]);
@@ -902,7 +908,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         synchronized (CONFIGURED) {
             for (TextView v : new ArrayList<>(CONFIGURED)) {
                 try {
-                    if (isClockEnabled(v) && isLiveStatusBarClock(v)) {
+                    CharSequence cur = v.getText();
+                    boolean timeLike = looksLikeClockText(cur)
+                            || looksLikeClockText(BASE_TEXT.get(v));
+                    if (isClockEnabled(v) && isLiveStatusBarClock(v) && timeLike) {
                         out.add(v);
                     }
                 } catch (Throwable ignored) {
@@ -1147,17 +1156,138 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 || rest.contains("星期") || rest.contains("年");
     }
 
-    /** 文本是否长得像时钟（HH:mm / HH:mm:ss，允许前后缀）。 */
+    /**
+     * 文本是否长得像时钟（HH:mm / HH:mm:ss）。
+     *
+     * <p>必须是「时间开头」：允许上午/下午等少量前缀，以及时间后面的空白后缀
+     * （周六、11月20日 周五、时段标签等）；不允许时间出现在任意句子中间。
+     * 真机发现「预计13:01送达」这类业务文本会被旧规则当成时钟写成「预计13:01送达:06」，
+     * 故这里改为锚定开头，防止误伤。</p>
+     */
     private static boolean looksLikeClockText(CharSequence text) {
         if (text == null) {
             return false;
         }
-        String s = text.toString();
+        String s = text.toString().replace("\u200B", "").trim();
         int n = s.length();
-        if (n < 4 || n > 24) {
+        if (n < 4 || n > 32) {
             return false;
         }
-        return s.matches(".*\\d{1,2}[:：]\\d{2}.*");
+        return s.matches("^(?:上午|下午|早上|晚上|凌晨|中午|AM|PM|am|pm)?\\s*"
+                + "\\d{1,2}[:：]\\d{2}(?:[:：]\\d{2})?(?:\\s+.*)?$");
+    }
+
+    /**
+     * 大屏/平板才启用状态栏“时间 + 日期/星期”混合时钟适配。
+     *
+     * <p>手机用户绝大多数仍是 HH:mm 纯时钟，继续走原有 dateLike 排除规则，零影响。</p>
+     */
+    private static boolean isLargeScreenClockAdaptationEnabled(Context ctx) {
+        try {
+            if (ctx == null) {
+                return false;
+            }
+            return ctx.getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * 严格识别状态栏上的“时间 + 日期/星期”混合时钟（Redmi K Pad / 25079RPDCC 实测形态）。
+     *
+     * <p>必须同时满足：大屏、真的在状态栏顶部、可见、资源/类名像状态栏时钟、
+     * 文本严格为 HH:mm(:ss) + 月/日/周(年) 形态；QS/锁屏/AOD/通知栏日期行一律排除。</p>
+     */
+    private static boolean isStatusBarDateClock(TextView view, CharSequence text) {
+        if (view == null || text == null || !isLargeScreenClockAdaptationEnabled(view.getContext())) {
+            return false;
+        }
+        String s = text.toString().replace("\u200B", "").trim();
+        if (s.length() < 8 || s.length() > 48 || !looksLikeClockText(s)) {
+            return false;
+        }
+        try {
+            if (!isLiveStatusBarClock(view) || isQsClock(view) || isInsideKeyguard(view)) {
+                return false;
+            }
+        } catch (Throwable ignored) {
+            return false;
+        }
+        String name = resourceName(view);
+        String cls = view.getClass().getName().toLowerCase(Locale.ROOT);
+        boolean known = cls.contains("datetimeview")
+                || (name.equals("time") && (cls.contains("miui") || cls.contains("clock")))
+                || (isStatusBarClockBuiltin(view) && (name.contains("time") || cls.contains("miuiclock")));
+        if (!known) {
+            return false;
+        }
+        return s.matches("^\\d{1,2}[:：]\\d{2}(?:[:：]\\d{2})?\\s+"
+                + "(?:(?:\\d{4}年)?\\d{1,2}月\\d{1,2}日)?\\s*"
+                + "(?:周[一二三四五六日天]|星期[一二三四五六日天])$");
+    }
+
+    /** 日期钟文本里只取 HH:mm 时间前缀（保留小时补零语义），供 buildClockText 拼秒。 */
+    private static String dateClockTime(CharSequence base) {
+        if (base == null) {
+            return "";
+        }
+        String s = base.toString().replace("\u200B", "").trim();
+        int c = s.indexOf(':');
+        if (c < 0) {
+            c = s.indexOf('：');
+        }
+        if (c < 0 || c + 3 > s.length()) {
+            return "";
+        }
+        // HH:mm 固定 5 个字符（含冒号）；若小时为个位则 c=1，仍取 5 字符得到 "8:33"。
+        return s.substring(0, c + 3);
+    }
+
+    /** 从“时间 + 日期”文本里取日期后缀；普通时钟返回空串。 */
+    private static String dateClockSuffix(CharSequence base) {
+        if (base == null) {
+            return "";
+        }
+        String s = base.toString().replace("\u200B", "").trim();
+        return s.replaceFirst("^\\d{1,2}[:：]\\d{2}(?:[:：]\\d{2})?\\s*", "").trim();
+    }
+
+    /**
+     * 统一构造时钟文本：普通时钟仍为 HH:mm:ss + 可选后缀；日期钟把秒插在时间后，
+     * 日期/星期保持系统原文，且不套用“时间后缀”的小字号/弱化色样式。
+     *
+     * @param outTimeEnd   时间部分终点（逐位上色只到这里）
+     * @param outDateClock 本次是否走了日期钟分支（true 时不要给后缀上样式）
+     */
+    private static SpannableStringBuilder buildClockText(TextView view, CharSequence base,
+            boolean withSeconds, int[] outTimeEnd, boolean[] outDateClock) {
+        boolean dateClock = isStatusBarDateClock(view, base);
+        String hhmm = padHourIfNeeded(dateClock ? dateClockTime(base) : toHourMinute(base));
+        String timeText = hhmm + (withSeconds
+                ? String.format(Locale.US, ":%02d", (int) ((System.currentTimeMillis() / 1000) % 60))
+                : "");
+        int timeEnd = timeText.length();
+        String text;
+        if (dateClock) {
+            String suffix = dateClockSuffix(base);
+            text = suffix.isEmpty() ? timeText : timeText + " " + suffix;
+        } else {
+            text = timeText;
+            if (!isQsClock(view)) {
+                text = appendMark(text, view.getContext());
+            }
+        }
+        if (!text.endsWith("\u200B")) {
+            text = text + "\u200B";
+        }
+        if (outTimeEnd != null && outTimeEnd.length > 0) {
+            outTimeEnd[0] = timeEnd;
+        }
+        if (outDateClock != null && outDateClock.length > 0) {
+            outDateClock[0] = dateClock;
+        }
+        return new SpannableStringBuilder(text);
     }
 
     /**
@@ -1900,6 +2030,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     }
                     o.put("text", vtext);
                     o.put("dateLike", isDateLikeText(vt));
+                    boolean diagDateClock = false;
+                    try {
+                        diagDateClock = isStatusBarDateClock(v, vt);
+                    } catch (Throwable ignored) {
+                        // 诊断字段不能影响候选枚举
+                    }
+                    o.put("dateClock", diagDateClock);
+                    o.put("timeLike", looksLikeClockText(vt));
+                    o.put("emptyClock", (sb || en) && !looksLikeClockText(vt));
                     o.put("customMatch", !sCustomRule.isEmpty()
                             && resourceName(v).contains(sCustomRule));
                     arr.put(o);
@@ -3257,33 +3396,22 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (base == null) {
             base = view.getText();
         }
-        // 统一裁剪到「时:分」，再追加一个 :ss —— 无论系统/其它模块给的是 HH:mm、
-        // HH:mm:ss，甚至已经出现双秒（19:53:00:02），最终都只会有一个秒。
-        String hhmm = padHourIfNeeded(toHourMinute(base));
-        int second = (int) ((System.currentTimeMillis() / 1000) % 60);
-        String ss = String.format(Locale.US, ":%02d", second);
-        String text = hhmm + ss;
-        final int timeEnd = text.length();
-        // 时间后缀（周几 / 时段）拼在时间之后、零宽空格之前
-        // —— 零宽空格必须留在整串最末尾，写反就丢了 ColorOS 模式匹配防护。
-        // 下拉面板时钟旁边本来就有日期（ColorOS 显示「10月31日 星期六」），
-        // 再拼「周六」会重复，所以时间后缀只加给状态栏时钟。
-        if (!isQsClock(view)) {
-            text = appendMark(text, view.getContext());
+        // 双 48 通用修复：空占位 clock / 纯秒文本（:48）不是时钟，绝不写秒。
+        if (!looksLikeClockText(base)) {
+            return;
         }
-        // 零宽空格破坏 HH:mm:ss 模式匹配：ColorOS 17 的 StatClock / setTextWithRedOneStyle 以及
-        // 第三方状态栏主题模块（如 dev.puitheme.StatusBarModule）会按 HH:mm(:ss) 模式重建文本，
-        // 重建时剥掉外来 Span → 显秒开时自定义颜色被反复洗掉（用户反馈「颜色闪没 1~2 秒」）。
-        // 与显秒关闭路径（applyRedToBaseText）同款修法：末尾加 \u200B，模式不再匹配，Span 得以存活。
-        // 零宽字符不占宽度、不可见，系统下次更新会给新纯文本，由本方法再次追加，自洽。
-        if (!text.endsWith("\u200B")) {
-            text = text + "\u200B";
-        }
-        SpannableStringBuilder sb = new SpannableStringBuilder(text);
+        // 普通时钟 HH:mm:ss；大屏状态栏日期钟 HH:mm:ss + 原文日期/星期。
+        // buildClockText 末尾已补零宽空格，破坏 HH:mm(:ss) 模式匹配，防止 ROM 重建剥掉自定义 Span。
+        int[] builtTimeEnd = new int[1];
+        boolean[] builtDateClock = new boolean[1];
+        SpannableStringBuilder sb = buildClockText(view, base, true, builtTimeEnd, builtDateClock);
+        final int timeEnd = builtTimeEnd[0];
         // ColorOS 专属样式：仅把「小时十位数」标红（如 13 的 1、05 的 0），其余（含秒）保持系统原色。
-        // 注：状态栏与浮窗的秒数字均保持系统原色；呼吸高亮仅用于设置页预览卡的刻度与色块。
+        // 日期钟的日期/星期是系统原文，不套时间后缀的小字号/弱化色，也不参与逐位上色。
         applyDigitColors(sb, view, timeEnd);
-        styleMark(sb, view, timeEnd);
+        if (!builtDateClock[0]) {
+            styleMark(sb, view, timeEnd);
+        }
         if (BuildConfig.DEBUG) {
             XposedBridge.log(LOG_PREFIX + "WRITE: [" + sb + "] baseRed="
                     + (base instanceof android.text.Spannable)
@@ -4296,25 +4424,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (base == null) {
             base = view.getText();
         }
-        // 同 applyRedToBaseText：零宽空格破坏 HH:mm 模式匹配，防 setText 链重建剥 span。
-        // 顺带把系统可能自带的秒截掉（HyperOS 的 AOSP Clock 会按 HH:mm:ss 写入）：不截的话
-        // 「关闭显秒」写回去的还是带秒文本，秒数看起来根本没关。
-        String text = padHourIfNeeded(toHourMinute(base));
-        final int timeEnd = text.length();
-        // 时间后缀（周几 / 时段）拼在时间之后、零宽空格之前（零宽空格必须留在最末尾）。
-        // 下拉面板时钟旁边本来就有日期（ColorOS 显示「10月31日 星期六」），
-        // 再拼「周六」会重复，所以时间后缀只加给状态栏时钟。
-        if (!isQsClock(view)) {
-            text = appendMark(text, view.getContext());
+        if (!looksLikeClockText(base)) {
+            return;
         }
-        if (!text.endsWith("\u200B")) {
-            text = text + "\u200B";
-        }
-        SpannableStringBuilder sb = new SpannableStringBuilder(text);
+        int[] builtTimeEnd = new int[1];
+        boolean[] builtDateClock = new boolean[1];
+        SpannableStringBuilder sb = buildClockText(view, base, false, builtTimeEnd, builtDateClock);
+        final int timeEnd = builtTimeEnd[0];
         APPLYING_STYLE.set(true);
         try {
             applyDigitColors(sb, view, timeEnd);
-            styleMark(sb, view, timeEnd);
+            if (!builtDateClock[0]) {
+                styleMark(sb, view, timeEnd);
+            }
         } finally {
             APPLYING_STYLE.set(false);
         }
@@ -4338,27 +4460,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (base == null) {
             base = view.getText();
         }
-        // ColorOS 17 掉色根因的精确修法：setText 链里存在「模式匹配式重建」——文本匹配
-        // HH:mm 时钟格式时会被剥掉外来 Span 重铸（差分证据：秒数开的 HH:mm:ss 不被洗、
-        // 秒数关的 HH:mm 一洗就没，同一 setText 路径唯一差别是格式）。分钟更新时刻系统
-        // updateClock / 第三方主题模块（dev.puitheme.StatusBarModule，实测同链 hook）形成
-        // 「写入风暴」，单次 scheduleReapply 赛不过最后的系统写入 → 颜色活不过一分钟。
-        // 对策：补一个零宽空格 \u200B 破坏 HH:mm 完整匹配，重建逻辑放过我们的文本，
-        // Span 自然存活。零宽字符不占布局宽度、不可见；系统下次分钟更新给新纯文本，
-        // 由本方法再次追加，自洽。若真凶不是模式匹配，此字符无害，循环兜底。
-        // 同上：base 可能自带秒（HyperOS 的 AOSP Clock 按 HH:mm:ss 写），显秒关时必须截掉。
-        String text = padHourIfNeeded(toHourMinute(base));
-        final int timeEnd = text.length();
-        // 时间后缀（周几 / 时段）拼在时间之后、零宽空格之前（零宽空格必须留在最末尾）。
-        // 下拉面板时钟旁边本来就有日期（ColorOS 显示「10月31日 星期六」），
-        // 再拼「周六」会重复，所以时间后缀只加给状态栏时钟。
-        if (!isQsClock(view)) {
-            text = appendMark(text, view.getContext());
+        if (!looksLikeClockText(base)) {
+            return 0;
         }
-        if (!text.endsWith("\u200B")) {
-            text = text + "\u200B";
-        }
-        SpannableStringBuilder sb = new SpannableStringBuilder(text);
+        // ColorOS 17 模式匹配式重建仍靠 buildClockText 末尾的零宽空格挡住；显秒关时
+        // withSeconds=false，base 自带的秒会被 toHourMinute 截掉。
+        int[] builtTimeEnd = new int[1];
+        boolean[] builtDateClock = new boolean[1];
+        SpannableStringBuilder sb = buildClockText(view, base, false, builtTimeEnd, builtDateClock);
+        final int timeEnd = builtTimeEnd[0];
         APPLYING_STYLE.set(true);
         int[] starts;
         try {
@@ -4366,7 +4476,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         } finally {
             APPLYING_STYLE.set(false);
         }
-        styleMark(sb, view, timeEnd);
+        if (!builtDateClock[0]) {
+            styleMark(sb, view, timeEnd);
+        }
         // ⚠️ 不能只用 TextUtils.equals：被洗后的纯文本与目标文本字符相同，会误判为
         // 「已上色」而跳过补救（掉色将永远无法恢复）。必须确认当前文本每一个已配置颜色
         // 的位置真的还带着 span 才跳过；目标无需上色（全部跟随系统/颜色开关关闭）时直接跳过。
@@ -4734,19 +4846,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (base == null) {
                 base = view.getText();
             }
-            String hhmm = padHourIfNeeded(toHourMinute(base));
-            int second = (int) ((System.currentTimeMillis() / 1000) % 60);
-            String text = hhmm + String.format(Locale.US, ":%02d", second);
-            final int timeEnd = text.length();
-            if (!isQsClock(view)) {
-                text = appendMark(text, view.getContext());
+            if (!looksLikeClockText(base)) {
+                return;
             }
-            if (!text.endsWith("\u200B")) {
-                text = text + "\u200B";
-            }
-            SpannableStringBuilder sb = new SpannableStringBuilder(text);
+            int[] builtTimeEnd = new int[1];
+            boolean[] builtDateClock = new boolean[1];
+            SpannableStringBuilder sb = buildClockText(view, base, true, builtTimeEnd, builtDateClock);
+            final int timeEnd = builtTimeEnd[0];
             applyDigitColors(sb, view, timeEnd);
-            styleMark(sb, view, timeEnd);
+            if (!builtDateClock[0]) {
+                styleMark(sb, view, timeEnd);
+            }
             // 首选：直接在 View 当前持有的文本实例上补 span（不触发任何监听/重排）。
             boolean placed = trySpanExisting(view, sb);
             if (!placed) {
