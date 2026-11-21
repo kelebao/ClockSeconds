@@ -12,93 +12,51 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
-import android.os.Build;
 
 /**
- * 悬浮时间窗底座：借鉴 Bili Liquid Glass 的光学层（Apache-2.0，原项目
- * Tomorisuki2333/BiliLiquidGlass，核心几何参考 Kyant0/AndroidLiquidGlass）。
+ * 悬浮时间窗底座：玻璃体感 + vc385 的四边亮边/角部渐隐。
  *
- * <p>移植到独立悬浮窗的可用部分：
- * <ol>
- *   <li>低浓度玻璃基底染色（窗口本身已用 setBlurBehindRadius 做真实背景模糊）；</li>
- *   <li>竖向弯月玻璃 sheen（顶亮、中段透明、底部微亮）；</li>
- *   <li>裁切在圆角内的内侧暗边，制造玻璃厚度；</li>
- *   <li>API 33+ 用 AGSL SDF 圆角法线计算 45° 菲涅尔高光；低版本用对角渐变回退。</li>
- * </ol>
- * 与 Bili 原模块不同：悬浮窗是独立 Window，Drawable 拿不到宿主内容纹理，
- * 因此不做同源 RenderNode 折射/色散；真实背景模糊由窗口级 blurBehind 提供。</p>
+ * <p>玻璃底层借鉴 Bili Liquid Glass（Apache-2.0），只保留独立 Window 可用的部分：
+ * 低浓度染色、竖向弯月 sheen、内侧厚度暗边；真实背景模糊由窗口级 blurBehind 提供。
+ * 轮廓高光按用户口径回到 vc385：四边细白描边 + 四角 90° 高亮 + 沿边渐隐尾。</p>
  */
 final class FloatRimDrawable extends Drawable {
 
-    /** 玻璃基底染色：vc387 微调到 0x52（约 32%），比 Bili 默认 0.27 稍厚，减少“空玻璃”。 */
+    /** 玻璃基底染色：约 32%，保留 vc387 的体感。 */
     private static final int TINT_ALPHA = 0x52;
-    /** 竖向玻璃 sheen（Bili 深色模式参数）。 */
     private static final int SHEEN_TOP = 0x24FFFFFF;
     private static final int SHEEN_MID = 0x00FFFFFF;
     private static final int SHEEN_BOTTOM = 0x14FFFFFF;
-    /** 内侧厚度暗边（Bili drawInnerRimDepth）。 */
+    /** 内侧厚度暗边。 */
     private static final int INNER_SHADOW = 0x22000000;
-    /** 45° 菲涅尔高光亮度；Bili highlightIntensity 0.50 × dark 系数。 */
-    private static final int HIGHLIGHT_ALPHA = 0xB8;
-    private static final float HIGHLIGHT_ANGLE_DEG = 45f;
-    private static final float HIGHLIGHT_FALLOFF = 1.15f;
 
-    /** SDF 圆角矩形 + 法线 + 45° 菲涅尔高光，移植自 LiquidGlassShaders.DEFAULT_HIGHLIGHT_SHADER。 */
-    private static final String HIGHLIGHT_AGSL =
-            "uniform float2 size;\n" +
-            "uniform float4 cornerRadii;\n" +
-            "layout(color) uniform half4 color;\n" +
-            "uniform float angle;\n" +
-            "uniform float falloff;\n" +
-            "\n" +
-            "float radiusAt(float2 c, float4 radii) {\n" +
-            "    if (c.x >= 0.0) {\n" +
-            "        if (c.y <= 0.0) return radii.y;\n" +
-            "        else return radii.z;\n" +
-            "    } else {\n" +
-            "        if (c.y <= 0.0) return radii.x;\n" +
-            "        else return radii.w;\n" +
-            "    }\n" +
-            "}\n" +
-            "\n" +
-            "float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {\n" +
-            "    float2 cornerCoord = abs(coord) - (halfSize - float2(radius));\n" +
-            "    if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {\n" +
-            "        float2 clamped = max(cornerCoord, float2(0.0));\n" +
-            "        float len = length(clamped);\n" +
-            "        return len > 0.0001 ? sign(coord) * (clamped / len) : float2(0.0);\n" +
-            "    } else {\n" +
-            "        float gx = step(cornerCoord.y, cornerCoord.x);\n" +
-            "        return sign(coord) * float2(gx, 1.0 - gx);\n" +
-            "    }\n" +
-            "}\n" +
-            "\n" +
-            "half4 main(float2 coord) {\n" +
-            "    float2 halfSize = size * 0.5;\n" +
-            "    float2 centered = coord - halfSize;\n" +
-            "    float radius = radiusAt(centered, cornerRadii);\n" +
-            "    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));\n" +
-            "    float2 grad = gradSdRoundedRect(centered, halfSize, gradRadius);\n" +
-            "    float2 normal = float2(cos(angle), sin(angle));\n" +
-            "    float d = dot(grad, normal);\n" +
-            "    float intensity = pow(abs(d), falloff);\n" +
-            "    float outAlpha = color.a * intensity;\n" +
-            "    return half4(color.rgb * outAlpha, outAlpha);\n" +
-            "}\n";
+    /** vc385 原值：四边细白描边。 */
+    private static final int RIM = 0x4DFFFFFF;
+    /** vc385 原值：四角高亮。 */
+    private static final int CORNER = 0xC8FFFFFF;
+    /** 角部高亮沿边延伸长度 = 圆角半径 × 该系数。 */
+    private static final float FADE_LENGTH_FACTOR = 7.0f;
+    /** 延伸段前 45% 保持较亮，之后淡出。 */
+    private static final float FADE_HOLD = 0.45f;
+    /** 延伸段中段亮度。 */
+    private static final int FADE_MID = 0x66FFFFFF;
 
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint innerShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint highlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint cornerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint fadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
     private final RectF rect = new RectF();
-    private final RectF localRect = new RectF();
-    private final Path clipPath = new Path();
+    private final Path cornerPath = new Path();
+    private final float[] fadeLines = new float[8 * 4];
+    private final LinearGradient[] fadeShaders = new LinearGradient[8];
+
     private final float radius;
     private final float stroke;
     private final int tintRgb;
     private int alpha = 255;
-    private GlassShader glass;
 
     FloatRimDrawable(int baseColor, float radius, float density) {
         this.radius = Math.max(0f, radius);
@@ -107,29 +65,24 @@ final class FloatRimDrawable extends Drawable {
 
         fillPaint.setDither(true);
         sheenPaint.setDither(true);
+
         innerShadowPaint.setStyle(Paint.Style.STROKE);
         innerShadowPaint.setStrokeWidth(stroke * 2f);
         innerShadowPaint.setDither(true);
         innerShadowPaint.setMaskFilter(new BlurMaskFilter(Math.max(0.5f, stroke * 0.26f),
                 BlurMaskFilter.Blur.NORMAL));
-        rimPaint.setStyle(Paint.Style.STROKE);
-        rimPaint.setStrokeWidth(Math.max(1.6f, stroke * 1.15f) * 2f);
-        rimPaint.setDither(true);
-        rimPaint.setMaskFilter(new BlurMaskFilter(Math.max(0.3f, stroke * 0.12f),
-                BlurMaskFilter.Blur.NORMAL));
-        highlightPaint.setStyle(Paint.Style.STROKE);
-        highlightPaint.setStrokeWidth(Math.max(1.6f, stroke * 1.15f) * 2f);
-        highlightPaint.setDither(true);
-        highlightPaint.setMaskFilter(new BlurMaskFilter(Math.max(0.3f, stroke * 0.12f),
-                BlurMaskFilter.Blur.NORMAL));
 
-        if (Build.VERSION.SDK_INT >= 33) {
-            try {
-                glass = new Api33Glass();
-            } catch (Throwable ignored) {
-                glass = null;
-            }
-        }
+        rimPaint.setStyle(Paint.Style.STROKE);
+        rimPaint.setStrokeWidth(stroke * 1.15f);
+        rimPaint.setDither(true);
+
+        cornerPaint.setStyle(Paint.Style.STROKE);
+        cornerPaint.setStrokeWidth(stroke * 1.15f);
+        cornerPaint.setDither(true);
+
+        fadePaint.setStyle(Paint.Style.STROKE);
+        fadePaint.setStrokeWidth(stroke * 1.15f);
+        fadePaint.setDither(true);
     }
 
     @Override
@@ -137,30 +90,53 @@ final class FloatRimDrawable extends Drawable {
         float inset = stroke * 0.5f;
         rect.set(bounds.left + inset, bounds.top + inset,
                 bounds.right - inset, bounds.bottom - inset);
-        localRect.set(0f, 0f, rect.width(), rect.height());
-        clipPath.reset();
-        if (!rect.isEmpty()) {
-            clipPath.addRoundRect(rect, radius, radius, Path.Direction.CW);
-        }
         sheenPaint.setShader(new LinearGradient(rect.left, rect.top, rect.left, rect.bottom,
                 new int[]{SHEEN_TOP, SHEEN_MID, SHEEN_BOTTOM},
                 new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
-        // API <33 回退：Bili 的对角双端亮边 + 中段弱光。
-        rimPaint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-                new int[]{0xB8FFFFFF, 0x40FFFFFF, 0xB8FFFFFF},
-                new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-        updateShaderUniforms();
+        rebuildCornerPath();
+        rebuildFadeLines();
     }
 
-    private void updateShaderUniforms() {
-        if (glass == null) {
-            return;
+    private void rebuildCornerPath() {
+        cornerPath.reset();
+        float r = radius;
+        // 每段 90° 圆弧的包围盒必须以圆角圆心为中心，圆心在 (left+r, top+r) 等位置。
+        cornerPath.addArc(rect.left, rect.top, rect.left + 2 * r, rect.top + 2 * r, 180f, 90f);
+        cornerPath.addArc(rect.right - 2 * r, rect.top, rect.right, rect.top + 2 * r, 270f, 90f);
+        cornerPath.addArc(rect.left, rect.bottom - 2 * r, rect.left + 2 * r, rect.bottom, 90f, 90f);
+        cornerPath.addArc(rect.right - 2 * r, rect.bottom - 2 * r, rect.right, rect.bottom, 0f, 90f);
+    }
+
+    /** 每角沿相邻两条边各画一条渐变：角端亮，末端全透明。 */
+    private void rebuildFadeLines() {
+        float r = radius;
+        float extend = Math.min(r * FADE_LENGTH_FACTOR,
+                Math.min(rect.width(), rect.height()) * 0.34f);
+        if (extend <= 0f) {
+            extend = 0f;
         }
-        glass.setFloat("size", Math.max(1f, localRect.width()), Math.max(1f, localRect.height()));
-        glass.setFloat("cornerRadii", radius, radius, radius, radius);
-        glass.setColor("color", Color.WHITE);
-        glass.setFloat("angle", (float) Math.toRadians(HIGHLIGHT_ANGLE_DEG));
-        glass.setFloat("falloff", HIGHLIGHT_FALLOFF);
+        float l = rect.left, t = rect.top, rt = rect.right, b = rect.bottom;
+        int i = 0;
+        i = putFadeLine(i, l + r, t, l + r + extend, t);
+        i = putFadeLine(i, l, t + r, l, t + r + extend);
+        i = putFadeLine(i, rt - r, t, rt - r - extend, t);
+        i = putFadeLine(i, rt, t + r, rt, t + r + extend);
+        i = putFadeLine(i, l + r, b, l + r + extend, b);
+        i = putFadeLine(i, l, b - r, l, b - r - extend);
+        i = putFadeLine(i, rt - r, b, rt - r - extend, b);
+        putFadeLine(i, rt, b - r, rt, b - r - extend);
+    }
+
+    private int putFadeLine(int index, float x0, float y0, float x1, float y1) {
+        int o = index * 4;
+        fadeLines[o] = x0;
+        fadeLines[o + 1] = y0;
+        fadeLines[o + 2] = x1;
+        fadeLines[o + 3] = y1;
+        fadeShaders[index] = new LinearGradient(x0, y0, x1, y1,
+                new int[]{CORNER, FADE_MID, 0x00FFFFFF},
+                new float[]{0f, FADE_HOLD, 1f}, Shader.TileMode.CLAMP);
+        return index + 1;
     }
 
     @Override
@@ -170,36 +146,39 @@ final class FloatRimDrawable extends Drawable {
         }
         float scale = alpha / 255f;
 
-        // 1) 低浓度玻璃基底：真正的背景模糊来自窗口级 blurBehind。
-        fillPaint.setColor((TINT_ALPHA << 24) | tintRgb);
-        fillPaint.setAlpha(Math.round(Color.alpha((TINT_ALPHA << 24) | tintRgb) * scale));
+        // 1) 玻璃基底染色 + 竖向 sheen。
+        int tintColor = (TINT_ALPHA << 24) | tintRgb;
+        fillPaint.setColor(tintColor);
+        fillPaint.setAlpha(Math.round(Color.alpha(tintColor) * scale));
         canvas.drawRoundRect(rect, radius, radius, fillPaint);
-
-        // 2) 弯月玻璃 sheen：顶亮、中段透明、底部微亮。
         canvas.drawRoundRect(rect, radius, radius, sheenPaint);
 
-        // 3) 圆角内的厚度暗边。
-        canvas.save();
-        canvas.clipPath(clipPath);
+        // 2) 圆角内的厚度暗边。
         innerShadowPaint.setColor(INNER_SHADOW);
         innerShadowPaint.setAlpha(Math.round(Color.alpha(INNER_SHADOW) * scale));
         canvas.drawRoundRect(rect, radius, radius, innerShadowPaint);
-        canvas.restore();
 
-        // 4) 45° 菲涅尔高光：API33+ 走 AGSL SDF 法线，低版本走对角渐变。
-        canvas.save();
-        canvas.clipPath(clipPath);
-        if (glass != null) {
-            canvas.translate(rect.left, rect.top);
-            highlightPaint.setShader(glass.shader());
-            highlightPaint.setAlpha(Math.round(HIGHLIGHT_ALPHA * scale));
-            canvas.drawRoundRect(localRect, radius, radius, highlightPaint);
-            highlightPaint.setShader(null);
-        } else {
-            rimPaint.setAlpha(Math.round(HIGHLIGHT_ALPHA * scale));
-            canvas.drawRoundRect(rect, radius, radius, rimPaint);
+        // 3) vc385 轮廓：四边细白描边 + 四角高亮 + 沿边渐隐。
+        rimPaint.setColor(RIM);
+        rimPaint.setAlpha(Math.round(Color.alpha(RIM) * scale));
+        canvas.drawRoundRect(rect, radius, radius, rimPaint);
+
+        cornerPaint.setColor(CORNER);
+        cornerPaint.setAlpha(Math.round(Color.alpha(CORNER) * scale));
+        canvas.drawPath(cornerPath, cornerPaint);
+
+        fadePaint.setAlpha(alpha);
+        for (int i = 0; i < fadeShaders.length; i++) {
+            LinearGradient g = fadeShaders[i];
+            if (g == null) {
+                continue;
+            }
+            int o = i * 4;
+            fadePaint.setShader(g);
+            canvas.drawLine(fadeLines[o], fadeLines[o + 1],
+                    fadeLines[o + 2], fadeLines[o + 3], fadePaint);
         }
-        canvas.restore();
+        fadePaint.setShader(null);
     }
 
     @Override
@@ -214,44 +193,13 @@ final class FloatRimDrawable extends Drawable {
         sheenPaint.setColorFilter(colorFilter);
         innerShadowPaint.setColorFilter(colorFilter);
         rimPaint.setColorFilter(colorFilter);
-        highlightPaint.setColorFilter(colorFilter);
+        cornerPaint.setColorFilter(colorFilter);
+        fadePaint.setColorFilter(colorFilter);
         invalidateSelf();
     }
 
     @Override
     public int getOpacity() {
         return PixelFormat.TRANSLUCENT;
-    }
-
-    /** 把 API 33 才有的 RuntimeShader 隔离在独立类里，旧系统不会解析到它。 */
-    private interface GlassShader {
-        Shader shader();
-
-        void setFloat(String name, float... values);
-
-        void setColor(String name, int argb);
-    }
-
-    private static final class Api33Glass implements GlassShader {
-        private final android.graphics.RuntimeShader shader;
-
-        Api33Glass() {
-            shader = new android.graphics.RuntimeShader(HIGHLIGHT_AGSL);
-        }
-
-        @Override
-        public Shader shader() {
-            return shader;
-        }
-
-        @Override
-        public void setFloat(String name, float... values) {
-            shader.setFloatUniform(name, values);
-        }
-
-        @Override
-        public void setColor(String name, int argb) {
-            shader.setColorUniform(name, argb);
-        }
     }
 }

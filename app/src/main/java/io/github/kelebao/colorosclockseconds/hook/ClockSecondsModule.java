@@ -2525,9 +2525,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     tv.setFontFeatureSettings("tnum");
                     tv.setTextColor(0xFFFFFFFF);
                     tv.setGravity(Gravity.CENTER);
-                    // U-20261121②：四周留白在 vc387 基础上再收紧一半（5/3dp → 2.5/1.5dp）。
-                    tv.setPadding(floatDp(context, 2.5f), floatDp(context, 1.5f),
-                            floatDp(context, 2.5f), floatDp(context, 1.5f));
+                    // U-20261121③：上下留白与左右保持一致（均为 2.5dp）。
+                    tv.setPadding(floatDp(context, 2.5f), floatDp(context, 2.5f),
+                            floatDp(context, 2.5f), floatDp(context, 2.5f));
                     box.addView(tv, new FrameLayout.LayoutParams(
                             FrameLayout.LayoutParams.MATCH_PARENT,
                             FrameLayout.LayoutParams.MATCH_PARENT));
@@ -2616,7 +2616,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                             // U-20261121②：历史拉伸尺寸偏大，时间四周空白太多。
                             // 只收紧上限，不动默认 160×64dp，也不影响没手动拉伸过的用户。
                             int tunedW = Math.min(savedW, floatDp(context, 220));
-                            int tunedH = Math.min(savedH, floatDp(context, 86));
+                            int tunedH = Math.min(savedH, floatDp(context, 64));
                             if (tunedW != savedW || tunedH != savedH) {
                                 ClockSecondsConfig.setFloatGeometry(context.getContentResolver(),
                                         savedX, savedY, tunedW, tunedH);

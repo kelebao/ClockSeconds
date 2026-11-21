@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 388
-        versionName = "1.3.6-glasstune2"
+        versionCode = 389
+        versionName = "1.3.6-rimrestore"
     }
 
     signingConfigs {
