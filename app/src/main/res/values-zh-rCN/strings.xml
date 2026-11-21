@@ -221,4 +221,9 @@
     <string name="settings_api102_notice_title">检测到 LSPosed 支持 API 102</string>
     <string name="settings_api102_notice_msg">本设备支持 LSPosed API 102，可更新到 API 102 版本模块，点击前往 GitHub 下载。</string>
     <string name="settings_api102_notice_open">前往 GitHub</string>
+    <string name="settings_desktop_widget_title">桌面时间组件</string>
+    <string name="settings_desktop_widget_desc">在桌面添加时钟组件。默认关闭；打开后从桌面长按添加组件。</string>
+    <string name="widget_desktop_label">ClockSeconds 时间</string>
+    <string name="widget_desktop_desc">带秒数和日期的时钟</string>
+    <string name="widget_off_hint">请在 Clock Seconds 设置中打开「桌面时间组件」</string>
 </resources>

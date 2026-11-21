@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 389
-        versionName = "1.3.6-rimrestore"
+        versionCode = 390
+        versionName = "1.3.7-deskwidget"
     }
 
     signingConfigs {

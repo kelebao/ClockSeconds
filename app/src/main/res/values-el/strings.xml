@@ -220,4 +220,9 @@
     <string name="settings_api102_notice_title">LSPosed API 102 detected</string>
     <string name="settings_api102_notice_msg">This device supports LSPosed API 102. You can update to the API 102 build and download it from GitHub.</string>
     <string name="settings_api102_notice_open">Open GitHub</string>
+    <string name="settings_desktop_widget_title">Επιφανειακό widget ώρας</string>
+    <string name="settings_desktop_widget_desc">Προσθέστε ένα widget ρολογιού στην αρχική οθόνη. Απενεργοποιημένο από προεπιλογή· ενεργοποιήστε το εδώ και μετά κρατήστε πατημένη την αρχική οθόνη.</string>
+    <string name="widget_desktop_label">ClockSeconds Ώρα</string>
+    <string name="widget_desktop_desc">Ρολόι με δευτερόλεπτα και ημερομηνία</string>
+    <string name="widget_off_hint">Ενεργοποιήστε το «Επιφανειακό widget ώρας» στις ρυθμίσεις</string>
 </resources>

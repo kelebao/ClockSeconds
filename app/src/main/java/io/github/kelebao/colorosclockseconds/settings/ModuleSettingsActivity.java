@@ -1884,6 +1884,8 @@ public final class ModuleSettingsActivity extends Activity {
         card.setPadding(dp(18), dp(16), dp(18), dp(12));
         buildQsClockSection(card);
         card.addView(dashedDivider());
+        buildDesktopWidgetSection(card);
+        card.addView(dashedDivider());
         buildMarkSection(card);
         card.addView(dashedDivider());
         buildAdvancedSection(card);
@@ -1960,6 +1962,42 @@ public final class ModuleSettingsActivity extends Activity {
         // 合并卡里不能挂整卡点击（会误触其它条目）：点标题行 / 描述行切开关，与右侧开关等价。
         titleRow.setOnClickListener(v -> mQsClockSwitch.setChecked(!mQsClockSwitch.isChecked()));
         desc.setOnClickListener(v -> mQsClockSwitch.setChecked(!mQsClockSwitch.isChecked()));
+    }
+
+    /** 桌面时间组件：默认关闭；打开后用户从桌面长按添加组件，组件内逐位颜色跟随模块设置。 */
+    private void buildDesktopWidgetSection(LinearLayout card) {
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.settings_desktop_widget_title);
+        title.setTextSize(15f);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setTextColor(text());
+        titleRow.addView(title);
+
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+        titleRow.addView(spacer);
+
+        Switch sw = new Switch(this);
+        sw.setChecked(io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.isEnabled(this));
+        styleSwitch(sw);
+        sw.setOnCheckedChangeListener((button, checked) ->
+                io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.setEnabled(this, checked));
+        titleRow.addView(sw);
+        card.addView(titleRow);
+
+        TextView desc = new TextView(this);
+        desc.setText(R.string.settings_desktop_widget_desc);
+        desc.setTextSize(11f);
+        desc.setTextColor(text2());
+        desc.setPadding(0, dp(6), 0, 0);
+        card.addView(desc);
+
+        titleRow.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+        desc.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
     }
 
     /** 写入「通知栏时间跟随状态栏」开关（设置页无 WRITE_SECURE_SETTINGS，走广播由 SystemUI 代写）。 */
