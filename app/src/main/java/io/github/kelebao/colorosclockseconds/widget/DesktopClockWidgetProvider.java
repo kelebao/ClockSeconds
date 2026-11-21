@@ -8,14 +8,23 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint.FontMetrics;
+import android.graphics.Paint;
+import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
-import android.util.TypedValue;
+import android.text.TextPaint;
+import android.widget.TextView;
 import android.view.View;
 import android.widget.RemoteViews;
 
 import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
+import io.github.kelebao.colorosclockseconds.GradientShaderFactory;
+import io.github.kelebao.colorosclockseconds.GradientTextSpan;
 import io.github.kelebao.colorosclockseconds.R;
 import io.github.kelebao.colorosclockseconds.settings.ModuleSettingsActivity;
 
@@ -46,7 +55,7 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     private static final String ACTION_TICK = "io.github.kelebao.colorosclockseconds.widget.TICK";
     private static final int ALARM_REQUEST_CODE = 1002;
     private static final String KEY_LAST_HMS = "last_hms";
-    private static final String KEY_FLIP_INDEX = "flip_index";
+    private static final String KEY_FLIP_IDXS = "flip_idxs";
 
     public static boolean isEnabled(Context context) {
         if (context == null) return false;
@@ -206,54 +215,184 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         manager.updateAppWidget(id, views);
     }
 
+    /**
+     * vc394：逐位翻滚 + 渐变形式跟随状态栏。
+     * 老实现六个数字共用一个 flip index，任何一位变化都会把其余五位也 setDisplayedChild，
+     * 于是每整秒「整块跳一下」。现在每位独立记住自己的 displayed child，只有值真的变的位才翻。
+     * 渐变同理：状态栏用 GradientTextSpan（含 10..25 特效方向）画整串时间，RemoteViews
+     * 不能挂自定义 shader，所以这里用同一套 GradientTextSpan 把整串渲染到位图，再按字符裁开，
+     * 每颗数字 ImageView 拿自己的那一小块——方向 / 波浪切割 / 低多边形等特效与状态栏一致。
+     */
     private static void applyTime(Context context, RemoteViews views, AppWidgetManager manager, int id) {
         long now = System.currentTimeMillis() + ClockSecondsConfig.getNetOffset(context.getContentResolver());
         String hms = new SimpleDateFormat("HHmmss", Locale.US).format(new Date(now));
         if (hms.length() < 6) hms = "000000";
-        int[] colors = widgetColors(context);
         float digitSp = digitTextSize(manager, id);
-        for (int[] pair : DIGIT_CHILDREN) {
-            views.setTextViewTextSize(pair[0], TypedValue.COMPLEX_UNIT_SP, digitSp);
-            views.setTextViewTextSize(pair[1], TypedValue.COMPLEX_UNIT_SP, digitSp);
-        }
-        views.setTextViewTextSize(R.id.widget_colon1, TypedValue.COMPLEX_UNIT_SP, digitSp * 0.82f);
-        views.setTextViewTextSize(R.id.widget_colon2, TypedValue.COMPLEX_UNIT_SP, digitSp * 0.82f);
+        Glyphs glyphs = renderGlyphs(context, hms, digitSp, buildLook(context));
 
         SharedPreferences state = context.getSharedPreferences("clock_seconds_widget_" + id, Context.MODE_PRIVATE);
         String last = state.getString(KEY_LAST_HMS, null);
-        int currentIndex = state.getInt(KEY_FLIP_INDEX, 0);
-        if (currentIndex != 0 && currentIndex != 1) currentIndex = 0;
+        String idxs = state.getString(KEY_FLIP_IDXS, "000000");
+        if (idxs == null || idxs.length() != DIGIT_FLIPS.length) idxs = "000000";
+        StringBuilder nextIdxs = new StringBuilder(idxs);
         if (last == null || last.length() != 6) {
-            for (int i = 0; i < DIGIT_CHILDREN.length; i++) {
-                String ch = hms.substring(i, i + 1);
-                views.setTextViewText(DIGIT_CHILDREN[i][0], ch);
-                views.setTextViewText(DIGIT_CHILDREN[i][1], ch);
-                views.setTextColor(DIGIT_CHILDREN[i][0], colors[i]);
-                views.setTextColor(DIGIT_CHILDREN[i][1], colors[i]);
+            for (int i = 0; i < DIGIT_FLIPS.length; i++) {
+                views.setImageViewBitmap(DIGIT_CHILDREN[i][0], glyphs.digits[i]);
+                views.setImageViewBitmap(DIGIT_CHILDREN[i][1], glyphs.digits[i]);
                 views.setDisplayedChild(DIGIT_FLIPS[i], 0);
+                nextIdxs.setCharAt(i, '0');
             }
-            state.edit().putString(KEY_LAST_HMS, hms).putInt(KEY_FLIP_INDEX, 0).apply();
         } else {
-            for (int i = 0; i < DIGIT_CHILDREN.length; i++) {
-                String nextCh = hms.substring(i, i + 1);
-                boolean changed = !nextCh.equals(last.substring(i, i + 1));
-                int nextIndex = changed ? 1 - currentIndex : currentIndex;
-                String oldCh = changed ? last.substring(i, i + 1) : nextCh;
-                views.setTextViewText(DIGIT_CHILDREN[i][currentIndex], oldCh);
-                views.setTextViewText(DIGIT_CHILDREN[i][nextIndex], nextCh);
-                views.setTextColor(DIGIT_CHILDREN[i][0], colors[i]);
-                views.setTextColor(DIGIT_CHILDREN[i][1], colors[i]);
-                views.setDisplayedChild(DIGIT_FLIPS[i], nextIndex);
-                currentIndex = nextIndex;
+            for (int i = 0; i < DIGIT_FLIPS.length; i++) {
+                int own = idxs.charAt(i) == '1' ? 1 : 0;
+                boolean changed = hms.charAt(i) != last.charAt(i);
+                if (changed) {
+                    int next = 1 - own;
+                    // 当前显示的子 View 保留上一帧的旧字形，翻转动画自然从旧数字滚到新数字；
+                    // 只给隐藏的子 View 装新字形，其余位完全不碰 setDisplayedChild。
+                    views.setImageViewBitmap(DIGIT_CHILDREN[i][next], glyphs.digits[i]);
+                    views.setDisplayedChild(DIGIT_FLIPS[i], next);
+                    own = next;
+                } else {
+                    // 未变化的位：两个子 View 都刷新为当前字形（配置改色时立即生效），但不翻页。
+                    views.setImageViewBitmap(DIGIT_CHILDREN[i][0], glyphs.digits[i]);
+                    views.setImageViewBitmap(DIGIT_CHILDREN[i][1], glyphs.digits[i]);
+                }
+                nextIdxs.setCharAt(i, (char) ('0' + own));
             }
-            state.edit().putString(KEY_LAST_HMS, hms).putInt(KEY_FLIP_INDEX, currentIndex).apply();
         }
-        views.setTextViewText(R.id.widget_colon1, ":");
-        views.setTextViewText(R.id.widget_colon2, ":");
-        views.setTextColor(R.id.widget_colon1, COLON_TEXT);
-        views.setTextColor(R.id.widget_colon2, COLON_TEXT);
+        for (int c = 0; c < 2; c++) {
+            views.setImageViewBitmap(c == 0 ? R.id.widget_colon1 : R.id.widget_colon2, glyphs.colons[c]);
+        }
+        state.edit().putString(KEY_LAST_HMS, hms).putString(KEY_FLIP_IDXS, nextIdxs.toString()).apply();
         views.setTextViewText(R.id.widget_date,
                 new SimpleDateFormat("M月d日 EEEE", Locale.getDefault()).format(new Date(now)));
+    }
+
+    /** 渲染参数：渐变端点与方向严格照模块侧解析，避免组件与状态栏各算一套。 */
+    private static final class Look {
+        boolean gradient;
+        int[] stops;
+        int dir;
+        int[] mono;
+    }
+
+    private static Look buildLook(Context context) {
+        Look look = new Look();
+        android.content.ContentResolver cr = context.getContentResolver();
+        int sysText = ClockSecondsConfig.getSystemTextColor(cr, DEFAULT_TEXT);
+        boolean light = ClockSecondsConfig.isSystemLightMode(cr, false)
+                && ClockSecondsConfig.isAdaptiveColorEnabled(cr)
+                && ClockSecondsConfig.isLightPaletteUsed(cr);
+        int[] normal = ClockSecondsConfig.getDigitColors(cr);
+        int[] effective = normal.clone();
+        if (light) {
+            for (int i = 0; i < effective.length; i++) {
+                Integer v = ClockSecondsConfig.getDigitLightColor(cr, i);
+                if (v != null) effective[i] = v;
+            }
+        }
+        boolean hourOn = ClockSecondsConfig.isHourColorEnabled(cr);
+        boolean gradient = hourOn && ClockSecondsConfig.isGradientEnabled(cr);
+        if (gradient) {
+            int start = ClockSecondsConfig.getGradientStartColor(cr);
+            int end = ClockSecondsConfig.getGradientEndColor(cr);
+            if (light) {
+                Integer ls = ClockSecondsConfig.getGradientLightColor(cr, true);
+                Integer le = ClockSecondsConfig.getGradientLightColor(cr, false);
+                if (ls != null) start = ls;
+                if (le != null) end = le;
+            }
+            if (start == ClockSecondsConfig.GRADIENT_COLOR_AUTO) start = effective[0];
+            if (end == ClockSecondsConfig.GRADIENT_COLOR_AUTO) end = effective[effective.length - 1];
+            look.gradient = true;
+            look.stops = new int[]{edge(start, sysText), edge(end, sysText)};
+            look.dir = ClockSecondsConfig.getGradientDirection(cr);
+        }
+        look.mono = new int[6];
+        for (int i = 0; i < 6; i++) {
+            int c = effective[Math.min(i, effective.length - 1)];
+            if (c == ClockSecondsConfig.DIGIT_COLOR_FOLLOW || !hourOn) c = sysText;
+            look.mono[i] = c;
+        }
+        return look;
+    }
+
+    /** 与模块 gradientEdgeColor 一致：FOLLOW 取系统文字色，再按背景明暗压暗。 */
+    private static int edge(int color, int sysText) {
+        int base = color == ClockSecondsConfig.DIGIT_COLOR_FOLLOW ? sysText : color;
+        return ClockSecondsConfig.adaptColorForBackground(base, sysText);
+    }
+
+    /** 整串渐变位图按字符裁片：6 颗数字 + 2 个冒号。 */
+    private static final class Glyphs {
+        Bitmap[] digits = new Bitmap[6];
+        Bitmap[] colons = new Bitmap[2];
+    }
+
+    private static Glyphs renderGlyphs(Context context, String hms, float digitSp, Look look) {
+        Glyphs out = new Glyphs();
+        try {
+            float density = context.getResources().getDisplayMetrics().density;
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            paint.setTextSize(Math.max(10f, digitSp * density));
+            paint.setTextAlign(Paint.Align.LEFT);
+            FontMetrics fm = paint.getFontMetrics();
+            float baseline = -fm.ascent;
+            int h = (int) Math.ceil(fm.descent - fm.ascent) + 6;
+            String text = hms.substring(0, 2) + ":" + hms.substring(2, 4) + ":" + hms.substring(4, 6);
+            if (look.gradient) {
+                // 直接复用状态栏的 GradientTextSpan 生成 shader，方向 / 特效 / 取色零偏差。
+                TextView dummy = new TextView(context);
+                TextPaint tp = new TextPaint(paint);
+                new GradientTextSpan(dummy, text, look.stops, 0f, look.dir).updateDrawState(tp);
+                Shader shader = tp.getShader();
+                if (shader != null) paint.setShader(shader);
+                int w = (int) Math.ceil(paint.measureText(text)) + 6;
+                Bitmap full = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                Canvas cv = new Canvas(full);
+                cv.drawText(text, 3f, baseline + 3f, paint);
+                float[] widths = new float[text.length()];
+                for (int i = 0; i < text.length(); i++) widths[i] = paint.measureText(text, i, i + 1);
+                int[] digitIdx = {0, 1, 3, 4, 6, 7};
+                for (int i = 0; i < 6; i++) out.digits[i] = crop(full, widths, digitIdx[i]);
+                out.colons[0] = crop(full, widths, 2);
+                out.colons[1] = crop(full, widths, 5);
+            } else {
+                for (int i = 0; i < 6; i++) out.digits[i] = solid(look.mono[i], hms.charAt(i), baseline, h, paint);
+                out.colons[0] = solid(COLON_TEXT, ':', baseline, h, paint);
+                out.colons[1] = out.colons[0];
+            }
+        } catch (Throwable t) {
+            // 位图渲染失败不能让桌面组件变空白：退回普通白字位图。
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setTextSize(40f * context.getResources().getDisplayMetrics().density);
+            for (int i = 0; i < 6; i++) out.digits[i] = solid(DEFAULT_TEXT, hms.charAt(i), 40f, 60, p);
+            out.colons[0] = solid(COLON_TEXT, ':', 40f, 60, p);
+            out.colons[1] = out.colons[0];
+        }
+        return out;
+    }
+
+    private static Bitmap crop(Bitmap full, float[] widths, int charIdx) {
+        float start = 0f;
+        for (int i = 0; i < charIdx; i++) start += widths[i];
+        int x = Math.max(0, (int) Math.floor(start));
+        int w = Math.min(full.getWidth() - x, (int) Math.ceil(widths[charIdx]) + 4);
+        if (w < 1) w = 1;
+        return Bitmap.createBitmap(full, x, 0, w, full.getHeight());
+    }
+
+    private static Bitmap solid(int color, char ch, float baseline, int h, Paint proto) {
+        Paint p = new Paint(proto);
+        p.setShader(null);
+        p.setColor(color);
+        String s = String.valueOf(ch);
+        int w = (int) Math.ceil(p.measureText(s)) + 6;
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        new Canvas(b).drawText(s, 3f, baseline + 3f, p);
+        return b;
     }
 
     /** 根据 Launcher 给的组件尺寸把数字放大到尽量占满可用区域。 */
@@ -275,47 +414,4 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         return Math.max(40f, Math.min(96f, Math.min(byWidth, byHeight)));
     }
 
-    private static int[] widgetColors(Context context) {
-        android.content.ContentResolver cr = context.getContentResolver();
-        int[] colors = ClockSecondsConfig.getDigitColors(cr);
-        boolean systemLight = ClockSecondsConfig.isSystemLightMode(cr, false)
-                && ClockSecondsConfig.isAdaptiveColorEnabled(cr)
-                && ClockSecondsConfig.isLightPaletteUsed(cr);
-        if (systemLight) {
-            for (int i = 0; i < colors.length; i++) {
-                Integer light = ClockSecondsConfig.getDigitLightColor(cr, i);
-                if (light != null && light != ClockSecondsConfig.DIGIT_COLOR_FOLLOW) colors[i] = light;
-            }
-        }
-        if (ClockSecondsConfig.isGradientEnabled(cr)) {
-            int start = ClockSecondsConfig.getGradientStartColor(cr);
-            int end = ClockSecondsConfig.getGradientEndColor(cr);
-            if (start == ClockSecondsConfig.GRADIENT_COLOR_AUTO) start = colors[0];
-            if (end == ClockSecondsConfig.GRADIENT_COLOR_AUTO) end = colors[5];
-            if (systemLight) {
-                Integer ls = ClockSecondsConfig.getGradientLightColor(cr, true);
-                Integer le = ClockSecondsConfig.getGradientLightColor(cr, false);
-                if (ls != null && ls != ClockSecondsConfig.GRADIENT_COLOR_AUTO) start = ls;
-                if (le != null && le != ClockSecondsConfig.GRADIENT_COLOR_AUTO) end = le;
-            }
-            if (start == ClockSecondsConfig.DIGIT_COLOR_FOLLOW) start = DEFAULT_TEXT;
-            if (end == ClockSecondsConfig.DIGIT_COLOR_FOLLOW) end = DEFAULT_TEXT;
-            for (int i = 0; i < colors.length; i++) colors[i] = lerp(start, end, i / 5f);
-        }
-        if (!ClockSecondsConfig.isHourColorEnabled(cr)) {
-            java.util.Arrays.fill(colors, DEFAULT_TEXT);
-        }
-        for (int i = 0; i < colors.length; i++) {
-            if (colors[i] == ClockSecondsConfig.DIGIT_COLOR_FOLLOW) colors[i] = DEFAULT_TEXT;
-        }
-        return colors;
-    }
-
-    private static int lerp(int a, int b, float t) {
-        return Color.argb(
-                (int) (Color.alpha(a) + (Color.alpha(b) - Color.alpha(a)) * t),
-                (int) (Color.red(a) + (Color.red(b) - Color.red(a)) * t),
-                (int) (Color.green(a) + (Color.green(b) - Color.green(a)) * t),
-                (int) (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t));
-    }
 }

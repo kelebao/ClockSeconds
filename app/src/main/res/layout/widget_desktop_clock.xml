@@ -30,8 +30,8 @@
             android:clipChildren="false"
             android:inAnimation="@anim/widget_digit_in"
             android:outAnimation="@anim/widget_digit_out">
-            <TextView android:id="@+id/widget_h0_a" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:includeFontPadding="false" android:singleLine="true" android:text="0" android:textColor="@android:color/white" android:textSize="52sp" android:fontFamily="sans-serif-medium" />
-            <TextView android:id="@+id/widget_h0_b" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:includeFontPadding="false" android:singleLine="true" android:text="0" android:textColor="@android:color/white" android:textSize="52sp" android:fontFamily="sans-serif-medium" />
+            <ImageView android:id="@+id/widget_h0_a" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_h0_b" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
         </ViewFlipper>
         <ViewFlipper
             android:id="@+id/widget_h1_flip"
@@ -42,11 +42,11 @@
             android:clipChildren="false"
             android:inAnimation="@anim/widget_digit_in"
             android:outAnimation="@anim/widget_digit_out">
-            <TextView android:id="@+id/widget_h1_a" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:includeFontPadding="false" android:singleLine="true" android:text="0" android:textColor="@android:color/white" android:textSize="52sp" android:fontFamily="sans-serif-medium" />
-            <TextView android:id="@+id/widget_h1_b" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:includeFontPadding="false" android:singleLine="true" android:text="0" android:textColor="@android:color/white" android:textSize="52sp" android:fontFamily="sans-serif-medium" />
+            <ImageView android:id="@+id/widget_h1_a" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_h1_b" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
         </ViewFlipper>
 
-        <TextView android:id="@+id/widget_colon1" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center" android:includeFontPadding="false" android:text=":" android:textColor="#B3FFFFFF" android:textSize="44sp" android:fontFamily="sans-serif-medium" />
+        <ImageView android:id="@+id/widget_colon1" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
 
         <ViewFlipper
             android:id="@+id/widget_m0_flip"
@@ -57,8 +57,8 @@
             android:clipChildren="false"
             android:inAnimation="@anim/widget_digit_in"
             android:outAnimation="@anim/widget_digit_out">
-            <TextView android:id="@+id/widget_m0_a" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:includeFontPadding="false" android:singleLine="true" android:text="0" android:textColor="@android:color/white" android:textSize="52sp" android:fontFamily="sans-serif-medium" />
-            <TextView android:id="@+id/widget_m0_b" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:includeFontPadding="false" android:singleLine="true" android:text="0" android:textColor="@android:color/white" android:textSize="52sp" android:fontFamily="sans-serif-medium" />
+            <ImageView android:id="@+id/widget_m0_a" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_m0_b" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
         </ViewFlipper>
         <ViewFlipper
             android:id="@+id/widget_m1_flip"
@@ -69,11 +69,11 @@
             android:clipChildren="false"
             android:inAnimation="@anim/widget_digit_in"
             android:outAnimation="@anim/widget_digit_out">
-            <TextView android:id="@+id/widget_m1_a" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:includeFontPadding="false" android:singleLine="true" android:text="0" android:textColor="@android:color/white" android:textSize="52sp" android:fontFamily="sans-serif-medium" />
-            <TextView android:id="@+id/widget_m1_b" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:includeFontPadding="false" android:singleLine="true" android:text="0" android:textColor="@android:color/white" android:textSize="52sp" android:fontFamily="sans-serif-medium" />
+            <ImageView android:id="@+id/widget_m1_a" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_m1_b" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
         </ViewFlipper>
 
-        <TextView android:id="@+id/widget_colon2" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center" android:includeFontPadding="false" android:text=":" android:textColor="#B3FFFFFF" android:textSize="44sp" android:fontFamily="sans-serif-medium" />
+        <ImageView android:id="@+id/widget_colon2" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
 
         <ViewFlipper
             android:id="@+id/widget_s0_flip"
@@ -84,8 +84,8 @@
             android:clipChildren="false"
             android:inAnimation="@anim/widget_digit_in"
             android:outAnimation="@anim/widget_digit_out">
-            <TextView android:id="@+id/widget_s0_a" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:includeFontPadding="false" android:singleLine="true" android:text="0" android:textColor="@android:color/white" android:textSize="52sp" android:fontFamily="sans-serif-medium" />
-            <TextView android:id="@+id/widget_s0_b" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:includeFontPadding="false" android:singleLine="true" android:text="0" android:textColor="@android:color/white" android:textSize="52sp" android:fontFamily="sans-serif-medium" />
+            <ImageView android:id="@+id/widget_s0_a" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_s0_b" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
         </ViewFlipper>
         <ViewFlipper
             android:id="@+id/widget_s1_flip"
@@ -96,8 +96,8 @@
             android:clipChildren="false"
             android:inAnimation="@anim/widget_digit_in"
             android:outAnimation="@anim/widget_digit_out">
-            <TextView android:id="@+id/widget_s1_a" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:includeFontPadding="false" android:singleLine="true" android:text="0" android:textColor="@android:color/white" android:textSize="52sp" android:fontFamily="sans-serif-medium" />
-            <TextView android:id="@+id/widget_s1_b" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:includeFontPadding="false" android:singleLine="true" android:text="0" android:textColor="@android:color/white" android:textSize="52sp" android:fontFamily="sans-serif-medium" />
+            <ImageView android:id="@+id/widget_s1_a" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_s1_b" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
         </ViewFlipper>
     </LinearLayout>
 
