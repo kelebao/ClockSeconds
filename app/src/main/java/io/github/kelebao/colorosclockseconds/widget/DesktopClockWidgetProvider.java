@@ -224,7 +224,9 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
      * 每颗数字 ImageView 拿自己的那一小块——方向 / 波浪切割 / 低多边形等特效与状态栏一致。
      */
     private static void applyTime(Context context, RemoteViews views, AppWidgetManager manager, int id) {
-        long now = System.currentTimeMillis() + ClockSecondsConfig.getNetOffset(context.getContentResolver());
+        // vc396: 与状态栏时钟严格同秒——状态栏用系统时间，网络时间偏移只作用于浮窗预览；
+        // 组件若再叠加偏移会出现「组件慢一秒」（本机实测 net_offset=-691ms）。
+        long now = System.currentTimeMillis();
         String hms = new SimpleDateFormat("HHmmss", Locale.US).format(new Date(now));
         if (hms.length() < 6) hms = "000000";
         float digitSp = digitTextSize(manager, id);
