@@ -1495,24 +1495,28 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 sQsTickerRunning = false;
                 return;
             }
-            boolean any = false;
+            // vc385：下拉动画中间，面板时钟可能短暂 isShown()==false 或角色尚未就绪。
+            // vc383 在这里用 any（可见且角色合格）决定是否继续 post；Redmi 平板实测会在
+            // 动画中途把 ticker 停掉，之后不再重启，直到系统整分钟 setText 才又写一次，
+            // 表现为「要等分钟动了秒数才开始动」。只要视图还 attach 着就保持 ticker 活着；
+            // 真正写秒仍然只写可见的 shade 角色视图。
+            boolean anyAttached = false;
             java.util.List<TextView> snapshot = new java.util.ArrayList<>(QS_CLOCKS);
             for (TextView v : snapshot) {
-                if (v == null || !v.isAttachedToWindow() || !v.isShown()) {
+                if (v == null || !v.isAttachedToWindow()) {
                     continue;
                 }
-                // vc383：横屏下拉过程中，部分 ROM（如 Redmi MIUI/HyperOS）会把大钟 alpha
-                // 从 0 慢慢拉到 1；vc382 要求 alpha>=51 才算 live，导致拖动过程不写秒，
-                // 完全展开才突然开始走。这里只要求「角色是 shade 且 isShown」，
-                // alpha 低时也先写入（看不清时写不会影响视觉，展开后秒数已连续）。
+                anyAttached = true;
+                if (!v.isShown()) {
+                    continue;
+                }
                 ClockRoleClassifier.Result role = classifyClock(v, v.getText());
                 if (role == null || !role.role.isShade()) {
                     continue;
                 }
-                any = true;
                 writeTime(v, true);
             }
-            if (any) {
+            if (anyAttached) {
                 QS_HANDLER.postDelayed(QS_TICKER,
                         ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis()));
             } else {
@@ -2248,6 +2252,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             qsCheck.put("on", sQsClockOn);
             qsCheck.put("checked", qsArr.length());
             qsCheck.put("live", qsLive);
+            qsCheck.put("tickerRunning", sQsTickerRunning);
             qsCheck.put("colorLost", qsLost);
             qsCheck.put("unrecognized", qsUnrecognized);
             root.put("qsCheck", qsCheck);
