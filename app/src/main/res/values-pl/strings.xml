@@ -225,4 +225,6 @@ Kod źródłowy tego modułu: MIT © kelebao</string>
     <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">Zegar z sekundami i datą</string>
     <string name="widget_off_hint">Włącz „Widget zegara na pulpicie” w ustawieniach ClockSeconds</string>
+    <string name="settings_desktop_widget_add">Dodaj widget ponownie</string>
+    <string name="settings_desktop_widget_add_hint">No add dialog? Long-press an empty spot on the home screen, then choose Widgets and ClockSeconds Time.</string>
 </resources>

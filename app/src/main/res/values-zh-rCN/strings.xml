@@ -226,4 +226,6 @@
     <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">带秒数和日期的时钟</string>
     <string name="widget_off_hint">请在 Clock Seconds 设置中打开「桌面时间组件」</string>
+    <string name="settings_desktop_widget_add">重新添加组件</string>
+    <string name="settings_desktop_widget_add_hint">未弹出添加框？请长按桌面空白处 → 小组件 → 时间显秒</string>
 </resources>

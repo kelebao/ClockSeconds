@@ -225,4 +225,6 @@
     <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">秒と日付付きの時計</string>
     <string name="widget_off_hint">ClockSeconds 設定で「ホーム画面の時計ウィジェット」をオンにしてください</string>
+    <string name="settings_desktop_widget_add">ウィジェットを再追加</string>
+    <string name="settings_desktop_widget_add_hint">No add dialog? Long-press an empty spot on the home screen, then choose Widgets and ClockSeconds Time.</string>
 </resources>

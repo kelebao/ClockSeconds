@@ -225,4 +225,6 @@
     <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">საათი წამებით და თარიღით</string>
     <string name="widget_off_hint">ჩართეთ „დესკტოპის საათის ვიჯეტი“ ClockSeconds-ის პარამეტრებში</string>
+    <string name="settings_desktop_widget_add">ვიჯეტის ხელახლა დამატება</string>
+    <string name="settings_desktop_widget_add_hint">No add dialog? Long-press an empty spot on the home screen, then choose Widgets and ClockSeconds Time.</string>
 </resources>

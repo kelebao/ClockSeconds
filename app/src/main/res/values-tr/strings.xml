@@ -225,4 +225,6 @@ Bu modülün kaynak kodu: MIT © kelebao</string>
     <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">Saniye ve tarihli saat</string>
     <string name="widget_off_hint">ClockSeconds ayarlarında “Masaüstü saat widgetını” açın</string>
+    <string name="settings_desktop_widget_add">Widget\'i yeniden ekle</string>
+    <string name="settings_desktop_widget_add_hint">No add dialog? Long-press an empty spot on the home screen, then choose Widgets and ClockSeconds Time.</string>
 </resources>

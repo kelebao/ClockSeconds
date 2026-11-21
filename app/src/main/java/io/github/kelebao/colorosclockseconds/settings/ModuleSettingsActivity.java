@@ -204,6 +204,7 @@ public final class ModuleSettingsActivity extends Activity {
     private LinearLayout mMarkTabsView;
     /** 「通知栏时间显秒」开关与其配置缓存（默认关闭）。 */
     private Switch mQsClockSwitch;
+    private TextView mDesktopWidgetAdd;
     private boolean mCfgQsClockOn;
     private TextView mMarkSummary;
     private LinearLayout mMarkCard;
@@ -490,6 +491,7 @@ public final class ModuleSettingsActivity extends Activity {
         refreshConfigCache();
         // vc391：已有桌面组件时，回到设置页即恢复秒刷新（升级/重启后系统不一定再发 onUpdate）。
         io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.sync(this);
+        refreshDesktopWidgetAddButton();
         // U-20261115⑭：首页跟随系统深浅色模式决定编辑哪一组键（mLightMode 原本从未赋值恒 false，
         // 浅色系统下改色全写常规键；若浅色调色板已启用，状态栏显示浅色组 → 改色“看不到”）。
         mLightMode = ClockSecondsConfig.isSystemLightMode(getContentResolver(),
@@ -1997,6 +1999,24 @@ public final class ModuleSettingsActivity extends Activity {
         titleRow.addView(sw);
         card.addView(titleRow);
 
+        TextView add = new TextView(this);
+        add.setText(R.string.settings_desktop_widget_add);
+        add.setTextSize(13f);
+        add.setTextColor(accent());
+        add.setPadding(0, dp(8), 0, 0);
+        add.setOnClickListener(v -> {
+            if (!sw.isChecked()) sw.setChecked(true);
+            boolean requested = io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.requestPin(this);
+            if (!requested) Toast.makeText(this, R.string.settings_desktop_widget_desc, Toast.LENGTH_LONG).show();
+            else new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                if (!io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.hasWidgets(this))
+                    Toast.makeText(this, R.string.settings_desktop_widget_add_hint, Toast.LENGTH_LONG).show();
+            }, 1600);
+            refreshDesktopWidgetAddButton();
+        });
+        card.addView(add);
+        mDesktopWidgetAdd = add;
+
         TextView desc = new TextView(this);
         desc.setText(R.string.settings_desktop_widget_desc);
         desc.setTextSize(11f);
@@ -2006,6 +2026,15 @@ public final class ModuleSettingsActivity extends Activity {
 
         titleRow.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
         desc.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+        refreshDesktopWidgetAddButton();
+    }
+
+    /** 开关已开但桌面没有组件时显示“重新添加组件”，避免用户只能长按桌面找组件。 */
+    private void refreshDesktopWidgetAddButton() {
+        if (mDesktopWidgetAdd == null) return;
+        boolean show = io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.isEnabled(this)
+                && !io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.hasWidgets(this);
+        mDesktopWidgetAdd.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
     /** 写入「通知栏时间跟随状态栏」开关（设置页无 WRITE_SECURE_SETTINGS，走广播由 SystemUI 代写）。 */

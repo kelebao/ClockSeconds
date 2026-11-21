@@ -225,4 +225,6 @@ Code source de ce module : MIT © kelebao</string>
     <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">Horloge avec secondes et date</string>
     <string name="widget_off_hint">Activez « Widget horloge écran d’accueil » dans les réglages</string>
+    <string name="settings_desktop_widget_add">Réajouter le widget</string>
+    <string name="settings_desktop_widget_add_hint">No add dialog? Long-press an empty spot on the home screen, then choose Widgets and ClockSeconds Time.</string>
 </resources>

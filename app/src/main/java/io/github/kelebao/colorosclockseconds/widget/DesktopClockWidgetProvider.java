@@ -10,7 +10,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Build;
-import android.text.format.DateFormat;
+import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -27,15 +28,25 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     public static final String PREFS_NAME = "clock_seconds_settings";
     public static final String PREF_ENABLED = "desktop_widget_enabled";
 
-    private static final int[] DIGIT_VIEWS = {
-            R.id.widget_h0, R.id.widget_h1, R.id.widget_m0,
-            R.id.widget_m1, R.id.widget_s0, R.id.widget_s1
+    private static final int[] DIGIT_FLIPS = {
+            R.id.widget_h0_flip, R.id.widget_h1_flip, R.id.widget_m0_flip,
+            R.id.widget_m1_flip, R.id.widget_s0_flip, R.id.widget_s1_flip
+    };
+    private static final int[][] DIGIT_CHILDREN = {
+            {R.id.widget_h0_a, R.id.widget_h0_b},
+            {R.id.widget_h1_a, R.id.widget_h1_b},
+            {R.id.widget_m0_a, R.id.widget_m0_b},
+            {R.id.widget_m1_a, R.id.widget_m1_b},
+            {R.id.widget_s0_a, R.id.widget_s0_b},
+            {R.id.widget_s1_a, R.id.widget_s1_b}
     };
     private static final int DEFAULT_TEXT = 0xFFFFFFFF;
     private static final int COLON_TEXT = 0xB3FFFFFF;
     private static final String ACTION_PINNED = "io.github.kelebao.colorosclockseconds.widget.WIDGET_PINNED";
     private static final String ACTION_TICK = "io.github.kelebao.colorosclockseconds.widget.TICK";
     private static final int ALARM_REQUEST_CODE = 1002;
+    private static final String KEY_LAST_HMS = "last_hms";
+    private static final String KEY_FLIP_INDEX = "flip_index";
 
     public static boolean isEnabled(Context context) {
         if (context == null) return false;
@@ -191,18 +202,51 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             manager.updateAppWidget(id, views);
             return;
         }
-        applyTime(context, views);
+        applyTime(context, views, manager, id);
         manager.updateAppWidget(id, views);
     }
 
-    private static void applyTime(Context context, RemoteViews views) {
+    private static void applyTime(Context context, RemoteViews views, AppWidgetManager manager, int id) {
         long now = System.currentTimeMillis() + ClockSecondsConfig.getNetOffset(context.getContentResolver());
         String hms = new SimpleDateFormat("HHmmss", Locale.US).format(new Date(now));
         if (hms.length() < 6) hms = "000000";
         int[] colors = widgetColors(context);
-        for (int i = 0; i < DIGIT_VIEWS.length; i++) {
-            views.setTextViewText(DIGIT_VIEWS[i], hms.substring(i, i + 1));
-            views.setTextColor(DIGIT_VIEWS[i], colors[i]);
+        float digitSp = digitTextSize(manager, id);
+        for (int[] pair : DIGIT_CHILDREN) {
+            views.setTextViewTextSize(pair[0], TypedValue.COMPLEX_UNIT_SP, digitSp);
+            views.setTextViewTextSize(pair[1], TypedValue.COMPLEX_UNIT_SP, digitSp);
+        }
+        views.setTextViewTextSize(R.id.widget_colon1, TypedValue.COMPLEX_UNIT_SP, digitSp * 0.82f);
+        views.setTextViewTextSize(R.id.widget_colon2, TypedValue.COMPLEX_UNIT_SP, digitSp * 0.82f);
+
+        SharedPreferences state = context.getSharedPreferences("clock_seconds_widget_" + id, Context.MODE_PRIVATE);
+        String last = state.getString(KEY_LAST_HMS, null);
+        int currentIndex = state.getInt(KEY_FLIP_INDEX, 0);
+        if (currentIndex != 0 && currentIndex != 1) currentIndex = 0;
+        if (last == null || last.length() != 6) {
+            for (int i = 0; i < DIGIT_CHILDREN.length; i++) {
+                String ch = hms.substring(i, i + 1);
+                views.setTextViewText(DIGIT_CHILDREN[i][0], ch);
+                views.setTextViewText(DIGIT_CHILDREN[i][1], ch);
+                views.setTextColor(DIGIT_CHILDREN[i][0], colors[i]);
+                views.setTextColor(DIGIT_CHILDREN[i][1], colors[i]);
+                views.setDisplayedChild(DIGIT_FLIPS[i], 0);
+            }
+            state.edit().putString(KEY_LAST_HMS, hms).putInt(KEY_FLIP_INDEX, 0).apply();
+        } else {
+            for (int i = 0; i < DIGIT_CHILDREN.length; i++) {
+                String nextCh = hms.substring(i, i + 1);
+                boolean changed = !nextCh.equals(last.substring(i, i + 1));
+                int nextIndex = changed ? 1 - currentIndex : currentIndex;
+                String oldCh = changed ? last.substring(i, i + 1) : nextCh;
+                views.setTextViewText(DIGIT_CHILDREN[i][currentIndex], oldCh);
+                views.setTextViewText(DIGIT_CHILDREN[i][nextIndex], nextCh);
+                views.setTextColor(DIGIT_CHILDREN[i][0], colors[i]);
+                views.setTextColor(DIGIT_CHILDREN[i][1], colors[i]);
+                views.setDisplayedChild(DIGIT_FLIPS[i], nextIndex);
+                currentIndex = nextIndex;
+            }
+            state.edit().putString(KEY_LAST_HMS, hms).putInt(KEY_FLIP_INDEX, currentIndex).apply();
         }
         views.setTextViewText(R.id.widget_colon1, ":");
         views.setTextViewText(R.id.widget_colon2, ":");
@@ -210,6 +254,25 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         views.setTextColor(R.id.widget_colon2, COLON_TEXT);
         views.setTextViewText(R.id.widget_date,
                 new SimpleDateFormat("M月d日 EEEE", Locale.getDefault()).format(new Date(now)));
+    }
+
+    /** 根据 Launcher 给的组件尺寸把数字放大到尽量占满可用区域。 */
+    private static float digitTextSize(AppWidgetManager manager, int id) {
+        int minW = 250, minH = 90, maxW = 0, maxH = 0;
+        if (manager != null) {
+            Bundle options = manager.getAppWidgetOptions(id);
+            if (options != null) {
+                minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, minW);
+                minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, minH);
+                maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
+                maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+            }
+        }
+        int w = maxW > 0 ? maxW : minW;
+        int h = maxH > 0 ? maxH : minH;
+        float byWidth = (w - 12f) / 4.9f;
+        float byHeight = (h - 22f) / 1.12f;
+        return Math.max(40f, Math.min(96f, Math.min(byWidth, byHeight)));
     }
 
     private static int[] widgetColors(Context context) {

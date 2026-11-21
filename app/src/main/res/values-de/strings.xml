@@ -225,4 +225,6 @@ Quellcode dieses Moduls: MIT © kelebao</string>
     <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">Uhr mit Sekunden und Datum</string>
     <string name="widget_off_hint">Aktiviere „Desktop-Zeit-Widget“ in den ClockSeconds-Einstellungen</string>
+    <string name="settings_desktop_widget_add">Widget erneut hinzufügen</string>
+    <string name="settings_desktop_widget_add_hint">No add dialog? Long-press an empty spot on the home screen, then choose Widgets and ClockSeconds Time.</string>
 </resources>

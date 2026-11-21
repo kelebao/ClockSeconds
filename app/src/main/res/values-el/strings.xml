@@ -225,4 +225,6 @@
     <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">Ρολόι με δευτερόλεπτα και ημερομηνία</string>
     <string name="widget_off_hint">Ενεργοποιήστε το «Επιφανειακό widget ώρας» στις ρυθμίσεις</string>
+    <string name="settings_desktop_widget_add">Προσθήκη widget ξανά</string>
+    <string name="settings_desktop_widget_add_hint">No add dialog? Long-press an empty spot on the home screen, then choose Widgets and ClockSeconds Time.</string>
 </resources>
