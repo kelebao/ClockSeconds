@@ -413,11 +413,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     final boolean dateLike = isDateLikeText(sysArg);
                     final boolean timeLike = looksLikeClockText(sysArg);
                     final boolean dateClock = isStatusBarDateClock(view, sysArg);
+                    // vc384：小米通知栏头的 horizontal_time 是「时间 + 日期」混合文本，
+                    // 旧逻辑 dateLike=true 把它排掉，导致它不进 QS_CLOCKS、永远不写秒。
+                    // 这里按 shade 角色单独放行（纯日期行没有 hasTime，仍会被拒绝）。
+                    final boolean shadeDateClock = dateLike && isShadeDateClock(view, sysArg);
                     // 双 48 通用修复：空占位 / 纯秒文本（:48）不是时钟，绝不写秒。
                     // 日期钟例外仅在大屏 + 严格状态栏特征下成立，手机仍沿用 dateLike 排除规则。
                     final boolean barClock = timeLike
                             && (dateClock || (!dateLike && isStatusBarClock(view)));
-                    final boolean qsClock = timeLike && !barClock && !dateLike
+                    final boolean qsClock = timeLike && !barClock && (!dateLike || shadeDateClock)
                             && sQsClockOn && isQsClock(view);
                     if ((barClock || qsClock) && param.args != null && param.args.length > 0
                             && param.args[0] instanceof CharSequence) {
@@ -1208,6 +1212,26 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         ClockRoleClassifier.Result role = classifyClock(view, text);
         return role != null && role.role == ClockRoleClassifier.Role.DATE;
+    }
+
+    /**
+     * 下拉面板/通知栏头里的「时间 + 日期」时钟。
+     *
+     * <p>小米 horizontal_time 的文本是「18:55:25 11月21日 周六」，
+     * 旧逻辑只用 isDateLikeText 把它当日期行排掉，导致它 never 进 QS_CLOCKS、
+     * 永远不写秒。这里按角色（shade）识别：只要是面板/通知栏头角色，
+     * 且同时有时间+日期，就允许接管；纯日期行没有 hasTime，仍会被拒绝。</p>
+     */
+    private static boolean isShadeDateClock(TextView view, CharSequence text) {
+        if (view == null || text == null) {
+            return false;
+        }
+        ClockTextParser.Parsed parsed = ClockTextParser.parse(text);
+        if (parsed == null || !parsed.hasTime() || !parsed.hasDate) {
+            return false;
+        }
+        ClockRoleClassifier.Result role = classifyClock(view, text);
+        return role != null && role.role.isShade();
     }
 
     /** 日期钟文本里只取 HH:mm 时间前缀（保留小时补零语义），供 buildClockText 拼秒。 */
