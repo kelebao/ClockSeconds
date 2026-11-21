@@ -1556,12 +1556,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         applyTnumKeepingExisting(view);
     }
 
-    /** 面板时钟最近一次的宽度与采样时刻，用于识别「正在做缩放动画」。 */
-    private static final java.util.Map<TextView, int[]> QS_LAST_WIDTH = new java.util.WeakHashMap<>();
+    /**
+     * vc381：必须用对象身份判等。MIUI/ColorOS 部分时钟 View 覆写 equals/hashCode，
+     * WeakHashMap 会让不同实例（旋转/面板重建后）互相命中旧条目，导致动画防护永久误判。
+     */
+    private static final WeakIdentityMap<TextView, int[]> QS_LAST_WIDTH = new WeakIdentityMap<>();
+    private static final WeakIdentityMap<TextView, Long> QS_FIRST_SEEN = new WeakIdentityMap<>();
 
     /**
      * 面板时钟是否正在做尺寸动画（展开/收起时宽度会剧烈变化）。
-     * 宽度变化超过 10%（且至少 8px）且距上次采样不足 1.5 秒，判定为动画中。
+     * vc381：只在该视图首次被我们看到的 1.5 秒内做动画防护；之后无论位置怎么微动，
+     * 都不再拦截 writeTime，避免 Redmi 控制中心大钟一直被误判「动画中」而停在 17:22:00。
      */
     private static boolean isQsClockAnimating(TextView view) {
         try {
@@ -1569,12 +1574,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             view.getLocationOnScreen(loc);
             int w = view.getWidth();
             long now = System.currentTimeMillis();
+            Long first = QS_FIRST_SEEN.get(view);
+            if (first == null) {
+                QS_FIRST_SEEN.put(view, now);
+                QS_LAST_WIDTH.put(view, new int[]{w, loc[0], loc[1], (int) now});
+                return false;
+            }
             int[] prev = QS_LAST_WIDTH.get(view);   // {w, x, y, time}
             QS_LAST_WIDTH.put(view, new int[]{w, loc[0], loc[1], (int) now});
             if (prev == null || prev.length < 4 || prev[0] <= 0) {
                 return false;
             }
-            if (now - prev[3] >= 1500L) {
+            // 超过首次出现后的 1.5 秒，动画防护窗口关闭，保证面板大钟持续走秒。
+            if (now - first >= 1500L) {
                 return false;
             }
             int dw = Math.abs(w - prev[0]);
@@ -4291,6 +4303,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static void noteColorLost(TextView view, String source) {
         try {
             if (!needsDigitColor(view) || colorSpansAlive(view.getText())) {
+                return;
+            }
+            // vc381：只统计「真实可见的时间视图」掉色。
+            // 之前把纯日期行（11月21日 周六）、alpha=0 的展开动画帧、隐藏 QS 缓存都算成掉色，
+            // 导致 Redmi 诊断出现 129 次丢失但可见时钟其实都有渐变 span 的假象。
+            if (view == null || !view.isAttachedToWindow()
+                    || view.getVisibility() != android.view.View.VISIBLE
+                    || view.getAlpha() <= 0.01f) {
+                return;
+            }
+            if (!looksLikeClockText(view.getText())) {
                 return;
             }
             long now = System.currentTimeMillis();
