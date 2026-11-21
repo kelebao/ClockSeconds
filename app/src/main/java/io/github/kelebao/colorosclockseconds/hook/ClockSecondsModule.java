@@ -2525,8 +2525,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     tv.setFontFeatureSettings("tnum");
                     tv.setTextColor(0xFFFFFFFF);
                     tv.setGravity(Gravity.CENTER);
-                    tv.setPadding(floatDp(context, 16), floatDp(context, 10),
-                            floatDp(context, 16), floatDp(context, 10));
+                    // U-20261121②：四周留白缩到原来约 1/3（16/10dp → 5/3dp），时间更贴近玻璃边框。
+                    tv.setPadding(floatDp(context, 5), floatDp(context, 3),
+                            floatDp(context, 5), floatDp(context, 3));
                     box.addView(tv, new FrameLayout.LayoutParams(
                             FrameLayout.LayoutParams.MATCH_PARENT,
                             FrameLayout.LayoutParams.MATCH_PARENT));
@@ -2595,7 +2596,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     try {
                         if (Build.VERSION.SDK_INT >= 31
                                 && wm.isCrossWindowBlurEnabled()) {
-                            lp.setBlurBehindRadius(floatDp(context, 18));
+                            lp.setBlurBehindRadius(floatDp(context, 22));
                         }
                     } catch (Throwable ignored) {
                         // 不支持模糊时保持半透明
@@ -2612,8 +2613,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         if (savedW > 0 && savedH > 0 && savedX >= 0 && savedY >= 0
                                 && savedW <= screenW && savedH <= screenH
                                 && savedX + savedW <= screenW && savedY + savedH <= screenH) {
-                            lp.width = savedW;
-                            lp.height = savedH;
+                            // U-20261121②：历史拉伸尺寸偏大，时间四周空白太多。
+                            // 只收紧上限，不动默认 160×64dp，也不影响没手动拉伸过的用户。
+                            int tunedW = Math.min(savedW, floatDp(context, 220));
+                            int tunedH = Math.min(savedH, floatDp(context, 86));
+                            if (tunedW != savedW || tunedH != savedH) {
+                                ClockSecondsConfig.setFloatGeometry(context.getContentResolver(),
+                                        savedX, savedY, tunedW, tunedH);
+                            }
+                            lp.width = tunedW;
+                            lp.height = tunedH;
                             lp.x = savedX;
                             lp.y = savedY;
                             restored[0] = true;

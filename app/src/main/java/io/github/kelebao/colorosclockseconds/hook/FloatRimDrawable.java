@@ -30,16 +30,16 @@ import android.os.Build;
  */
 final class FloatRimDrawable extends Drawable {
 
-    /** 玻璃基底染色：Bili 默认 tintOpacity 0.27（深色底 0x16171A）。 */
-    private static final int TINT_ALPHA = 0x45;
+    /** 玻璃基底染色：vc387 微调到 0x52（约 32%），比 Bili 默认 0.27 稍厚，减少“空玻璃”。 */
+    private static final int TINT_ALPHA = 0x52;
     /** 竖向玻璃 sheen（Bili 深色模式参数）。 */
-    private static final int SHEEN_TOP = 0x16FFFFFF;
+    private static final int SHEEN_TOP = 0x24FFFFFF;
     private static final int SHEEN_MID = 0x00FFFFFF;
-    private static final int SHEEN_BOTTOM = 0x0AFFFFFF;
+    private static final int SHEEN_BOTTOM = 0x14FFFFFF;
     /** 内侧厚度暗边（Bili drawInnerRimDepth）。 */
-    private static final int INNER_SHADOW = 0x1A000000;
+    private static final int INNER_SHADOW = 0x22000000;
     /** 45° 菲涅尔高光亮度；Bili highlightIntensity 0.50 × dark 系数。 */
-    private static final int HIGHLIGHT_ALPHA = 0x4D;
+    private static final int HIGHLIGHT_ALPHA = 0x66;
     private static final float HIGHLIGHT_ANGLE_DEG = 45f;
     private static final float HIGHLIGHT_FALLOFF = 1.35f;
 
@@ -147,7 +147,7 @@ final class FloatRimDrawable extends Drawable {
                 new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
         // API <33 回退：Bili 的对角双端亮边 + 中段弱光。
         rimPaint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-                new int[]{0x4DFFFFFF, 0x18FFFFFF, 0x4DFFFFFF},
+                new int[]{0x66FFFFFF, 0x24FFFFFF, 0x66FFFFFF},
                 new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
         updateShaderUniforms();
     }
