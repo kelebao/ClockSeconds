@@ -1,85 +1,69 @@
 package io.github.kelebao.colorosclockseconds.hook;
 
-import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 
 /**
- * 悬浮时间窗底座：玻璃体感 + vc385 的四边亮边/角部渐隐。
+ * 悬浮时间窗底座：半透明深色平面 + 四角高亮，四边只留一点隐约亮边。
  *
- * <p>玻璃底层借鉴 Bili Liquid Glass（Apache-2.0），只保留独立 Window 可用的部分：
- * 低浓度染色、竖向弯月 sheen、内侧厚度暗边；真实背景模糊由窗口级 blurBehind 提供。
- * 轮廓高光按用户口径回到 vc385：四边细白描边 + 四角 90° 高亮 + 沿边渐隐尾。</p>
+ * <p>用户口径（vc370 → vc372）：
+ * <ul>
+ *   <li>不要 3D、不要方向性渐变、不要内阴影；</li>
+ *   <li>整圈只留“一点点亮”，不抢眼；</li>
+ *   <li>四角才是高亮重点，而且高亮要“长一些”，顺着四条边延伸出去，末端淡化成透明。</li>
+ * </ul>
+ * 实现：圆角处 90° 实色圆弧 + 每角向相邻两条边各延伸一段线性渐变（角端不透明 → 末端全透明），
+ * 四边再叠一层很淡的整圈描边兜住轮廓。所有描边画在圆角矩形内侧，不改变窗口尺寸、
+ * 不拦截触摸，也不影响窗口级背景模糊。</p>
  */
 final class FloatRimDrawable extends Drawable {
 
-    /** 玻璃基底染色：约 32%，保留 vc387 的体感。 */
-    private static final int TINT_ALPHA = 0x52;
-    private static final int SHEEN_TOP = 0x24FFFFFF;
-    private static final int SHEEN_MID = 0x00FFFFFF;
-    private static final int SHEEN_BOTTOM = 0x14FFFFFF;
-    /** 内侧厚度暗边。 */
-    private static final int INNER_SHADOW = 0x22000000;
-
-    /** vc385 原值：四边细白描边。 */
+    /** 四边：只留一点隐约的白，几乎看不出来。 */
     private static final int RIM = 0x4DFFFFFF;
-    /** vc385 原值：四角高亮。 */
+    /** 转角圆弧：高亮重点。 */
     private static final int CORNER = 0xC8FFFFFF;
-    /** 角部高亮沿边延伸长度 = 圆角半径 × 该系数。 */
+    /** 角部高亮沿边延伸的长度 = 圆角半径 × 该系数（越大高光越长）。 */
     private static final float FADE_LENGTH_FACTOR = 7.0f;
-    /** 延伸段前 45% 保持较亮，之后淡出。 */
+    /** 延伸段在整段长度的前 45% 保持较亮，之后才开始明显淡出。 */
     private static final float FADE_HOLD = 0.45f;
-    /** 延伸段中段亮度。 */
+    /** 延伸段中段的亮度（角端 → 中段 → 透明）。 */
     private static final int FADE_MID = 0x66FFFFFF;
 
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint innerShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint cornerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** 角部延伸段：每角 2 条（横边 / 竖边），共 8 条，各自一条线性渐变。 */
     private final Paint fadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
     private final RectF rect = new RectF();
     private final Path cornerPath = new Path();
     private final float[] fadeLines = new float[8 * 4];
     private final LinearGradient[] fadeShaders = new LinearGradient[8];
-
     private final float radius;
     private final float stroke;
-    private final int tintRgb;
+    private final int baseColor;
     private int alpha = 255;
 
     FloatRimDrawable(int baseColor, float radius, float density) {
+        this.baseColor = baseColor;
         this.radius = Math.max(0f, radius);
         this.stroke = Math.max(1f, density * 1.15f);
-        this.tintRgb = baseColor & 0x00FFFFFF;
-
+        fillPaint.setStyle(Paint.Style.FILL);
         fillPaint.setDither(true);
-        sheenPaint.setDither(true);
-
-        innerShadowPaint.setStyle(Paint.Style.STROKE);
-        innerShadowPaint.setStrokeWidth(stroke * 2f);
-        innerShadowPaint.setDither(true);
-        innerShadowPaint.setMaskFilter(new BlurMaskFilter(Math.max(0.5f, stroke * 0.26f),
-                BlurMaskFilter.Blur.NORMAL));
-
         rimPaint.setStyle(Paint.Style.STROKE);
         rimPaint.setStrokeWidth(stroke * 1.15f);
         rimPaint.setDither(true);
-
         cornerPaint.setStyle(Paint.Style.STROKE);
         cornerPaint.setStrokeWidth(stroke * 1.15f);
         cornerPaint.setDither(true);
-
         fadePaint.setStyle(Paint.Style.STROKE);
         fadePaint.setStrokeWidth(stroke * 1.15f);
         fadePaint.setDither(true);
@@ -90,24 +74,29 @@ final class FloatRimDrawable extends Drawable {
         float inset = stroke * 0.5f;
         rect.set(bounds.left + inset, bounds.top + inset,
                 bounds.right - inset, bounds.bottom - inset);
-        sheenPaint.setShader(new LinearGradient(rect.left, rect.top, rect.left, rect.bottom,
-                new int[]{SHEEN_TOP, SHEEN_MID, SHEEN_BOTTOM},
-                new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
         rebuildCornerPath();
         rebuildFadeLines();
     }
 
     private void rebuildCornerPath() {
         cornerPath.reset();
+        // 每段 90° 圆弧的包围盒必须是以「圆角圆心」为中心的 2r×2r 正方形；
+        // 圆心在 (left+r, top+r) 等位置，不是矩形角点本身。
         float r = radius;
-        // 每段 90° 圆弧的包围盒必须以圆角圆心为中心，圆心在 (left+r, top+r) 等位置。
+        // 左上
         cornerPath.addArc(rect.left, rect.top, rect.left + 2 * r, rect.top + 2 * r, 180f, 90f);
+        // 右上
         cornerPath.addArc(rect.right - 2 * r, rect.top, rect.right, rect.top + 2 * r, 270f, 90f);
+        // 左下
         cornerPath.addArc(rect.left, rect.bottom - 2 * r, rect.left + 2 * r, rect.bottom, 90f, 90f);
+        // 右下
         cornerPath.addArc(rect.right - 2 * r, rect.bottom - 2 * r, rect.right, rect.bottom, 0f, 90f);
     }
 
-    /** 每角沿相邻两条边各画一条渐变：角端亮，末端全透明。 */
+    /**
+     * 角部高亮沿四条边延伸：每个角在相邻两条边上各画一段，
+     * 从圆角端点（亮）线性淡出到末端（透明），让高光“长一些”且有收尾。
+     */
     private void rebuildFadeLines() {
         float r = radius;
         float extend = Math.min(r * FADE_LENGTH_FACTOR,
@@ -117,14 +106,18 @@ final class FloatRimDrawable extends Drawable {
         }
         float l = rect.left, t = rect.top, rt = rect.right, b = rect.bottom;
         int i = 0;
+        // 左上：向右延伸 + 向下延伸
         i = putFadeLine(i, l + r, t, l + r + extend, t);
         i = putFadeLine(i, l, t + r, l, t + r + extend);
+        // 右上：向左延伸 + 向下延伸
         i = putFadeLine(i, rt - r, t, rt - r - extend, t);
         i = putFadeLine(i, rt, t + r, rt, t + r + extend);
+        // 左下：向右延伸 + 向上延伸
         i = putFadeLine(i, l + r, b, l + r + extend, b);
         i = putFadeLine(i, l, b - r, l, b - r - extend);
+        // 右下：向左延伸 + 向上延伸
         i = putFadeLine(i, rt - r, b, rt - r - extend, b);
-        putFadeLine(i, rt, b - r, rt, b - r - extend);
+        i = putFadeLine(i, rt, b - r, rt, b - r - extend);
     }
 
     private int putFadeLine(int index, float x0, float y0, float x1, float y1) {
@@ -144,29 +137,23 @@ final class FloatRimDrawable extends Drawable {
         if (rect.isEmpty()) {
             return;
         }
-        float scale = alpha / 255f;
+        int baseAlpha = (int) (Color.alpha(baseColor) * (alpha / 255f));
+        fillPaint.setColor(baseColor);
+        fillPaint.setAlpha(baseAlpha);
 
-        // 1) 玻璃基底染色 + 竖向 sheen。
-        int tintColor = (TINT_ALPHA << 24) | tintRgb;
-        fillPaint.setColor(tintColor);
-        fillPaint.setAlpha(Math.round(Color.alpha(tintColor) * scale));
         canvas.drawRoundRect(rect, radius, radius, fillPaint);
-        canvas.drawRoundRect(rect, radius, radius, sheenPaint);
 
-        // 2) 圆角内的厚度暗边。
-        innerShadowPaint.setColor(INNER_SHADOW);
-        innerShadowPaint.setAlpha(Math.round(Color.alpha(INNER_SHADOW) * scale));
-        canvas.drawRoundRect(rect, radius, radius, innerShadowPaint);
-
-        // 3) vc385 轮廓：四边细白描边 + 四角高亮 + 沿边渐隐。
+        // 注意：setAlpha 会覆盖颜色里自带的 alpha，必须把常量 alpha 乘回去，
+        // 否则 RIM/CORNER 会变成整条不透明纯白（vc371 真机首版就是这个现象）。
         rimPaint.setColor(RIM);
-        rimPaint.setAlpha(Math.round(Color.alpha(RIM) * scale));
+        rimPaint.setAlpha(Math.round(Color.alpha(RIM) * (alpha / 255f)));
         canvas.drawRoundRect(rect, radius, radius, rimPaint);
 
         cornerPaint.setColor(CORNER);
-        cornerPaint.setAlpha(Math.round(Color.alpha(CORNER) * scale));
+        cornerPaint.setAlpha(Math.round(Color.alpha(CORNER) * (alpha / 255f)));
         canvas.drawPath(cornerPath, cornerPaint);
 
+        // 角部延伸段：shader 自带 alpha，paint 的 alpha 只做整体透明度调制。
         fadePaint.setAlpha(alpha);
         for (int i = 0; i < fadeShaders.length; i++) {
             LinearGradient g = fadeShaders[i];
@@ -182,16 +169,14 @@ final class FloatRimDrawable extends Drawable {
     }
 
     @Override
-    public void setAlpha(int a) {
-        this.alpha = Math.max(0, Math.min(255, a));
+    public void setAlpha(int alpha) {
+        this.alpha = Math.max(0, Math.min(255, alpha));
         invalidateSelf();
     }
 
     @Override
     public void setColorFilter(ColorFilter colorFilter) {
         fillPaint.setColorFilter(colorFilter);
-        sheenPaint.setColorFilter(colorFilter);
-        innerShadowPaint.setColorFilter(colorFilter);
         rimPaint.setColorFilter(colorFilter);
         cornerPaint.setColorFilter(colorFilter);
         fadePaint.setColorFilter(colorFilter);

@@ -2582,9 +2582,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     });
 
                     final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                            // 默认尺寸用 dp，各分辨率/密度机型观感一致（约 160×64dp）。
-                            floatDp(context, 160),
-                            floatDp(context, 64),
+                            // U-20261122：上下留白与左右一致（均 2.5dp）——20sp 单行文字约 24dp，
+                            // 容器高度收到 32dp，不再出现旧版那种「一大片空白」的悬浮窗。
+                            floatDp(context, 90),
+                            floatDp(context, 32),
                             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                                     | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -2615,8 +2616,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 && savedX + savedW <= screenW && savedY + savedH <= screenH) {
                             // U-20261121②：历史拉伸尺寸偏大，时间四周空白太多。
                             // 只收紧上限，不动默认 160×64dp，也不影响没手动拉伸过的用户。
-                            int tunedW = Math.min(savedW, floatDp(context, 220));
-                            int tunedH = Math.min(savedH, floatDp(context, 64));
+                            int tunedW = Math.min(savedW, floatDp(context, 90));
+                            int tunedH = Math.min(savedH, floatDp(context, 32));
                             if (tunedW != savedW || tunedH != savedH) {
                                 ClockSecondsConfig.setFloatGeometry(context.getContentResolver(),
                                         savedX, savedY, tunedW, tunedH);
