@@ -39,9 +39,9 @@ final class FloatRimDrawable extends Drawable {
     /** 内侧厚度暗边（Bili drawInnerRimDepth）。 */
     private static final int INNER_SHADOW = 0x22000000;
     /** 45° 菲涅尔高光亮度；Bili highlightIntensity 0.50 × dark 系数。 */
-    private static final int HIGHLIGHT_ALPHA = 0x66;
+    private static final int HIGHLIGHT_ALPHA = 0xB8;
     private static final float HIGHLIGHT_ANGLE_DEG = 45f;
-    private static final float HIGHLIGHT_FALLOFF = 1.35f;
+    private static final float HIGHLIGHT_FALLOFF = 1.15f;
 
     /** SDF 圆角矩形 + 法线 + 45° 菲涅尔高光，移植自 LiquidGlassShaders.DEFAULT_HIGHLIGHT_SHADER。 */
     private static final String HIGHLIGHT_AGSL =
@@ -147,7 +147,7 @@ final class FloatRimDrawable extends Drawable {
                 new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
         // API <33 回退：Bili 的对角双端亮边 + 中段弱光。
         rimPaint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-                new int[]{0x66FFFFFF, 0x24FFFFFF, 0x66FFFFFF},
+                new int[]{0xB8FFFFFF, 0x40FFFFFF, 0xB8FFFFFF},
                 new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
         updateShaderUniforms();
     }

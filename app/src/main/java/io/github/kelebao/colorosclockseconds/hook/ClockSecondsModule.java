@@ -2525,9 +2525,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     tv.setFontFeatureSettings("tnum");
                     tv.setTextColor(0xFFFFFFFF);
                     tv.setGravity(Gravity.CENTER);
-                    // U-20261121②：四周留白缩到原来约 1/3（16/10dp → 5/3dp），时间更贴近玻璃边框。
-                    tv.setPadding(floatDp(context, 5), floatDp(context, 3),
-                            floatDp(context, 5), floatDp(context, 3));
+                    // U-20261121②：四周留白在 vc387 基础上再收紧一半（5/3dp → 2.5/1.5dp）。
+                    tv.setPadding(floatDp(context, 2.5f), floatDp(context, 1.5f),
+                            floatDp(context, 2.5f), floatDp(context, 1.5f));
                     box.addView(tv, new FrameLayout.LayoutParams(
                             FrameLayout.LayoutParams.MATCH_PARENT,
                             FrameLayout.LayoutParams.MATCH_PARENT));
@@ -3303,7 +3303,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return floatDp(context, 28);
     }
 
-    private static int floatDp(Context context, int dp) {
+    private static int floatDp(Context context, float dp) {
         return (int) (dp * context.getResources().getDisplayMetrics().density + 0.5f);
     }
 
