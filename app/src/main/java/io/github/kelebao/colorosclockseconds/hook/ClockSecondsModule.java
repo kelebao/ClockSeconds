@@ -450,6 +450,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     if (qsClock) {
                         QS_CLOCKS.add(view);
                         configureQsClockView(view);
+                        // vc382：先启动进程级 QS ticker，再按可见性决定是否继续。
+                        ensureQsTicker(view);
                         if (!isLiveQsClock(view)) {
                             return;
                         }
@@ -530,6 +532,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         // vc361：ACTIVE 只挡重复装 ticker，不能挡 QS_CLOCKS 登记——
                         // 之前「文本已有我们写的零宽标记但诊断看不到」就是这里漏登记。
                         QS_CLOCKS.add(view);
+                        // vc382：即使当前帧 alpha=0 / 未 live，也要把 QS ticker 启动起来，
+                        // 之后面板真正可见时由 ticker 每秒主动写，不再依赖 onDraw。
+                        ensureQsTicker(view);
                         // vc379：可见面板时钟每帧兜底写一次秒。writeTime 自带角色/幂等短路，
                         // 不会重复 setText，但能修「alpha=0 时漏装 ticker、之后只补色不补秒」。
                         if (isClockEnabled(view) && secondsOn() && isLiveQsClock(view)) {
@@ -1438,6 +1443,56 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** 见过并接管的全部面板时钟实例（弱引用，面板回收后自动消失）。 */
     private static final WeakIdentitySet<TextView> QS_CLOCKS =
             new WeakIdentitySet<>();
+
+    // vc382：面板大钟不能只靠 onDraw 兜底。Redmi 控制中心展开后 onDraw 往往只触发
+    // 一次（且可能在 alpha=0 的动画帧），之后就再也不重绘，导致大钟停在 17:54:00。
+    // 这里用一个进程级 QS ticker：只要存在可见的面板时钟，就每秒主动写一遍。
+    private static final android.os.Handler QS_HANDLER =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private static volatile boolean sQsTickerRunning = false;
+    private static final Runnable QS_TICKER = new Runnable() {
+        @Override
+        public void run() {
+            runQsTicker();
+        }
+    };
+
+    private static void ensureQsTicker(TextView view) {
+        if (view == null || !sQsClockOn || !secondsOn() || sQsTickerRunning) {
+            return;
+        }
+        sQsTickerRunning = true;
+        QS_HANDLER.postDelayed(QS_TICKER, ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis()));
+    }
+
+    private static void runQsTicker() {
+        try {
+            if (!sQsClockOn || !secondsOn()) {
+                sQsTickerRunning = false;
+                return;
+            }
+            boolean any = false;
+            java.util.List<TextView> snapshot = new java.util.ArrayList<>(QS_CLOCKS);
+            for (TextView v : snapshot) {
+                if (v == null || !v.isAttachedToWindow() || !v.isShown() || v.getAlpha() <= 0.01f) {
+                    continue;
+                }
+                if (!isLiveQsClock(v)) {
+                    continue;
+                }
+                any = true;
+                writeTime(v);
+            }
+            if (any) {
+                QS_HANDLER.postDelayed(QS_TICKER,
+                        ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis()));
+            } else {
+                sQsTickerRunning = false;
+            }
+        } catch (Throwable ignored) {
+            sQsTickerRunning = false;
+        }
+    }
 
     /**
      * vc360：通知栏时钟最近一次上色后的体检快照。面板收起后 View 可能被回收，
@@ -4308,9 +4363,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // vc381：只统计「真实可见的时间视图」掉色。
             // 之前把纯日期行（11月21日 周六）、alpha=0 的展开动画帧、隐藏 QS 缓存都算成掉色，
             // 导致 Redmi 诊断出现 129 次丢失但可见时钟其实都有渐变 span 的假象。
-            if (view == null || !view.isAttachedToWindow()
-                    || view.getVisibility() != android.view.View.VISIBLE
-                    || view.getAlpha() <= 0.01f) {
+            if (view == null || !view.isShown() || view.getAlpha() <= 0.01f
+                    || isInsideKeyguard(view)) {
                 return;
             }
             if (!looksLikeClockText(view.getText())) {
