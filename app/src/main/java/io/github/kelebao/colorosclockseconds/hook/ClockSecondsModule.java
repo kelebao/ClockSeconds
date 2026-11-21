@@ -876,21 +876,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     // ==================================================================
-    /** 是否「真的显示在状态栏上」：已挂载、可见、有尺寸、不透明、位于顶部状态栏区域。 */
+    /** 是否「真的显示在状态栏上」：注册表判定可写 + 角色为状态栏/日期钟。 */
     private static boolean isLiveStatusBarClock(TextView v) {
         try {
-            if (v == null || !v.isAttachedToWindow()) {
+            if (v == null) {
                 return false;
             }
-            if (v.getVisibility() != View.VISIBLE || v.getAlpha() < 0.2f) {
+            ClockRoleClassifier.Result role = classifyClock(v, v.getText());
+            if (role == null || !role.writable || !role.role.isStatusBar()) {
                 return false;
             }
-            if (v.getWidth() <= 0 || v.getHeight() <= 0) {
-                return false;
-            }
-            int[] loc = new int[2];
-            v.getLocationOnScreen(loc);
-            return loc[1] >= 0 && loc[1] <= 220;
+            return v.getVisibility() == View.VISIBLE && v.getAlpha() >= 0.2f;
         } catch (Throwable t) {
             return false;
         }
@@ -935,17 +931,23 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return false;
         }
         try {
+            ClockRoleClassifier.Result role = classifyClock(view, view.getText());
+            if (role != null) {
+                if (role.role.isShade()) {
+                    return true;
+                }
+                if (role.role.isStatusBar()) {
+                    return false;
+                }
+            }
             // ColorOS 16 实测两个都被 setText 覆盖：
-            //   qs_footer_clock | SimpleQsClock  → 下拉通知面板顶部那个大时钟（旁边带「10月31日 星期六」）
+            //   qs_footer_clock | SimpleQsClock  → 下拉通知面板顶部那个大时钟
             //   oplus_qs_clock  | OplusQSClock   → 二次下拉的控制中心大时钟
             String name = resourceName(view);
             if ("qs_footer_clock".equals(name) || "oplus_qs_clock".equals(name)) {
                 return true;
             }
             String cls = view.getClass().getName().toLowerCase(Locale.ROOT);
-            // SimpleQsClock / OplusQSClock / 三星 QSClockIndicatorView 都落在这里。
-            // 这类视图以前被 isClockNameExcluded 排除（怕抢走 sClockView），
-            // 现在走独立通道、绝不写 sClockView，所以可以放心接管。
             if (cls.contains("qsclock") || isXiaomiShadeClock(view)) {
                 return true;
             }
@@ -1156,25 +1158,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 || rest.contains("星期") || rest.contains("年");
     }
 
-    /**
-     * 文本是否长得像时钟（HH:mm / HH:mm:ss）。
-     *
-     * <p>必须是「时间开头」：允许上午/下午等少量前缀，以及时间后面的空白后缀
-     * （周六、11月20日 周五、时段标签等）；不允许时间出现在任意句子中间。
-     * 真机发现「预计13:01送达」这类业务文本会被旧规则当成时钟写成「预计13:01送达:06」，
-     * 故这里改为锚定开头，防止误伤。</p>
-     */
+    /** 文本是否是可接管的时钟文本：委托严格解析器，拒绝业务文本/纯日期/空占位。 */
     private static boolean looksLikeClockText(CharSequence text) {
-        if (text == null) {
-            return false;
-        }
-        String s = text.toString().replace("\u200B", "").trim();
-        int n = s.length();
-        if (n < 4 || n > 32) {
-            return false;
-        }
-        return s.matches("^(?:上午|下午|早上|晚上|凌晨|中午|AM|PM|am|pm)?\\s*"
-                + "\\d{1,2}[:：]\\d{2}(?:[:：]\\d{2})?(?:\\s+.*)?$");
+        return ClockTextParser.isClockText(text);
     }
 
     /**
@@ -1193,38 +1179,18 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
-    /**
-     * 严格识别状态栏上的“时间 + 日期/星期”混合时钟（Redmi K Pad / 25079RPDCC 实测形态）。
-     *
-     * <p>必须同时满足：大屏、真的在状态栏顶部、可见、资源/类名像状态栏时钟、
-     * 文本严格为 HH:mm(:ss) + 月/日/周(年) 形态；QS/锁屏/AOD/通知栏日期行一律排除。</p>
-     */
+    /** 严格识别状态栏上的“时间 + 日期/星期”混合时钟（大屏/平板）。 */
     private static boolean isStatusBarDateClock(TextView view, CharSequence text) {
-        if (view == null || text == null || !isLargeScreenClockAdaptationEnabled(view.getContext())) {
+        if (view == null || text == null
+                || !isLargeScreenClockAdaptationEnabled(view.getContext())) {
             return false;
         }
-        String s = text.toString().replace("\u200B", "").trim();
-        if (s.length() < 8 || s.length() > 48 || !looksLikeClockText(s)) {
+        ClockTextParser.Parsed parsed = ClockTextParser.parse(text);
+        if (parsed == null || !parsed.hasDate) {
             return false;
         }
-        try {
-            if (!isLiveStatusBarClock(view) || isQsClock(view) || isInsideKeyguard(view)) {
-                return false;
-            }
-        } catch (Throwable ignored) {
-            return false;
-        }
-        String name = resourceName(view);
-        String cls = view.getClass().getName().toLowerCase(Locale.ROOT);
-        boolean known = cls.contains("datetimeview")
-                || (name.equals("time") && (cls.contains("miui") || cls.contains("clock")))
-                || (isStatusBarClockBuiltin(view) && (name.contains("time") || cls.contains("miuiclock")));
-        if (!known) {
-            return false;
-        }
-        return s.matches("^\\d{1,2}[:：]\\d{2}(?:[:：]\\d{2})?\\s+"
-                + "(?:(?:\\d{4}年)?\\d{1,2}月\\d{1,2}日)?\\s*"
-                + "(?:周[一二三四五六日天]|星期[一二三四五六日天])$");
+        ClockRoleClassifier.Result role = classifyClock(view, text);
+        return role != null && role.role == ClockRoleClassifier.Role.DATE;
     }
 
     /** 日期钟文本里只取 HH:mm 时间前缀（保留小时补零语义），供 buildClockText 拼秒。 */
@@ -1254,30 +1220,34 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /**
-     * 统一构造时钟文本：普通时钟仍为 HH:mm:ss + 可选后缀；日期钟把秒插在时间后，
-     * 日期/星期保持系统原文，且不套用“时间后缀”的小字号/弱化色样式。
-     *
-     * @param outTimeEnd   时间部分终点（逐位上色只到这里）
-     * @param outDateClock 本次是否走了日期钟分支（true 时不要给后缀上样式）
+     * 统一构造时钟文本：秒插在时间后，日期/星期/自定义后缀保持原文；
+     * 日期钟不套用“时间后缀”的小字号/弱化色样式。
      */
     private static SpannableStringBuilder buildClockText(TextView view, CharSequence base,
             boolean withSeconds, int[] outTimeEnd, boolean[] outDateClock) {
-        boolean dateClock = isStatusBarDateClock(view, base);
-        String hhmm = padHourIfNeeded(dateClock ? dateClockTime(base) : toHourMinute(base));
+        ClockTextParser.Parsed parsed = ClockTextParser.parse(base);
+        boolean dateClock = parsed != null && parsed.hasDate && isStatusBarDateClock(view, base);
+        String hhmm;
+        String suffix;
+        if (parsed != null) {
+            hhmm = padHourIfNeeded(parsed.timePrefix);
+            suffix = parsed.suffix;
+        } else {
+            hhmm = padHourIfNeeded(toHourMinute(base));
+            suffix = "";
+        }
         String timeText = hhmm + (withSeconds
                 ? String.format(Locale.US, ":%02d", (int) ((System.currentTimeMillis() / 1000) % 60))
                 : "");
         int timeEnd = timeText.length();
-        String text;
-        if (dateClock) {
-            String suffix = dateClockSuffix(base);
-            text = suffix.isEmpty() ? timeText : timeText + " " + suffix;
-        } else {
-            text = timeText;
-            if (!isQsClock(view)) {
-                text = appendMark(text, view.getContext());
+        boolean qs = isQsClock(view);
+        if (suffix.isEmpty() && !dateClock && !qs) {
+            String mark = markSuffixText(view.getContext());
+            if (mark != null && !mark.trim().isEmpty()) {
+                suffix = mark.trim();
             }
         }
+        String text = suffix.isEmpty() ? timeText : timeText + " " + suffix;
         if (!text.endsWith("\u200B")) {
             text = text + "\u200B";
         }
@@ -1440,13 +1410,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
-    /** 面板时钟是否真的在显示：面板收起时会 detach 或变 0 尺寸，此时不能给它装 ticker。 */
+    /** 面板时钟是否真的在显示：注册表判定可写 + 角色为面板/通知栏头。 */
     private static boolean isLiveQsClock(TextView view) {
         try {
-            // isShown() 同时要求「自己 + 所有祖先都 VISIBLE + 已 attach + 窗口可见」，
-            // 面板收起（QS 窗口 dismiss）时立刻变 false —— 用它才能及时停掉面板时钟的每秒写入。
-            return view != null && view.isShown() && view.getAlpha() >= 0.2f
-                    && view.getWidth() > 0 && view.getHeight() > 0;
+            if (view == null) {
+                return false;
+            }
+            ClockRoleClassifier.Result role = classifyClock(view, view.getText());
+            return role != null && role.writable && role.role.isShade();
         } catch (Throwable t) {
             return false;
         }
@@ -2039,6 +2010,28 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     o.put("dateClock", diagDateClock);
                     o.put("timeLike", looksLikeClockText(vt));
                     o.put("emptyClock", (sb || en) && !looksLikeClockText(vt));
+                    // vc376：通用角色诊断（窗口类型 / 角色 / 可写性 / 解析结果）。
+                    try {
+                        ClockViewFacts diagFacts = collectClockFacts(v, vt);
+                        ClockRoleClassifier.Result diagRole = classifyClock(v, vt);
+                        ClockTextParser.Parsed diagParsed = ClockTextParser.parse(vt);
+                        o.put("windowType", diagFacts.windowType);
+                        o.put("rootClass", diagFacts.rootClass);
+                        o.put("parentChain", diagFacts.parentChain);
+                        o.put("insideShade", diagFacts.insideShade);
+                        o.put("insideKeyguard", diagFacts.insideKeyguard);
+                        o.put("insideNotificationRow", diagFacts.insideNotificationRow);
+                        o.put("textSizeSp", Math.round(diagFacts.textSizeSp * 10f) / 10f);
+                        o.put("role", diagRole.role.name());
+                        o.put("roleScore", diagRole.score);
+                        o.put("roleReasons", diagRole.reasonText());
+                        o.put("writable", diagRole.writable);
+                        o.put("parseHasTime", diagParsed != null && diagParsed.hasTime());
+                        o.put("parseHasDate", diagParsed != null && diagParsed.hasDate);
+                        o.put("parseSuffix", diagParsed == null ? "" : diagParsed.suffix);
+                    } catch (Throwable ignored) {
+                        // 诊断字段不能影响候选枚举
+                    }
                     o.put("customMatch", !sCustomRule.isEmpty()
                             && resourceName(v).contains(sCustomRule));
                     arr.put(o);
@@ -3400,6 +3393,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (!looksLikeClockText(base)) {
             return;
         }
+        // 统一角色守卫：只有注册表判定可写的状态栏/面板时钟才允许写秒。
+        ClockRoleClassifier.Result role = classifyClock(view, base);
+        if (role == null || !role.writable
+                || !(role.role.isStatusBar() || role.role.isShade())) {
+            return;
+        }
         // 普通时钟 HH:mm:ss；大屏状态栏日期钟 HH:mm:ss + 原文日期/星期。
         // buildClockText 末尾已补零宽空格，破坏 HH:mm(:ss) 模式匹配，防止 ROM 重建剥掉自定义 Span。
         int[] builtTimeEnd = new int[1];
@@ -4427,6 +4426,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (!looksLikeClockText(base)) {
             return;
         }
+        // 统一角色守卫：只有注册表判定可写的状态栏/面板时钟才允许写秒。
+        ClockRoleClassifier.Result role = classifyClock(view, base);
+        if (role == null || !role.writable
+                || !(role.role.isStatusBar() || role.role.isShade())) {
+            return;
+        }
         int[] builtTimeEnd = new int[1];
         boolean[] builtDateClock = new boolean[1];
         SpannableStringBuilder sb = buildClockText(view, base, false, builtTimeEnd, builtDateClock);
@@ -4461,6 +4466,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             base = view.getText();
         }
         if (!looksLikeClockText(base)) {
+            return 0;
+        }
+        // 统一角色守卫：只有注册表判定可写的状态栏/面板时钟才允许补色。
+        ClockRoleClassifier.Result role = classifyClock(view, base);
+        if (role == null || !role.writable
+                || !(role.role.isStatusBar() || role.role.isShade())) {
             return 0;
         }
         // ColorOS 17 模式匹配式重建仍靠 buildClockText 末尾的零宽空格挡住；显秒关时
@@ -5375,11 +5386,29 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     /** 判断该 TextView 是否为「状态栏左上角时钟」（目标控件）：内置规则命中，或命中用户自定义识别名。 */
     private static boolean isStatusBarClock(TextView view) {
-        if (isStatusBarClockBuiltin(view)) {
-            return true;
+        if (view == null) {
+            return false;
         }
-        // 用户自定义识别名（其它厂商机型）：资源名包含该串即视为状态栏时钟，但仍排除锁屏 / AOD / 日期。
-        if (sCustomRule.isEmpty()) {
+        try {
+            ClockRoleClassifier.Result role = classifyClock(view, view.getText());
+            if (role != null) {
+                if (role.role.isStatusBar()) {
+                    return true;
+                }
+                if (role.role.isShade()) {
+                    return false;
+                }
+            }
+        } catch (Throwable ignored) {
+            // 分类失败时退回旧规则
+        }
+        return matchesCustomClockRule(view);
+    }
+
+    /** 用户自定义识别名兜底（仅状态栏、非面板/锁屏/通知行）。 */
+    private static boolean matchesCustomClockRule(TextView view) {
+        if (sCustomRule.isEmpty() || isInsideShade(view) || isInsideKeyguard(view)
+                || isInsideNotificationRow(view)) {
             return false;
         }
         int id = view.getId();
@@ -5393,13 +5422,32 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         String className = view.getClass().getName().toLowerCase(Locale.ROOT);
         return !isClockNameExcluded(name, className) && name.contains(sCustomRule);
     }
-
     /**
      * 仅按内置规则判断（不依赖用户自定义识别名）。
-     * 用于自动检测区分「内置已识别」（保持内置规则，避免多时钟命中导致触摸边界被下拉面板里的
-     * QS 时钟覆盖）与「内置未命中、需自定义」（其它厂商机型）。
+     * 用于自动检测区分「内置已识别」与「内置未命中、需自定义」。
      */
     private static boolean isStatusBarClockBuiltin(TextView view) {
+        if (view == null) {
+            return false;
+        }
+        try {
+            ClockRoleClassifier.Result role = classifyClock(view, view.getText());
+            if (role != null) {
+                if (role.role.isStatusBar()) {
+                    return true;
+                }
+                if (role.role.isShade()) {
+                    return false;
+                }
+            }
+        } catch (Throwable ignored) {
+            // 分类失败时退回旧白名单
+        }
+        return matchesLegacyStatusBarName(view);
+    }
+
+    /** 旧版状态栏时钟资源名/类名白名单；仅作分类器拿不到窗口类型时的兜底。 */
+    private static boolean matchesLegacyStatusBarName(TextView view) {
         int id = view.getId();
         if (id == View.NO_ID || id == 0) {
             return false;
@@ -5412,22 +5460,202 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (isClockNameExcluded(name, className)) {
             return false;
         }
-        // 状态栏时钟的资源名或类名特征。
-        // 注意：不再匹配 header_clock —— 那是下拉通知面板/QS 面板的时钟（三星 QSClockHeaderView /
-        // QSClockPanelView 等），本模块只作用于状态栏时钟。
         return name.equals("clock")
                 || name.equals("status_bar_clock")
                 || name.contains("status_clock")
                 || name.contains("clock_text")
                 || className.contains("statusbar.policy.clock")
                 || className.contains("statclock")
-                // 小米 HyperOS 3：statusbar.views.MiuiClock 同样是状态栏时钟；同名实例在通知面板里
-                // 还有一个（resource=big_time），按资源名排除，不依赖各版本不同的容器类名。
                 || (isXiaomiDevice() && !"big_time".equals(name)
                         && !"horizontal_time".equals(name)
                         && (className.contains("miuiclock") || className.contains("statusbar.views.clock")));
     }
 
+    // ==================================================================
+    // 通用时钟识别：视图事实 / 角色分类 / 可写注册表
+    // ==================================================================
+
+    private static final java.util.WeakHashMap<View, Boolean> NOTIFICATION_ROW_MEMBERS =
+            new java.util.WeakHashMap<>();
+
+    /** 采集分类所需事实；窗口类型 / 根类名 / 祖先链是跨 ROM 最稳定的信号。 */
+    private static ClockViewFacts collectClockFacts(TextView view, CharSequence text) {
+        ClockViewFacts.Builder b = ClockViewFacts.builder();
+        if (view == null) {
+            return b.build();
+        }
+        try {
+            String name = resourceName(view);
+            String cls = view.getClass().getName();
+            String lowerCls = cls.toLowerCase(Locale.ROOT);
+            String lowerName = name.toLowerCase(Locale.ROOT);
+            boolean excluded = isClockNameExcluded(lowerName, lowerCls);
+            int[] loc = new int[2];
+            view.getLocationOnScreen(loc);
+            float density = view.getResources().getDisplayMetrics().density;
+            float textSizeSp = view.getTextSize() / Math.max(0.01f, density);
+            View root = view.getRootView();
+            String rootClass = root == null ? "" : root.getClass().getName();
+            int windowType = windowTypeOf(root);
+            String chain = parentChainOf(view, 8);
+            String lowerChain = chain.toLowerCase(Locale.ROOT);
+            String lowerRoot = rootClass.toLowerCase(Locale.ROOT);
+            boolean statusWindow = windowType == WindowManager.LayoutParams.TYPE_STATUS_BAR
+                    || lowerRoot.contains("statusbarwindowview")
+                    || lowerChain.contains("statusbarwindowview");
+            boolean shadeWindow = windowType == 2040
+                    || lowerRoot.contains("notificationshadewindowview")
+                    || lowerChain.contains("notificationshadewindowview");
+            boolean keyguardWindow = windowType == 2004 /* TYPE_KEYGUARD */
+                    || windowType == 2009 /* TYPE_KEYGUARD_DIALOG */
+                    || lowerRoot.contains("keyguard")
+                    || lowerChain.contains("keyguard");
+            boolean aodWindow = windowType == 2023
+                    || lowerRoot.contains("doze") || lowerRoot.contains("aod")
+                    || lowerChain.contains("doze") || lowerChain.contains("aod");
+            boolean large = isLargeScreenClockAdaptationEnabled(view.getContext());
+            boolean statusName = !excluded && looksLikeStatusBarName(lowerName, lowerCls);
+            boolean clockName = !excluded && (lowerCls.contains("clock") || lowerName.contains("clock"));
+            boolean qsName = looksLikeQsName(lowerName, lowerCls);
+            boolean dateName = lowerCls.contains("datetimeview") || lowerCls.contains("date_time")
+                    || lowerCls.contains("miuidatetime") || lowerName.contains("date_time");
+            return b
+                    .windowType(windowType)
+                    .rootClass(rootClass)
+                    .parentChain(chain)
+                    .resourceName(name)
+                    .className(cls)
+                    .contentDescription(view.getContentDescription() == null
+                            ? "" : view.getContentDescription().toString())
+                    .text(text == null ? "" : text.toString())
+                    .attached(view.isAttachedToWindow())
+                    .shown(view.isShown())
+                    .laidOut(view.getWidth() > 0 && view.getHeight() > 0)
+                    .insideShade(isInsideShade(view))
+                    .insideKeyguard(isInsideKeyguard(view))
+                    .insideNotificationRow(isInsideNotificationRow(view))
+                    .width(view.getWidth())
+                    .height(view.getHeight())
+                    .alpha(Math.round(view.getAlpha() * 255f))
+                    .left(loc[0]).top(loc[1])
+                    .right(loc[0] + view.getWidth()).bottom(loc[1] + view.getHeight())
+                    .textSizeSp(textSizeSp)
+                    .density(density)
+                    .statusBarWindow(statusWindow)
+                    .shadeWindow(shadeWindow)
+                    .keyguardWindow(keyguardWindow)
+                    .aodWindow(aodWindow)
+                    .largeScreen(large)
+                    .hasStatusBarName(statusName)
+                    .hasClockName(clockName)
+                    .hasQsName(qsName)
+                    .hasDateName(dateName)
+                    .build();
+        } catch (Throwable ignored) {
+            return b.build();
+        }
+    }
+
+    /** 解析 + 分类 + 登记注册表；任何异常都退回 NONE，绝不影响主流程。 */
+    private static ClockRoleClassifier.Result classifyClock(TextView view, CharSequence text) {
+        if (view == null) {
+            return ClockRoleClassifier.noneResult("no-view");
+        }
+        try {
+            CharSequence raw = text != null ? text : view.getText();
+            ClockTextParser.Parsed parsed = ClockTextParser.parse(raw);
+            ClockViewFacts facts = collectClockFacts(view, raw);
+            boolean dateAdaptation = isLargeScreenClockAdaptationEnabled(view.getContext());
+            ClockRoleClassifier.Result result =
+                    ClockRoleClassifier.classify(facts, parsed, dateAdaptation);
+            ClockRegistry.record(view, facts, parsed, result);
+            return result;
+        } catch (Throwable t) {
+            ClockRegistry.forget(view);
+            return ClockRoleClassifier.noneResult("classify-error");
+        }
+    }
+
+    private static int windowTypeOf(View root) {
+        try {
+            if (root != null && root.getLayoutParams() instanceof WindowManager.LayoutParams) {
+                return ((WindowManager.LayoutParams) root.getLayoutParams()).type;
+            }
+        } catch (Throwable ignored) {
+            // 取不到窗口类型时交给资源名/类名兜底
+        }
+        return -1;
+    }
+
+    private static String parentChainOf(View view, int maxDepth) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            ViewParent parent = view.getParent();
+            for (int depth = 0; parent != null && depth < maxDepth; depth++) {
+                if (parent instanceof View) {
+                    if (sb.length() > 0) {
+                        sb.append(" > ");
+                    }
+                    sb.append(((View) parent).getClass().getName());
+                }
+                parent = parent.getParent();
+            }
+        } catch (Throwable ignored) {
+            // 祖先链取不全时保留已取到的部分
+        }
+        return sb.toString();
+    }
+
+    /** 通知行/媒体通知里的时间戳不是时钟，绝不写秒。 */
+    private static boolean isInsideNotificationRow(View view) {
+        if (view == null) {
+            return false;
+        }
+        Boolean cached = NOTIFICATION_ROW_MEMBERS.get(view);
+        if (cached != null) {
+            return cached;
+        }
+        boolean inside = false;
+        try {
+            ViewParent parent = view.getParent();
+            for (int depth = 0; parent != null && depth < 16; depth++) {
+                if (parent instanceof View) {
+                    String cn = ((View) parent).getClass().getName().toLowerCase(Locale.ROOT);
+                    if (cn.contains("expandablenotificationrow") || cn.contains("notificationrow")
+                            || cn.contains("notificationcontent") || cn.contains("notificationmainline")
+                            || cn.contains("notificationmedia") || cn.contains("media_container")
+                            || cn.contains("notificationview") || cn.contains("notificationbigpicture")) {
+                        inside = true;
+                        break;
+                    }
+                }
+                parent = parent.getParent();
+            }
+        } catch (Throwable ignored) {
+            // 取祖先链失败按「不在通知行」处理
+        }
+        NOTIFICATION_ROW_MEMBERS.put(view, inside);
+        return inside;
+    }
+
+    private static boolean looksLikeStatusBarName(String name, String cls) {
+        if (name.equals("clock") || name.equals("status_bar_clock")
+                || name.contains("status_clock") || name.contains("clock_text")
+                || cls.contains("statusbar.policy.clock") || cls.contains("statclock")) {
+            return true;
+        }
+        return isXiaomiDevice() && !"big_time".equals(name) && !"horizontal_time".equals(name)
+                && (cls.contains("miuiclock") || cls.contains("statusbar.views.clock"));
+    }
+
+    private static boolean looksLikeQsName(String name, String cls) {
+        return name.equals("qs_footer_clock") || name.equals("oplus_qs_clock")
+                || name.equals("big_time") || name.equals("horizontal_time")
+                || name.equals("header_clock") || name.contains("qs_clock")
+                || name.contains("bigtime") || name.contains("shade_clock")
+                || cls.contains("qsclock") || cls.contains("notificationheaderclock")
+                || cls.contains("miuinotificationheaderclock");
+    }
 
     private static String resourceName(TextView view) {
         try {
