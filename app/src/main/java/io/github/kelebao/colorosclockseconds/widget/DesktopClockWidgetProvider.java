@@ -228,7 +228,8 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         String hms = new SimpleDateFormat("HHmmss", Locale.US).format(new Date(now));
         if (hms.length() < 6) hms = "000000";
         float digitSp = digitTextSize(manager, id);
-        Glyphs glyphs = renderGlyphs(context, hms, digitSp, buildLook(context));
+        Look look = buildLook(context);
+        Glyphs glyphs = renderGlyphs(context, hms, digitSp, look, digitSlotPx(manager, id));
 
         SharedPreferences state = context.getSharedPreferences("clock_seconds_widget_" + id, Context.MODE_PRIVATE);
         String last = state.getString(KEY_LAST_HMS, null);
@@ -265,8 +266,8 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             views.setImageViewBitmap(c == 0 ? R.id.widget_colon1 : R.id.widget_colon2, glyphs.colons[c]);
         }
         state.edit().putString(KEY_LAST_HMS, hms).putString(KEY_FLIP_IDXS, nextIdxs.toString()).apply();
-        views.setTextViewText(R.id.widget_date,
-                new SimpleDateFormat("M月d日 EEEE", Locale.getDefault()).format(new Date(now)));
+        views.setImageViewBitmap(R.id.widget_date, renderDateBitmap(context,
+                new SimpleDateFormat("M月d日 EEEE", Locale.getDefault()).format(new Date(now)), look));
     }
 
     /** 渲染参数：渐变端点与方向严格照模块侧解析，避免组件与状态栏各算一套。 */
@@ -330,48 +331,90 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         Bitmap[] colons = new Bitmap[2];
     }
 
-    private static Glyphs renderGlyphs(Context context, String hms, float digitSp, Look look) {
+    private static Glyphs renderGlyphs(Context context, String hms, float digitSp, Look look, float slotPx) {
         Glyphs out = new Glyphs();
         try {
             float density = context.getResources().getDisplayMetrics().density;
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            paint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
             paint.setTextSize(Math.max(10f, digitSp * density));
             paint.setTextAlign(Paint.Align.LEFT);
+            // vc395: 按自然字宽算横向拉伸，让每颗数字基本占满自己的格子；纵向不动，避免字形失真。
+            float natural = 0f;
+            for (char d : "0123456789".toCharArray()) natural = Math.max(natural, paint.measureText(String.valueOf(d)));
+            // vc395b: 六位数字统一成同一格宽（每格等宽、冒号按比例），避免 1 这类窄字形两侧留空；
+            // 每格宽度由「组件可用宽度 / (6 + 2×冒号比例)」算出，末位不再被上一版撑出组件右边界。
+            int digitW = Math.max(24, Math.round(slotPx * 0.96f));
+            int colonW = Math.max(12, Math.round(slotPx * 0.42f));
+            float scaleX = natural > 0f ? digitW * 0.90f / natural : 1f;
+            scaleX = Math.max(1f, Math.min(1.9f, scaleX));
+            paint.setTextScaleX(scaleX);
             FontMetrics fm = paint.getFontMetrics();
             float baseline = -fm.ascent;
             int h = (int) Math.ceil(fm.descent - fm.ascent) + 6;
             String text = hms.substring(0, 2) + ":" + hms.substring(2, 4) + ":" + hms.substring(4, 6);
             if (look.gradient) {
-                // 直接复用状态栏的 GradientTextSpan 生成 shader，方向 / 特效 / 取色零偏差。
                 TextView dummy = new TextView(context);
                 TextPaint tp = new TextPaint(paint);
                 new GradientTextSpan(dummy, text, look.stops, 0f, look.dir).updateDrawState(tp);
                 Shader shader = tp.getShader();
                 if (shader != null) paint.setShader(shader);
-                int w = (int) Math.ceil(paint.measureText(text)) + 6;
+                int w = (int) Math.ceil(paint.measureText(text)) + 8;
                 Bitmap full = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
                 Canvas cv = new Canvas(full);
-                cv.drawText(text, 3f, baseline + 3f, paint);
+                cv.drawText(text, 4f, baseline + 3f, paint);
                 float[] widths = new float[text.length()];
                 for (int i = 0; i < text.length(); i++) widths[i] = paint.measureText(text, i, i + 1);
                 int[] digitIdx = {0, 1, 3, 4, 6, 7};
-                for (int i = 0; i < 6; i++) out.digits[i] = crop(full, widths, digitIdx[i]);
-                out.colons[0] = crop(full, widths, 2);
-                out.colons[1] = crop(full, widths, 5);
+                for (int i = 0; i < 6; i++) out.digits[i] = fitWidth(crop(full, widths, digitIdx[i]), digitW, h);
+                out.colons[0] = fitWidth(crop(full, widths, 2), colonW, h);
+                out.colons[1] = fitWidth(crop(full, widths, 5), colonW, h);
             } else {
-                for (int i = 0; i < 6; i++) out.digits[i] = solid(look.mono[i], hms.charAt(i), baseline, h, paint);
-                out.colons[0] = solid(COLON_TEXT, ':', baseline, h, paint);
+                for (int i = 0; i < 6; i++) out.digits[i] = solid(look.mono[i], hms.charAt(i), baseline, h, paint, digitW);
+                out.colons[0] = solid(COLON_TEXT, ':', baseline, h, paint, colonW);
                 out.colons[1] = out.colons[0];
             }
         } catch (Throwable t) {
-            // 位图渲染失败不能让桌面组件变空白：退回普通白字位图。
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
             p.setTextSize(40f * context.getResources().getDisplayMetrics().density);
-            for (int i = 0; i < 6; i++) out.digits[i] = solid(DEFAULT_TEXT, hms.charAt(i), 40f, 60, p);
-            out.colons[0] = solid(COLON_TEXT, ':', 40f, 60, p);
+            int dw = (int) Math.ceil(p.measureText("0")) + 6;
+            for (int i = 0; i < 6; i++) out.digits[i] = solid(DEFAULT_TEXT, hms.charAt(i), 40f, 60, p, dw);
+            out.colons[0] = solid(COLON_TEXT, ':', 40f, 60, p, (int) Math.ceil(p.measureText(":")) + 6);
             out.colons[1] = out.colons[0];
         }
+        return out;
+    }
+
+    /** vc395: 日期与时间用同一套色带和方向，字号从 14sp 提到 20sp 并加粗。 */
+    private static Bitmap renderDateBitmap(Context context, String date, Look look) {
+        float density = context.getResources().getDisplayMetrics().density;
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        p.setTextSize(20f * density);
+        p.setTextAlign(Paint.Align.LEFT);
+        FontMetrics fm = p.getFontMetrics();
+        float baseline = -fm.ascent;
+        int h = (int) Math.ceil(fm.descent - fm.ascent) + 6;
+        int w = (int) Math.ceil(p.measureText(date)) + 8;
+        if (look.gradient) {
+            TextView dummy = new TextView(context);
+            TextPaint tp = new TextPaint(p);
+            new GradientTextSpan(dummy, date, look.stops, 0f, look.dir).updateDrawState(tp);
+            Shader shader = tp.getShader();
+            if (shader != null) p.setShader(shader);
+        } else {
+            p.setColor(look.mono[0]);
+        }
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        new Canvas(b).drawText(date, 4f, baseline + 3f, p);
+        return b;
+    }
+
+    private static Bitmap fitWidth(Bitmap src, int targetW, int h) {
+        if (src == null || src.getWidth() >= targetW) return src;
+        Bitmap out = Bitmap.createBitmap(targetW, h, Bitmap.Config.ARGB_8888);
+        new Canvas(out).drawBitmap(src, (targetW - src.getWidth()) / 2f, 0f, null);
         return out;
     }
 
@@ -384,14 +427,14 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         return Bitmap.createBitmap(full, x, 0, w, full.getHeight());
     }
 
-    private static Bitmap solid(int color, char ch, float baseline, int h, Paint proto) {
+    private static Bitmap solid(int color, char ch, float baseline, int h, Paint proto, int fixedW) {
         Paint p = new Paint(proto);
         p.setShader(null);
         p.setColor(color);
         String s = String.valueOf(ch);
-        int w = (int) Math.ceil(p.measureText(s)) + 6;
+        int w = fixedW > 0 ? fixedW : (int) Math.ceil(p.measureText(s)) + 6;
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        new Canvas(b).drawText(s, 3f, baseline + 3f, p);
+        new Canvas(b).drawText(s, (w - p.measureText(s)) / 2f, baseline + 3f, p);
         return b;
     }
 
@@ -412,6 +455,24 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         float byWidth = (w - 12f) / 4.9f;
         float byHeight = (h - 22f) / 1.12f;
         return Math.max(40f, Math.min(96f, Math.min(byWidth, byHeight)));
+    }
+
+
+    /** vc395: 每颗数字可用宽度（px），用于把字形横向撑满格子。 */
+    private static float digitSlotPx(AppWidgetManager manager, int id) {
+        int minW = 300, maxW = 0;
+        if (manager != null) {
+            Bundle options = manager.getAppWidgetOptions(id);
+            if (options != null) {
+                minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, minW);
+                maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
+            }
+        }
+        float wdp = maxW > 0 ? maxW : minW;
+        float density = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_DIP, 1f, android.content.res.Resources.getSystem().getDisplayMetrics());
+        // 6 位数字 + 两个冒号（每颗冒号按 0.42 格宽），全部用同一格宽铺满组件可用宽度。
+        float usable = Math.max(120f, wdp - 12f) * density;
+        return Math.max(24f * density, usable / (6f + 2f * 0.42f));
     }
 
 }

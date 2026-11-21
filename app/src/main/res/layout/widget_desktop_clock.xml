@@ -23,93 +23,85 @@
 
         <ViewFlipper
             android:id="@+id/widget_h0_flip"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:layout_weight="1"
             android:animateFirstView="false"
             android:clipChildren="false"
             android:inAnimation="@anim/widget_digit_in"
             android:outAnimation="@anim/widget_digit_out">
-            <ImageView android:id="@+id/widget_h0_a" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
-            <ImageView android:id="@+id/widget_h0_b" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_h0_a" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_h0_b" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
         </ViewFlipper>
         <ViewFlipper
             android:id="@+id/widget_h1_flip"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:layout_weight="1"
             android:animateFirstView="false"
             android:clipChildren="false"
             android:inAnimation="@anim/widget_digit_in"
             android:outAnimation="@anim/widget_digit_out">
-            <ImageView android:id="@+id/widget_h1_a" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
-            <ImageView android:id="@+id/widget_h1_b" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_h1_a" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_h1_b" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
         </ViewFlipper>
 
         <ImageView android:id="@+id/widget_colon1" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
 
         <ViewFlipper
             android:id="@+id/widget_m0_flip"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:layout_weight="1"
             android:animateFirstView="false"
             android:clipChildren="false"
             android:inAnimation="@anim/widget_digit_in"
             android:outAnimation="@anim/widget_digit_out">
-            <ImageView android:id="@+id/widget_m0_a" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
-            <ImageView android:id="@+id/widget_m0_b" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_m0_a" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_m0_b" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
         </ViewFlipper>
         <ViewFlipper
             android:id="@+id/widget_m1_flip"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:layout_weight="1"
             android:animateFirstView="false"
             android:clipChildren="false"
             android:inAnimation="@anim/widget_digit_in"
             android:outAnimation="@anim/widget_digit_out">
-            <ImageView android:id="@+id/widget_m1_a" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
-            <ImageView android:id="@+id/widget_m1_b" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_m1_a" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_m1_b" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
         </ViewFlipper>
 
         <ImageView android:id="@+id/widget_colon2" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
 
         <ViewFlipper
             android:id="@+id/widget_s0_flip"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:layout_weight="1"
             android:animateFirstView="false"
             android:clipChildren="false"
             android:inAnimation="@anim/widget_digit_in"
             android:outAnimation="@anim/widget_digit_out">
-            <ImageView android:id="@+id/widget_s0_a" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
-            <ImageView android:id="@+id/widget_s0_b" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_s0_a" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_s0_b" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
         </ViewFlipper>
         <ViewFlipper
             android:id="@+id/widget_s1_flip"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:layout_weight="1"
             android:animateFirstView="false"
             android:clipChildren="false"
             android:inAnimation="@anim/widget_digit_in"
             android:outAnimation="@anim/widget_digit_out">
-            <ImageView android:id="@+id/widget_s1_a" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
-            <ImageView android:id="@+id/widget_s1_b" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_s1_a" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+            <ImageView android:id="@+id/widget_s1_b" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
         </ViewFlipper>
     </LinearLayout>
 
-    <TextView
+    <ImageView
         android:id="@+id/widget_date"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:gravity="center"
-        android:includeFontPadding="false"
-        android:textColor="#C7FFFFFF"
-        android:textSize="14sp" />
+        android:layout_marginTop="4dp"
+        android:scaleType="center"
+        android:contentDescription="@null" />
 
     <TextView
         android:id="@+id/widget_off_hint"
