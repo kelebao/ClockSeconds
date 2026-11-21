@@ -1474,14 +1474,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             boolean any = false;
             java.util.List<TextView> snapshot = new java.util.ArrayList<>(QS_CLOCKS);
             for (TextView v : snapshot) {
-                if (v == null || !v.isAttachedToWindow() || !v.isShown() || v.getAlpha() <= 0.01f) {
+                if (v == null || !v.isAttachedToWindow() || !v.isShown()) {
                     continue;
                 }
-                if (!isLiveQsClock(v)) {
+                // vc383：横屏下拉过程中，部分 ROM（如 Redmi MIUI/HyperOS）会把大钟 alpha
+                // 从 0 慢慢拉到 1；vc382 要求 alpha>=51 才算 live，导致拖动过程不写秒，
+                // 完全展开才突然开始走。这里只要求「角色是 shade 且 isShown」，
+                // alpha 低时也先写入（看不清时写不会影响视觉，展开后秒数已连续）。
+                ClockRoleClassifier.Result role = classifyClock(v, v.getText());
+                if (role == null || !role.role.isShade()) {
                     continue;
                 }
                 any = true;
-                writeTime(v);
+                writeTime(v, true);
             }
             if (any) {
                 QS_HANDLER.postDelayed(QS_TICKER,
@@ -3458,9 +3463,18 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     /** 用「系统原文本 + :ss」覆写时钟（追加的秒继承系统时钟文字色，自动跟随 12/24 制）。 */
     private static void writeTime(TextView view) {
+        writeTime(view, false);
+    }
+
+    /**
+     * @param allowShadeTransition vc383：面板下拉/展开过程中也允许写秒，
+     *        即使视图尚未达到 live（alpha<51、尚未完全 laidOut）。只对 shade 角色放开。
+     */
+    private static void writeTime(TextView view, boolean allowShadeTransition) {
         // 面板/大钟在展开收起动画里会被缩放，动画期间每次 setText 都会让动画重新测量 → 视觉抖动。
         // 检测到尺寸正在剧烈变化就跳过这一帧写入（动画结束尺寸稳定后自然恢复）。
-        if (isQsClock(view) && isQsClockAnimating(view)) {
+        // vc383：QS ticker 的过渡写入不受该限制，否则下拉全程都不走秒。
+        if (!allowShadeTransition && isQsClock(view) && isQsClockAnimating(view)) {
             return;
         }
         publishSystemTextColor(view);
@@ -3473,9 +3487,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return;
         }
         // 统一角色守卫：只有注册表判定可写的状态栏/面板时钟才允许写秒。
+        // vc383：QS ticker 的过渡写入允许 shade 角色在未完全 live 时先写。
         ClockRoleClassifier.Result role = classifyClock(view, base);
-        if (role == null || !role.writable
-                || !(role.role.isStatusBar() || role.role.isShade())) {
+        if (role == null || !(role.role.isStatusBar() || role.role.isShade())) {
+            return;
+        }
+        if (!role.writable && !(allowShadeTransition && role.role.isShade())) {
             return;
         }
         // 普通时钟 HH:mm:ss；大屏状态栏日期钟 HH:mm:ss + 原文日期/星期。
