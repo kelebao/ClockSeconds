@@ -194,21 +194,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final Object CONFIG_RECEIVER_LOCK = new Object();
 
     /** 正在接管刷新的时钟视图 -> 其 1 秒定时器（弱键，视图回收后自动消失）。 */
-    private static final Map<TextView, ClockTicker> ACTIVE =
-            Collections.synchronizedMap(new WeakHashMap<TextView, ClockTicker>());
+    private static final WeakIdentityMap<TextView, ClockTicker> ACTIVE =
+            new WeakIdentityMap<>();
 
     /** 仅 DEBUG：span 探针节流表（每个时钟最多 ~1 次/秒 dump，避免刷屏）。 */
     private static final Map<TextView, Long> SPAN_DUMP_AT =
             Collections.synchronizedMap(new WeakHashMap<TextView, Long>());
     /** 已做过一次性配置（宽度 + 切换监听）的视图，避免重复配置。 */
-    private static final Set<TextView> CONFIGURED =
-            Collections.newSetFromMap(new WeakHashMap<TextView, Boolean>());
+    private static final WeakIdentitySet<TextView> CONFIGURED =
+            new WeakIdentitySet<>();
     /**
      * 系统给出的「无秒原始文本」。系统时钟文字色（非 Span）让追加的 {@code :ss} 自动同色，
      * 因此红色与 12/24 制都跟随系统，无需自己构造格式化器。
      */
-    private static final Map<TextView, CharSequence> BASE_TEXT =
-            Collections.synchronizedMap(new WeakHashMap<TextView, CharSequence>());
+    private static final WeakIdentityMap<TextView, CharSequence> BASE_TEXT =
+            new WeakIdentityMap<>();
     /**
      * 我们上次写入的「可见文本」（去掉零宽空格）。用于区分：
      * 可见文本没变却没颜色 = 真掉色（被洗）；可见文本变了 = 正常分钟跳变。只有前者才续期兜底窗口。
@@ -1424,8 +1424,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /** 见过并接管的全部面板时钟实例（弱引用，面板回收后自动消失）。 */
-    private static final java.util.Set<TextView> QS_CLOCKS =
-            Collections.newSetFromMap(new WeakHashMap<TextView, Boolean>());
+    private static final WeakIdentitySet<TextView> QS_CLOCKS =
+            new WeakIdentitySet<>();
 
     /**
      * vc360：通知栏时钟最近一次上色后的体检快照。面板收起后 View 可能被回收，
@@ -1526,8 +1526,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     // ==================================================================
 
     /** 已完成等宽数字设置的时钟视图（每视图一次）。 */
-    private static final Set<TextView> QS_CONFIGURED =
-            Collections.newSetFromMap(new java.util.WeakHashMap<TextView, Boolean>());
+    private static final WeakIdentitySet<TextView> QS_CONFIGURED =
+            new WeakIdentitySet<>();
 
     /**
      * 给下拉面板大钟也切等宽数字（tnum）。
