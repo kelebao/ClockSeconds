@@ -222,7 +222,7 @@ Bu modülün kaynak kodu: MIT © kelebao</string>
     <string name="settings_api102_notice_open">Open GitHub</string>
     <string name="settings_desktop_widget_title">Masaüstü saat widgetı</string>
     <string name="settings_desktop_widget_desc">Ana ekrana bir saat widgetı ekleyin. Varsayılan olarak kapalıdır; buradan açın, ardından widgetı eklemek için ana ekrana uzun basın.</string>
-    <string name="widget_desktop_label">ClockSeconds Saat</string>
+    <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">Saniye ve tarihli saat</string>
     <string name="widget_off_hint">ClockSeconds ayarlarında “Masaüstü saat widgetını” açın</string>
 </resources>

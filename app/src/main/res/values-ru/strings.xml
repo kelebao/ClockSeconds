@@ -222,7 +222,7 @@
     <string name="settings_api102_notice_open">Open GitHub</string>
     <string name="settings_desktop_widget_title">Виджет часов на рабочем столе</string>
     <string name="settings_desktop_widget_desc">Добавьте виджет часов на главный экран. По умолчанию выключен; включите здесь, затем долго нажмите на главный экран, чтобы добавить виджет.</string>
-    <string name="widget_desktop_label">Время ClockSeconds</string>
+    <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">Часы с секундами и датой</string>
     <string name="widget_off_hint">Включите «Виджет часов на рабочем столе» в настройках ClockSeconds</string>
 </resources>

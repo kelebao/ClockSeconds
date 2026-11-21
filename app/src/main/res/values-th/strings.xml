@@ -222,7 +222,7 @@
     <string name="settings_api102_notice_open">Open GitHub</string>
     <string name="settings_desktop_widget_title">วิดเจ็ตนาฬิกาหน้าจอหลัก</string>
     <string name="settings_desktop_widget_desc">เพิ่มวิดเจ็ตนาฬิกาลงในหน้าจอหลัก ปิดอยู่ตามค่าเริ่มต้น เปิดที่นี่แล้วกดค้างหน้าจอหลักเพื่อเพิ่มวิดเจ็ต</string>
-    <string name="widget_desktop_label">เวลา ClockSeconds</string>
+    <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">นาฬิกาพร้อมวินาทีและวันที่</string>
     <string name="widget_off_hint">เปิด “วิดเจ็ตนาฬิกาหน้าจอหลัก”ในการตั้งค่า ClockSeconds</string>
 </resources>

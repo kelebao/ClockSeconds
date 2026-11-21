@@ -222,7 +222,7 @@
     <string name="settings_api102_notice_open">Open GitHub</string>
     <string name="settings_desktop_widget_title">홈 화면 시계 위젯</string>
     <string name="settings_desktop_widget_desc">홈 화면에 시계 위젯을 추가합니다. 기본은 꺼짐입니다. 여기서 켠 뒤 홈 화면을 길게 눌러 추가하세요.</string>
-    <string name="widget_desktop_label">ClockSeconds 시간</string>
+    <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">초와 날짜가 있는 시계</string>
     <string name="widget_off_hint">ClockSeconds 설정에서 “홈 화면 시계 위젯”을 켜세요</string>
 </resources>

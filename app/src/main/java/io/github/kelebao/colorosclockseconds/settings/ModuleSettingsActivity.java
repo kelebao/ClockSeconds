@@ -488,6 +488,8 @@ public final class ModuleSettingsActivity extends Activity {
         super.onResume();
         refreshStatus();
         refreshConfigCache();
+        // vc391：已有桌面组件时，回到设置页即恢复秒刷新（升级/重启后系统不一定再发 onUpdate）。
+        io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.sync(this);
         // U-20261115⑭：首页跟随系统深浅色模式决定编辑哪一组键（mLightMode 原本从未赋值恒 false，
         // 浅色系统下改色全写常规键；若浅色调色板已启用，状态栏显示浅色组 → 改色“看不到”）。
         mLightMode = ClockSecondsConfig.isSystemLightMode(getContentResolver(),
@@ -1984,8 +1986,14 @@ public final class ModuleSettingsActivity extends Activity {
         Switch sw = new Switch(this);
         sw.setChecked(io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.isEnabled(this));
         styleSwitch(sw);
-        sw.setOnCheckedChangeListener((button, checked) ->
-                io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.setEnabled(this, checked));
+        sw.setOnCheckedChangeListener((button, checked) -> {
+            io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.setEnabled(this, checked);
+            if (checked) io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.startRefresh(this);
+            if (checked && !io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.hasWidgets(this)) {
+                boolean requested = io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.requestPin(this);
+                if (!requested) Toast.makeText(this, R.string.settings_desktop_widget_desc, Toast.LENGTH_LONG).show();
+            }
+        });
         titleRow.addView(sw);
         card.addView(titleRow);
 

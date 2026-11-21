@@ -222,7 +222,7 @@ Quellcode dieses Moduls: MIT © kelebao</string>
     <string name="settings_api102_notice_open">Open GitHub</string>
     <string name="settings_desktop_widget_title">Desktop-Zeit-Widget</string>
     <string name="settings_desktop_widget_desc">Füge ein Uhr-Widget zum Home-Bildschirm hinzu. Standardmäßig aus; hier einschalten und dann lange auf den Home-Bildschirm tippen.</string>
-    <string name="widget_desktop_label">ClockSeconds Zeit</string>
+    <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">Uhr mit Sekunden und Datum</string>
     <string name="widget_off_hint">Aktiviere „Desktop-Zeit-Widget“ in den ClockSeconds-Einstellungen</string>
 </resources>

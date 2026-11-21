@@ -222,7 +222,7 @@ Mã nguồn của mô-đun này: MIT © kelebao</string>
     <string name="settings_api102_notice_open">Open GitHub</string>
     <string name="settings_desktop_widget_title">Tiện ích đồng hồ màn hình chính</string>
     <string name="settings_desktop_widget_desc">Thêm tiện ích đồng hồ vào màn hình chính. Mặc định tắt; hãy bật tại đây, rồi nhấn giữ màn hình chính để thêm tiện ích.</string>
-    <string name="widget_desktop_label">Giờ ClockSeconds</string>
+    <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">Đồng hồ có giây và ngày</string>
     <string name="widget_off_hint">Bật “Tiện ích đồng hồ màn hình chính” trong cài đặt ClockSeconds</string>
 </resources>

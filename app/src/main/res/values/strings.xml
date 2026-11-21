@@ -222,7 +222,7 @@ Source code of this module: MIT © kelebao</string>
     <string name="settings_api102_notice_open">Open GitHub</string>
     <string name="settings_desktop_widget_title">Desktop time widget</string>
     <string name="settings_desktop_widget_desc">Add a home-screen clock widget. Off by default; turn it on here, then long-press the home screen to add the widget.</string>
-    <string name="widget_desktop_label">ClockSeconds Time</string>
+    <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">Clock with seconds and date</string>
     <string name="widget_off_hint">Enable “Desktop time widget” in Clock Seconds settings</string>
 </resources>

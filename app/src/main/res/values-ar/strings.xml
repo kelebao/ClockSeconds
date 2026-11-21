@@ -222,7 +222,7 @@
     <string name="settings_api102_notice_open">Open GitHub</string>
     <string name="settings_desktop_widget_title">أداة ساعة سطح المكتب</string>
     <string name="settings_desktop_widget_desc">أضف أداة ساعة إلى الشاشة الرئيسية. معطلة افتراضيًا؛ فعّلها هنا ثم اضغط مطوّلًا على الشاشة الرئيسية لإضافة الأداة.</string>
-    <string name="widget_desktop_label">وقت ClockSeconds</string>
+    <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">ساعة مع ثوانٍ وتاريخ</string>
     <string name="widget_off_hint">فعّل «أداة ساعة سطح المكتب» من إعدادات ClockSeconds</string>
 </resources>

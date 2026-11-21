@@ -222,7 +222,7 @@ Código-fonte deste módulo: MIT © kelebao</string>
     <string name="settings_api102_notice_open">Open GitHub</string>
     <string name="settings_desktop_widget_title">Widget de relógio da área de trabalho</string>
     <string name="settings_desktop_widget_desc">Adicione um widget de relógio à tela inicial. Desativado por padrão; ative aqui e depois pressione e segure a tela inicial para adicionar.</string>
-    <string name="widget_desktop_label">Horário ClockSeconds</string>
+    <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">Relógio com segundos e data</string>
     <string name="widget_off_hint">Ative “Widget de relógio da área de trabalho” nas configurações</string>
 </resources>

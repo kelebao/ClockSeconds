@@ -1,5 +1,6 @@
 package io.github.kelebao.colorosclockseconds.widget;
 
+import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
@@ -32,6 +33,9 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     };
     private static final int DEFAULT_TEXT = 0xFFFFFFFF;
     private static final int COLON_TEXT = 0xB3FFFFFF;
+    private static final String ACTION_PINNED = "io.github.kelebao.colorosclockseconds.widget.WIDGET_PINNED";
+    private static final String ACTION_TICK = "io.github.kelebao.colorosclockseconds.widget.TICK";
+    private static final int ALARM_REQUEST_CODE = 1002;
 
     public static boolean isEnabled(Context context) {
         if (context == null) return false;
@@ -46,31 +50,101 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         sync(context);
     }
 
-    /** 开关变化或安装后调用：按当前启用态启动/停止秒刷新，并立即重绘所有已有组件。 */
+    /** 当前桌面是否已有本组件；已有则不再重复弹系统添加确认。 */
+    public static boolean hasWidgets(Context context) {
+        if (context == null) return false;
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        if (manager == null) return false;
+        return manager.getAppWidgetIds(new ComponentName(context, DesktopClockWidgetProvider.class)).length > 0;
+    }
+
+    /** 开关打开时请求 Launcher 把组件固定到主屏；Android 不允许应用无确认静默添加。 */
+    public static boolean requestPin(Context context) {
+        if (context == null) return false;
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        if (manager == null || !manager.isRequestPinAppWidgetSupported()) return false;
+        Intent callback = new Intent(context, DesktopClockWidgetProvider.class).setAction(ACTION_PINNED);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent pending = PendingIntent.getBroadcast(context, 1001, callback, flags);
+        ComponentName cn = new ComponentName(context, DesktopClockWidgetProvider.class);
+        return manager.requestPinAppWidget(cn, null, pending);
+    }
+
+    /** 开关变化或安装后调用：立即重绘并按启用态安排/取消秒刷新。 */
     public static void sync(Context context) {
         if (context == null) return;
         ComponentName cn = new ComponentName(context, DesktopClockWidgetProvider.class);
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         int[] ids = manager == null ? new int[0] : manager.getAppWidgetIds(cn);
-        if (ids.length == 0) {
-            context.stopService(new Intent(context, DesktopClockWidgetService.class));
-            return;
-        }
         for (int id : ids) updateOne(context, manager, id);
         if (isEnabled(context)) {
-            Intent service = new Intent(context, DesktopClockWidgetService.class);
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(service);
-                } else {
-                    context.startService(service);
-                }
-            } catch (RuntimeException ignored) {
-                // 部分 ROM 限制后台启动；组件仍显示静态时间，用户可重新打开开关触发刷新。
-            }
+            if (ids.length > 0) scheduleTick(context);
+            startRefresh(context);
         } else {
+            cancelTick(context);
             context.stopService(new Intent(context, DesktopClockWidgetService.class));
         }
+    }
+
+    /** 从 Activity 前台启动秒刷新服务；无组件时也保持，添加组件后即可立即走动。 */
+    public static void startRefresh(Context context) {
+        if (context == null || !isEnabled(context)) return;
+        Intent service = new Intent(context, DesktopClockWidgetService.class);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(service);
+            else context.startService(service);
+        } catch (RuntimeException ignored) {
+            // 部分 ROM 拒绝前台服务时仍由精确闹钟兜底刷新。
+        }
+    }
+
+    /** 用 AlarmManager 直接唤醒本接收器刷新组件，避免后台启动前台服务被 ROM 限制。 */
+    private static void scheduleTick(Context context) {
+        AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarms == null) return;
+        long now = System.currentTimeMillis();
+        long triggerAt = now + ClockSecondsConfig.delayToNextSecond(now);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarms.canScheduleExactAlarms()) {
+                alarms.set(AlarmManager.RTC, triggerAt, tickPending(context));
+            } else {
+                alarms.setExact(AlarmManager.RTC, triggerAt, tickPending(context));
+            }
+        } catch (SecurityException ignored) {
+            alarms.set(AlarmManager.RTC, triggerAt, tickPending(context));
+        }
+    }
+
+    private static void cancelTick(Context context) {
+        AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarms != null) alarms.cancel(tickPending(context));
+    }
+
+    private static PendingIntent tickPending(Context context) {
+        Intent tick = new Intent(context, DesktopClockWidgetProvider.class).setAction(ACTION_TICK);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getBroadcast(context, ALARM_REQUEST_CODE, tick, flags);
+    }
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        String action = intent == null ? null : intent.getAction();
+        if (ACTION_PINNED.equals(action)
+                || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
+                || Intent.ACTION_BOOT_COMPLETED.equals(action)
+                || Intent.ACTION_USER_UNLOCKED.equals(action)) {
+            sync(context);
+        } else if (ACTION_TICK.equals(action)) {
+            if (isEnabled(context) && hasWidgets(context)) {
+                refreshTime(context);
+                scheduleTick(context);
+            } else {
+                cancelTick(context);
+            }
+        }
+        super.onReceive(context, intent);
     }
 
     @Override
@@ -81,7 +155,7 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
 
     @Override
     public void onDisabled(Context context) {
-        context.stopService(new Intent(context, DesktopClockWidgetService.class));
+        cancelTick(context);
         super.onDisabled(context);
     }
 

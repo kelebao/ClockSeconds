@@ -222,7 +222,7 @@ Kode sumber modul ini: MIT © kelebao</string>
     <string name="settings_api102_notice_open">Open GitHub</string>
     <string name="settings_desktop_widget_title">Widget jam layar utama</string>
     <string name="settings_desktop_widget_desc">Tambahkan widget jam ke layar utama. Nonaktif secara bawaan; aktifkan di sini, lalu tekan lama layar utama untuk menambahkannya.</string>
-    <string name="widget_desktop_label">Jam ClockSeconds</string>
+    <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">Jam dengan detik dan tanggal</string>
     <string name="widget_off_hint">Aktifkan “Widget jam layar utama” di pengaturan ClockSeconds</string>
 </resources>

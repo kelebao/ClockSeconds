@@ -222,7 +222,7 @@ Code source de ce module : MIT © kelebao</string>
     <string name="settings_api102_notice_open">Open GitHub</string>
     <string name="settings_desktop_widget_title">Widget horloge écran d’accueil</string>
     <string name="settings_desktop_widget_desc">Ajoutez un widget horloge à l’écran d’accueil. Désactivé par défaut； activez-le ici, puis appuyez longuement sur l’écran d’accueil.</string>
-    <string name="widget_desktop_label">Heure ClockSeconds</string>
+    <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">Horloge avec secondes et date</string>
     <string name="widget_off_hint">Activez « Widget horloge écran d’accueil » dans les réglages</string>
 </resources>
