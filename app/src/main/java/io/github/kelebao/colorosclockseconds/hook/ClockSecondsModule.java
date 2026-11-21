@@ -5331,7 +5331,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 return;
             }
             if (secondsOn()) {
-                refreshClock(view);
+                // vc378：ticker 是已接管的存活时钟，必须直接写。
+                // vc377 走 refreshClock() 时 isStatusBarClock(view) 在 SystemUI 重建后
+                // 可能返回 false（角色缓存/注册视图已换），ticker 每秒空转但 writeTime
+                // 从不执行，于是只在系统每分钟 setText 时跳一次秒，看起来就是「秒数不动」。
+                // writeTime 内部会重新 classifyClock，并自带角色/幂等保护，这里直接调用最稳。
+                writeTime(view);
                 // 对齐到下一秒边界，避免每秒漂移。
                 long delay = ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis());
                 view.postDelayed(this, delay);
