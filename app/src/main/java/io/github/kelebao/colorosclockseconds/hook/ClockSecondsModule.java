@@ -467,6 +467,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         // 澎湃3 兜底：系统 setText 后立即再补一次颜色，对抗 setText 层重建。
                         forceReapplyColors(view);
                         // 只有状态栏时钟能成为 sClockView（长按热区 / 触摸切换都靠它）
+                        // vc380：vc379 改 QS 登记顺序时误删了这行，导致 configureClockView
+                        // 不再执行 → ColorOS minWidth / 小米 tnum 没应用 → 秒数变化时旁边图标晃动。
+                        configureClockView(view);
                     } else if (qsClock) {
                         // vc379：登记已提前到 live 检查之前，这里不再重复。
                     }
