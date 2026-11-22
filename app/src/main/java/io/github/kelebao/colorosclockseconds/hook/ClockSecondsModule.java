@@ -7118,6 +7118,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     float t = (centerX - rowLeft) / (float) band;
                     color = lerpColor(start, end, Math.max(0f, Math.min(1f, t)));
                 }
+                color = visibleStatusIconColor(color);
                 STATUS_ICON_DRAW_COLORS.put(v, color);
                 if (tintStatusIcon(v, color)) {
                     STATUS_ICON_TINTED.add(v);
@@ -7252,6 +7253,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /** 图片类走绘制层 shader；文字类用纯色 textColor（避免自绘TextView被离屏重绘出三角背景）。 */
+    /** vc408: keep sampled icon colors bright enough to read as tinted on dark status bars. */
+    private static int visibleStatusIconColor(int color) {
+        int a = Color.alpha(color);
+        int r = Color.red(color), g = Color.green(color), bl = Color.blue(color);
+        float lum = 0.299f * r + 0.587f * g + 0.114f * bl;
+        if (lum < 90f) {
+            float k = 90f / Math.max(1f, lum);
+            r = Math.min(255, Math.round(r * k));
+            g = Math.min(255, Math.round(g * k));
+            bl = Math.min(255, Math.round(bl * k));
+        }
+        return Color.argb(a, r, g, bl);
+    }
+
     private static boolean tintStatusIcon(View v, int color) {
         if (v instanceof TextView) {
             TextView tv = (TextView) v;
@@ -7281,13 +7296,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
             }
         }
-        for (View v : new java.util.ArrayList<View>(STATUS_ICON_TINTED)) {
-            if (v instanceof ImageView) {
-                ImageView iv = (ImageView) v;
-                iv.setImageTintList(null);
-                iv.setColorFilter(null);
-            }
-        }
+        // vc408: current implementation never changes ImageView tint/filter; clearing them here
+        // would remove the system white tint and make signal/battery icons black in dark mode.
         for (View v : dirty) {
             try { v.invalidate(); } catch (Throwable ignored) { }
         }
