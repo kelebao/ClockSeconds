@@ -67,11 +67,6 @@ Quellcode dieses Moduls: MIT © kelebao</string>
     <string name="settings_rule_confirm_title">Name möglicherweise ungültig</string>
     <string name="settings_rule_confirm_msg">„%1$s“ sieht nicht wie der Ressourcenname eines Zeit-Widgets aus (enthält meist clock oder time) und funktioniert evtl. nicht. Versuche zuerst „Automatisch erkennen“. Trotzdem speichern?</string>
     <string name="settings_rule_confirm_save">Trotzdem speichern</string>
-    <string name="settings_launcher_title">Symbol im Launcher anzeigen</string>
-    <string name="settings_launcher_sum">Verknüpfung zu den Einstellungen auf dem Startbildschirm anlegen; wenn aus, über den LSPosed-Manager öffnen</string>
-    <string name="settings_launcher_on">Launcher-Symbol eingeblendet</string>
-    <string name="settings_launcher_off">Launcher-Symbol ausgeblendet; auf manchen Geräten muss die alte Verknüpfung manuell entfernt werden</string>
-<string name="settings_launcher_off_unverified">Symbol konnte nicht ausgeblendet werden; bitte alte Verknüpfung manuell entfernen</string>
     <string name="launcher_label">Uhr</string>
     <string name="settings_about_guide">Anleitung</string>
     <string name="settings_about_guide_sum">Anleitung und FAQ</string>

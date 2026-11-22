@@ -67,11 +67,6 @@
     <string name="settings_rule_confirm_title">Ім’я може бути недійсним</string>
     <string name="settings_rule_confirm_msg">«%1$s» не схоже на ім’я ресурсу віджета часу (зазвичай містить clock або time) і може не працювати. Спочатку спробуйте «Автовизначення». Все одно зберегти?</string>
     <string name="settings_rule_confirm_save">Все одно зберегти</string>
-    <string name="settings_launcher_title">Показувати значок у лаунчері</string>
-    <string name="settings_launcher_sum">Додати ярлик налаштувань на головний екран; якщо вимкнено, відкривайте з менеджера LSPosed</string>
-    <string name="settings_launcher_on">Значок у лаунчері показано</string>
-    <string name="settings_launcher_off">Значок у лаунчері приховано; на деяких пристроях видаліть старий ярлик вручну</string>
-<string name="settings_launcher_off_unverified">Не вдалося приховати значок; видаліть старий ярлик вручну</string>
     <string name="launcher_label">Годинник</string>
     <string name="settings_about_guide">Посібник</string>
     <string name="settings_about_guide_sum">Як користуватися і FAQ</string>

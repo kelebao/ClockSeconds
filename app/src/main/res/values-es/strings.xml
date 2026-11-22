@@ -67,11 +67,6 @@ Código fuente de este módulo: MIT © kelebao</string>
     <string name="settings_rule_confirm_title">El nombre puede no ser válido</string>
     <string name="settings_rule_confirm_msg">“%1$s” no parece el nombre de recurso de un widget de hora (suele contener clock o time) y podría no funcionar. Prueba “Detectar automáticamente” primero. ¿Guardar igualmente?</string>
     <string name="settings_rule_confirm_save">Guardar igualmente</string>
-    <string name="settings_launcher_title">Mostrar icono en el lanzador</string>
-    <string name="settings_launcher_sum">Añade un acceso a los ajustes en la pantalla de inicio; si está desactivado, ábrelo desde el gestor de LSPosed</string>
-    <string name="settings_launcher_on">Icono del lanzador mostrado</string>
-    <string name="settings_launcher_off">Icono del lanzador oculto; en algunos dispositivos, elimina manualmente el acceso anterior</string>
-<string name="settings_launcher_off_unverified">No se pudo ocultar el icono; elimina manualmente el acceso anterior</string>
     <string name="launcher_label">Reloj</string>
     <string name="settings_about_guide">Guía de uso</string>
     <string name="settings_about_guide_sum">Cómo usar y preguntas frecuentes</string>

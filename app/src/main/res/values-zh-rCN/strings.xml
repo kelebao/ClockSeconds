@@ -67,13 +67,8 @@
     <string name="settings_rule_confirm_title">识别名可能无效</string>
     <string name="settings_rule_confirm_msg">「%1$s」看起来不像时间控件的资源名（通常包含 clock 或 time），可能无法生效。建议先点「自动检测」。仍要保存吗？</string>
     <string name="settings_rule_confirm_save">仍要保存</string>
-    <string name="settings_launcher_title">桌面显示图标</string>
-    <string name="settings_launcher_sum">在桌面生成设置入口；关闭后仍可从 LSPosed 管理器打开</string>
     <!-- 桌面图标显示名：刻意统一为 TIME（品牌标识，不随语言变化） -->
     <string name="launcher_label">时间</string>
-    <string name="settings_launcher_on">桌面图标已显示</string>
-    <string name="settings_launcher_off">桌面图标已隐藏；部分机型需手动移除桌面旧图标</string>
-<string name="settings_launcher_off_unverified">系统未接受隐藏请求，请在桌面长按旧图标手动移除</string>
     <string name="settings_about_guide">操作说明</string>
     <string name="settings_about_guide_sum">查看使用方法与常见问题</string>
     <string name="settings_about_author">作者：阿不1299</string>

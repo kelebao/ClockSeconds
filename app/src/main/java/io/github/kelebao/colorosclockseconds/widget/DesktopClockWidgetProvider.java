@@ -56,6 +56,14 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     private static final int ALARM_REQUEST_CODE = 1002;
     private static final String KEY_LAST_HMS = "last_hms";
     private static final String KEY_FLIP_IDXS = "flip_idxs";
+    // vc423: self-check heartbeat keys.
+    private static final String KEY_LAST_TICK_AT = "widget_last_tick_at";
+    private static final String KEY_LAST_TICK_HMS = "widget_last_tick_hms";
+    private static final String KEY_TICK_COUNT = "widget_tick_count";
+    private static final String KEY_SERVICE_ALIVE_AT = "widget_service_alive_at";
+    private static final String ACTION_WATCHDOG =
+            "io.github.kelebao.colorosclockseconds.widget.WATCHDOG";
+    private static final int WATCHDOG_REQUEST_CODE = 1003;
 
     public static boolean isEnabled(Context context) {
         if (context == null) return false;
@@ -100,9 +108,11 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         for (int id : ids) updateOne(context, manager, id);
         if (isEnabled(context)) {
             if (ids.length > 0) scheduleTick(context);
+            scheduleWatchdog(context);
             startRefresh(context);
         } else {
             cancelTick(context);
+            cancelWatchdog(context);
             context.stopService(new Intent(context, DesktopClockWidgetService.class));
         }
     }
@@ -141,6 +151,34 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         if (alarms != null) alarms.cancel(tickPending(context));
     }
 
+    /** vc423: 60s 看门狗，服务被杀 / tick 链断掉时自动把秒刷新拉起来。 */
+    private static void scheduleWatchdog(Context context) {
+        AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarms == null) return;
+        long triggerAt = System.currentTimeMillis() + 60_000L;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarms.canScheduleExactAlarms()) {
+                alarms.set(AlarmManager.RTC_WAKEUP, triggerAt, watchdogPending(context));
+            } else {
+                alarms.setExact(AlarmManager.RTC_WAKEUP, triggerAt, watchdogPending(context));
+            }
+        } catch (SecurityException ignored) {
+            alarms.set(AlarmManager.RTC_WAKEUP, triggerAt, watchdogPending(context));
+        }
+    }
+
+    private static void cancelWatchdog(Context context) {
+        AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarms != null) alarms.cancel(watchdogPending(context));
+    }
+
+    private static PendingIntent watchdogPending(Context context) {
+        Intent w = new Intent(context, DesktopClockWidgetProvider.class).setAction(ACTION_WATCHDOG);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getBroadcast(context, WATCHDOG_REQUEST_CODE, w, flags);
+    }
+
     private static PendingIntent tickPending(Context context) {
         Intent tick = new Intent(context, DesktopClockWidgetProvider.class).setAction(ACTION_TICK);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
@@ -156,6 +194,15 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
                 || Intent.ACTION_BOOT_COMPLETED.equals(action)
                 || Intent.ACTION_USER_UNLOCKED.equals(action)) {
             sync(context);
+        } else if (ACTION_WATCHDOG.equals(action)) {
+            if (isEnabled(context)) {
+                if (hasWidgets(context)) {
+                    refreshTime(context);
+                    scheduleTick(context);
+                }
+                startRefresh(context);
+                scheduleWatchdog(context);
+            }
         } else if (ACTION_TICK.equals(action)) {
             if (isEnabled(context) && hasWidgets(context)) {
                 refreshTime(context);
@@ -198,7 +245,19 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         ComponentName cn = new ComponentName(context, DesktopClockWidgetProvider.class);
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         if (manager == null) return;
-        for (int id : manager.getAppWidgetIds(cn)) updateOne(context, manager, id);
+        int[] ids = manager.getAppWidgetIds(cn);
+        for (int id : ids) updateOne(context, manager, id);
+        // vc423: heartbeat so the settings self-check can tell whether the widget is ticking.
+        if (ids.length > 0) {
+            SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            long now = System.currentTimeMillis();
+            sp.edit()
+                    .putLong(KEY_LAST_TICK_AT, now)
+                    .putString(KEY_LAST_TICK_HMS,
+                            new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(now)))
+                    .putLong(KEY_TICK_COUNT, sp.getLong(KEY_TICK_COUNT, 0) + 1)
+                    .apply();
+        }
     }
 
     private static void updateOne(Context context, AppWidgetManager manager, int id) {
@@ -521,6 +580,62 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         box.digitW = Math.max(1, Math.round(digitW));
         box.colonW = Math.max(1, Math.round(colonW));
         return box;
+    }
+
+    /** vc423: 桌面组件自检——给设置页诊断用。 */
+    public static org.json.JSONObject healthJson(Context context) {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            boolean enabled = isEnabled(context);
+            int widgets = countWidgets(context);
+            long now = System.currentTimeMillis();
+            long lastTick = sp.getLong(KEY_LAST_TICK_AT, 0);
+            long aliveAt = sp.getLong(KEY_SERVICE_ALIVE_AT, 0);
+            long tickCount = sp.getLong(KEY_TICK_COUNT, 0);
+            long lastTickAgo = lastTick > 0 ? (now - lastTick) / 1000 : -1;
+            long aliveAgo = aliveAt > 0 ? (now - aliveAt) / 1000 : -1;
+            boolean exact = true;
+            try {
+                AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am != null) exact = am.canScheduleExactAlarms();
+            } catch (Throwable ignored) {}
+            boolean ignoring = false, screenOn = true;
+            try {
+                android.os.PowerManager pm = (android.os.PowerManager) context.getSystemService(Context.POWER_SERVICE);
+                if (pm != null) screenOn = pm.isInteractive();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && pm != null) {
+                    ignoring = pm.isIgnoringBatteryOptimizations(context.getPackageName());
+                }
+            } catch (Throwable ignored) {}
+            String verdict, hint;
+            if (!enabled) { verdict = "disabled"; hint = "组件开关未打开"; }
+            else if (widgets == 0) { verdict = "no-widget"; hint = "开关已开，但桌面还没有添加组件"; }
+            else if (lastTickAgo >= 0 && lastTickAgo <= 5 && aliveAgo >= 0 && aliveAgo <= 15) { verdict = "ok"; hint = "刷新正常"; }
+            else if (!screenOn) { verdict = "screen-off"; hint = "屏幕熄灭时不刷新属正常省电行为"; }
+            else if (!exact) { verdict = "no-exact-alarm"; hint = "未授予精确闹钟权限，秒刷新会被系统延迟；请在系统设置里允许本应用「闹钟和提醒」"; }
+            else { verdict = "frozen"; hint = "刷新已停止：后台可能被系统冻结，请把本应用加入「电池优化白名单/允许后台活动」"; }
+            o.put("enabled", enabled);
+            o.put("widgets", widgets);
+            o.put("lastTickAgo", lastTickAgo);
+            o.put("lastTickHms", sp.getString(KEY_LAST_TICK_HMS, ""));
+            o.put("aliveAgo", aliveAgo);
+            o.put("tickCount", tickCount);
+            o.put("exactAlarm", exact);
+            o.put("ignoreBattery", ignoring);
+            o.put("screenOn", screenOn);
+            o.put("verdict", verdict);
+            o.put("hint", hint);
+        } catch (Throwable t) {
+            try { o.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
+        }
+        return o;
+    }
+
+    private static int countWidgets(Context context) {
+        AppWidgetManager m = AppWidgetManager.getInstance(context);
+        if (m == null) return 0;
+        return m.getAppWidgetIds(new ComponentName(context, DesktopClockWidgetProvider.class)).length;
     }
 
 }

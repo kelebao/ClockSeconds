@@ -469,7 +469,7 @@ public final class ModuleSettingsActivity extends Activity {
         initPressSound();
         mPressTilt.setOnPressDownListener(this::playPressSound);
         applyStatusBarAppearance();
-        reconcileLauncherIcon();
+        ensureLauncherIconVisible();
         refreshStatus();
         maybeShowIntro();
         maybeShowApi102Notice();
@@ -1895,8 +1895,7 @@ public final class ModuleSettingsActivity extends Activity {
         buildMarkSection(card);
         card.addView(dashedDivider());
         buildAdvancedSection(card);
-        card.addView(dashedDivider());
-        buildLauncherSection(card);
+
         root.addView(card);
     }
 
@@ -4674,6 +4673,40 @@ public final class ModuleSettingsActivity extends Activity {
             // 冒号对齐体检（vc347）：换机型/字体时冒号可能偏高或偏低，这里直接给出字号与抬升量，
             // vc373：掉色事件记录。快照式体检抓不到沉浸全屏/锁屏/下拉面板里的瞬时掉色，
             // 这里显示最近 50 条「掉色 → 恢复」事件（测试包有明细，正式包只有计数）。
+            // vc423 widget self-check
+            try {
+                org.json.JSONObject wh = io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.healthJson(this);
+                sb.append("\u3010\u684c\u9762\u7ec4\u4ef6\u81ea\u68c0\u3011\n");
+                sb.append("\u5f00\u5173\uff1a").append(wh.optBoolean("enabled", false) ? "\u5f00" : "\u5173")
+                        .append("\uff0c\u684c\u9762\u7ec4\u4ef6\u6570\uff1a").append(wh.optInt("widgets", 0)).append("\n");
+                long ago = wh.optLong("lastTickAgo", -1);
+                if (ago >= 0) {
+                    sb.append("\u4e0a\u6b21\u5237\u65b0\uff1a").append(ago).append(" \u79d2\u524d\uff08")
+                            .append(wh.optString("lastTickHms", "")).append("\uff09\uff0c\u7d2f\u8ba1 ")
+                            .append(wh.optLong("tickCount", 0)).append(" \u6b21\n");
+                } else {
+                    sb.append("\u4e0a\u6b21\u5237\u65b0\uff1a\u4ece\u672a\n");
+                }
+                long aliveAgo = wh.optLong("aliveAgo", -1);
+                sb.append("\u5237\u65b0\u670d\u52a1\uff1a").append(aliveAgo >= 0 && aliveAgo <= 15 ? "\u8fd0\u884c\u4e2d" : "\u672a\u5728\u8fd0\u884c")
+                        .append("\uff1b\u5c4f\u5e55\uff1a").append(wh.optBoolean("screenOn", true) ? "\u4eae" : "\u706d")
+                        .append("\uff1b\u7cbe\u786e\u95f9\u949f\uff1a").append(wh.optBoolean("exactAlarm", true) ? "\u5df2\u6388\u6743" : "\u672a\u6388\u6743")
+                        .append("\uff1b\u7535\u6c60\u4f18\u5316\u767d\u540d\u5355\uff1a").append(wh.optBoolean("ignoreBattery", false) ? "\u5df2\u52a0\u5165" : "\u672a\u52a0\u5165")
+                        .append("\n");
+                String wv = wh.optString("verdict", "");
+                sb.append("\u5224\u5b9a\uff1a");
+                if ("ok".equals(wv)) sb.append("\u6b63\u5e38 \u2713");
+                else if ("disabled".equals(wv)) sb.append("\u7ec4\u4ef6\u5f00\u5173\u672a\u6253\u5f00");
+                else if ("no-widget".equals(wv)) sb.append("\u684c\u9762\u8fd8\u6ca1\u6709\u6dfb\u52a0\u7ec4\u4ef6");
+                else if ("screen-off".equals(wv)) sb.append("\u5c4f\u5e55\u7184\u706d\uff0c\u6682\u505c\u5237\u65b0\uff08\u6b63\u5e38\uff09");
+                else if ("no-exact-alarm".equals(wv)) sb.append("\u26a0 \u672a\u6388\u4e88\u7cbe\u786e\u95f9\u949f\u6743\u9650");
+                else sb.append("\u26a0 \u5237\u65b0\u5df2\u505c\u6b62\uff08\u53ef\u80fd\u88ab\u7cfb\u7edf\u51bb\u7ed3\uff09");
+                sb.append("\n");
+                String wh2 = wh.optString("hint", "");
+                if (!wh2.isEmpty()) sb.append("\u5efa\u8bae\uff1a").append(wh2).append("\n");
+                sb.append("\n");
+            } catch (Throwable ignored) {
+            }
             JSONObject loss = d.optJSONObject("colorLossCheck");
             if (loss != null) {
                 sb.append("【掉色记录】\n");
@@ -5121,127 +5154,30 @@ public final class ModuleSettingsActivity extends Activity {
     }
 
     // ------------------------------------------------------------------
-    // 桌面图标开关
+    // 桌面图标（vc423：永久显示，不再提供开关）
     // ------------------------------------------------------------------
 
     /** 桌面图标（activity-alias）在桌面上的组件名。 */
     private static final String LAUNCHER_ALIAS_CLASS =
             "io.github.kelebao.colorosclockseconds.settings.LauncherAlias";
-    private static final String PREF_LAUNCHER_ICON = "launcher_icon";
-
-    /** 桌面图标开关结果：成功 / 写失败 / 系统未接受（回读不一致）。 */
-    private static final int LAUNCHER_ICON_OK = 0;
-    private static final int LAUNCHER_ICON_EXCEPTION = 1;
-    private static final int LAUNCHER_ICON_UNVERIFIED = 2;
-
-    private boolean isLauncherIconOn() {
-        return getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                .getBoolean(PREF_LAUNCHER_ICON, true);
-    }
 
     /**
-     * 启用/禁用桌面图标。
-     *
-     * <p>用 {@code setComponentEnabledSetting} 直接改 activity-alias 的启用态，
-     * 不改 APK 本身、不需要重启；{@code DONT_KILL_APP} 保证不杀进程。
-     * vc400：隐藏时用 {@code DISABLED_USER}，更接近用户在系统里手动隐藏；
-     * 写完后回读一次，部分 OEM Launcher 不认这个状态时给出明确提示。</p>
+     * vc423：桌面图标改为永久显示。每次进入设置页对齐一次，保证历史上「已隐藏」的状态
+     * 在升级后自愈；不再存在关闭桌面图标的入口。
      */
-    private int setLauncherIcon(boolean enabled) {
+    private void ensureLauncherIconVisible() {
         try {
             ComponentName cn = new ComponentName(this, LAUNCHER_ALIAS_CLASS);
-            int desired = enabled ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                    : PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER;
-            getPackageManager().setComponentEnabledSetting(cn, desired, PackageManager.DONT_KILL_APP);
-            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                    .putBoolean(PREF_LAUNCHER_ICON, enabled).apply();
-            int actual = getPackageManager().getComponentEnabledSetting(cn);
-            boolean actualOn = actual != PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                    && actual != PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER;
-            return actualOn == enabled ? LAUNCHER_ICON_OK : LAUNCHER_ICON_UNVERIFIED;
-        } catch (Throwable t) {
-            return LAUNCHER_ICON_EXCEPTION;
-        }
-    }
-
-    /**
-     * 以 SharedPreferences 为准，校准桌面图标的实际启用态。
-     *
-     * <p>PackageManager 里 activity-alias 的启用态会跨版本升级保留（例如调试期显式关过后再
-     * 覆盖安装），而偏好默认是「开」。这里在每次启动对齐一次，保证「默认开」能在各种历史
-     * 状态下自愈；同时用户主动关过后偏好为 false，不会被反过来打开。
-     * {@code COMPONENT_ENABLED_STATE_DEFAULT} 对本别名等同于启用（manifest enabled=true）。</p>
-     */
-    private void reconcileLauncherIcon() {
-        try {
-            boolean want = isLauncherIconOn();
-            int state = getPackageManager().getComponentEnabledSetting(
-                    new ComponentName(this, LAUNCHER_ALIAS_CLASS));
-            boolean actualOn = state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                    && state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER;
-            if (actualOn != want) {
-                setLauncherIcon(want);
+            int state = getPackageManager().getComponentEnabledSetting(cn);
+            if (state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    || state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER) {
+                getPackageManager().setComponentEnabledSetting(cn,
+                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                        PackageManager.DONT_KILL_APP);
             }
         } catch (Throwable ignored) {
-            // 校准失败不影响使用，用户仍可用开关手动切换
+            // 对齐失败不影响使用：manifest 里 alias 默认 enabled=true
         }
-    }
-
-    /** 卡片：桌面显示图标开关。 */
-    private void buildLauncherSection(LinearLayout card) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        texts.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView title = new TextView(this);
-        title.setText(R.string.settings_launcher_title);
-        title.setTextSize(15f);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        title.setTextColor(text());
-        texts.addView(title);
-        TextView sub = new TextView(this);
-        sub.setText(R.string.settings_launcher_sum);
-        sub.setTextSize(11f);
-        sub.setTextColor(text2());
-        sub.setPadding(0, dp(3), 0, 0);
-        texts.addView(sub);
-        row.addView(texts);
-
-        final Switch sw = new Switch(this);
-        sw.setChecked(isLauncherIconOn());
-        styleSwitch(sw);
-        row.addView(sw);
-        card.addView(row);
-
-        final boolean[] reverting = {false};
-        sw.setOnCheckedChangeListener((v, checked) -> {
-            if (reverting[0]) {
-                return;
-            }
-            int result = setLauncherIcon(checked);
-            if (result == LAUNCHER_ICON_OK) {
-                if (checked) {
-                    Toast.makeText(this, R.string.settings_launcher_on,
-                            Toast.LENGTH_SHORT).show();
-                } else {
-                    Toast.makeText(this, R.string.settings_launcher_off,
-                            Toast.LENGTH_LONG).show();
-                }
-            } else if (!checked && result == LAUNCHER_ICON_UNVERIFIED) {
-                // vc400: 系统未接受隐藏请求，明确告诉用户去桌面手动移除旧图标。
-                Toast.makeText(this, R.string.settings_launcher_off_unverified,
-                        Toast.LENGTH_LONG).show();
-            } else {
-                reverting[0] = true;
-                sw.setChecked(!checked);
-                reverting[0] = false;
-                toastWriteFailed();
-            }
-        });
     }
 
     private void buildUpdateCard(LinearLayout root) {

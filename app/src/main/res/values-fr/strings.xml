@@ -67,11 +67,6 @@ Code source de ce module : MIT © kelebao</string>
     <string name="settings_rule_confirm_title">Nom peut-être invalide</string>
     <string name="settings_rule_confirm_msg">« %1$s » ne ressemble pas au nom de ressource d’un widget d’heure (contient généralement clock ou time) et pourrait ne pas fonctionner. Essayez d’abord « Détection auto ». Enregistrer quand même ?</string>
     <string name="settings_rule_confirm_save">Enregistrer quand même</string>
-    <string name="settings_launcher_title">Afficher l\'icône dans le lanceur</string>
-    <string name="settings_launcher_sum">Ajouter un raccourci vers les réglages sur l\'écran d\'accueil ; si désactivé, ouvrez-les depuis le gestionnaire LSPosed</string>
-    <string name="settings_launcher_on">Icône du lanceur affichée</string>
-    <string name="settings_launcher_off">Icône du lanceur masquée ; sur certains appareils, supprimez l’ancien raccourci manuellement</string>
-<string name="settings_launcher_off_unverified">Impossible de masquer l’icône ; supprimez l’ancien raccourci manuellement</string>
     <string name="launcher_label">Horloge</string>
     <string name="settings_about_guide">Guide d\'utilisation</string>
     <string name="settings_about_guide_sum">Mode d\'emploi et FAQ</string>

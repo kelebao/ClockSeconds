@@ -67,11 +67,6 @@
     <string name="settings_rule_confirm_title">قد يكون الاسم غير صالح</string>
     <string name="settings_rule_confirm_msg">«%1$s» لا يبدو اسم مورد واجهة وقت (عادةً يحتوي على clock أو time) وقد لا يعمل. جرّب «كشف تلقائي» أولاً. هل تريد الحفظ على أي حال؟</string>
     <string name="settings_rule_confirm_save">احفظ على أي حال</string>
-    <string name="settings_launcher_title">إظهار الأيقونة في المشغّل</string>
-    <string name="settings_launcher_sum">إضافة اختصار للإعدادات على الشاشة الرئيسية؛ عند الإيقاف افتحه من مدير LSPosed</string>
-    <string name="settings_launcher_on">تم إظهار أيقونة المشغّل</string>
-    <string name="settings_launcher_off">تم إخفاء أيقونة المشغّل؛ على بعض الأجهزة احذف الاختصار القديم يدويًا</string>
-<string name="settings_launcher_off_unverified">تعذر إخفاء الأيقونة؛ يرجى حذف الاختصار القديم يدويًا</string>
     <string name="launcher_label">الساعة</string>
     <string name="settings_about_guide">دليل الاستخدام</string>
     <string name="settings_about_guide_sum">طريقة الاستخدام والأسئلة الشائعة</string>

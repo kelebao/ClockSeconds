@@ -7752,6 +7752,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         ? String.valueOf(((TextView) v).getText()) : "");
                 arr.put(item);
             }
+            int tintedN = 0;
+            for (View vv : icons) {
+                if (STATUS_ICON_TINTED.contains(vv)) tintedN++;
+            }
+            String vd, vh;
+            if (!sStatusIconGradientOn) { vd = "off"; vh = "「状态栏图标跟随时间颜色」开关未打开"; }
+            else if (icons.isEmpty()) { vd = "no-icons"; vh = "未抓到右侧图标：该机型图标可能不在右侧容器，或状态栏时钟未被识别"; }
+            else if (!sStatusIconDrawHooked) { vd = "hook-missing"; vh = "绘制钩子未安装成功，图标不会被上色"; }
+            else if (STATUS_ICON_DRAW_COLORS.isEmpty()) { vd = "not-mapped"; vh = "抓到图标但未建立颜色映射"; }
+            else if (sStatusIconDrawHitCount == 0) { vd = "hook-not-hit"; vh = "钩子未命中：该机型图标可能不用 View.draw 绘制，需要补规则"; }
+            else if (tintedN == 0) { vd = "not-tinted"; vh = "有绘制命中但没有任何元素被判定已上色"; }
+            else { vd = "ok"; vh = "图标已上色"; }
+            o.put("tintedCount", tintedN);
+            o.put("verdict", vd);
+            o.put("hint", vh);
             o.put("items", arr);
         } catch (Throwable t) {
             try {
