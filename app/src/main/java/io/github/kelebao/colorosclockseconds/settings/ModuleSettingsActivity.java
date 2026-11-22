@@ -5051,7 +5051,11 @@ public final class ModuleSettingsActivity extends Activity {
             "io.github.kelebao.colorosclockseconds.settings.LauncherAlias";
     private static final String PREF_LAUNCHER_ICON = "launcher_icon";
 
-    /** 桌面图标是否启用（默认开，与 manifest 里 activity-alias 的 enabled 保持一致）。 */
+    /** 桌面图标开关结果：成功 / 写失败 / 系统未接受（回读不一致）。 */
+    private static final int LAUNCHER_ICON_OK = 0;
+    private static final int LAUNCHER_ICON_EXCEPTION = 1;
+    private static final int LAUNCHER_ICON_UNVERIFIED = 2;
+
     private boolean isLauncherIconOn() {
         return getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                 .getBoolean(PREF_LAUNCHER_ICON, true);
@@ -5061,20 +5065,24 @@ public final class ModuleSettingsActivity extends Activity {
      * 启用/禁用桌面图标。
      *
      * <p>用 {@code setComponentEnabledSetting} 直接改 activity-alias 的启用态，
-     * 不改 APK 本身、不需要重启；{@code DONT_KILL_APP} 保证不杀进程。</p>
+     * 不改 APK 本身、不需要重启；{@code DONT_KILL_APP} 保证不杀进程。
+     * vc400：隐藏时用 {@code DISABLED_USER}，更接近用户在系统里手动隐藏；
+     * 写完后回读一次，部分 OEM Launcher 不认这个状态时给出明确提示。</p>
      */
-    private boolean setLauncherIcon(boolean enabled) {
+    private int setLauncherIcon(boolean enabled) {
         try {
-            getPackageManager().setComponentEnabledSetting(
-                    new ComponentName(this, LAUNCHER_ALIAS_CLASS),
-                    enabled ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                            : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                    PackageManager.DONT_KILL_APP);
+            ComponentName cn = new ComponentName(this, LAUNCHER_ALIAS_CLASS);
+            int desired = enabled ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    : PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER;
+            getPackageManager().setComponentEnabledSetting(cn, desired, PackageManager.DONT_KILL_APP);
             getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
                     .putBoolean(PREF_LAUNCHER_ICON, enabled).apply();
-            return true;
+            int actual = getPackageManager().getComponentEnabledSetting(cn);
+            boolean actualOn = actual != PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    && actual != PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER;
+            return actualOn == enabled ? LAUNCHER_ICON_OK : LAUNCHER_ICON_UNVERIFIED;
         } catch (Throwable t) {
-            return false;
+            return LAUNCHER_ICON_EXCEPTION;
         }
     }
 
@@ -5089,14 +5097,11 @@ public final class ModuleSettingsActivity extends Activity {
     private void reconcileLauncherIcon() {
         try {
             boolean want = isLauncherIconOn();
-            int desired = want ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                    : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
             int state = getPackageManager().getComponentEnabledSetting(
                     new ComponentName(this, LAUNCHER_ALIAS_CLASS));
-            int actual = (state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
-                    ? PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                    : PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
-            if (actual != desired) {
+            boolean actualOn = state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    && state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER;
+            if (actualOn != want) {
                 setLauncherIcon(want);
             }
         } catch (Throwable ignored) {
@@ -5139,15 +5144,19 @@ public final class ModuleSettingsActivity extends Activity {
             if (reverting[0]) {
                 return;
             }
-            if (setLauncherIcon(checked)) {
+            int result = setLauncherIcon(checked);
+            if (result == LAUNCHER_ICON_OK) {
                 if (checked) {
                     Toast.makeText(this, R.string.settings_launcher_on,
                             Toast.LENGTH_SHORT).show();
                 } else {
-                    // 关闭后桌面图标不会立即消失（启动器缓存），需重启设备才会移除。
                     Toast.makeText(this, R.string.settings_launcher_off,
                             Toast.LENGTH_LONG).show();
                 }
+            } else if (!checked && result == LAUNCHER_ICON_UNVERIFIED) {
+                // vc400: 系统未接受隐藏请求，明确告诉用户去桌面手动移除旧图标。
+                Toast.makeText(this, R.string.settings_launcher_off_unverified,
+                        Toast.LENGTH_LONG).show();
             } else {
                 reverting[0] = true;
                 sw.setChecked(!checked);

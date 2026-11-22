@@ -70,7 +70,8 @@ Bu modülün kaynak kodu: MIT © kelebao</string>
     <string name="settings_launcher_title">Başlatıcı simgesini göster</string>
     <string name="settings_launcher_sum">Ana ekrana ayarlar kısayolu ekle; kapalıyken LSPosed yöneticisinden açılır</string>
     <string name="settings_launcher_on">Başlatıcı simgesi gösterildi</string>
-    <string name="settings_launcher_off">Başlatıcı simgesi gizlendi</string>
+    <string name="settings_launcher_off">Başlatıcı simgesi gizlendi; bazı cihazlarda eski kısayolu elle kaldırın</string>
+<string name="settings_launcher_off_unverified">Simge gizlenemedi; eski kısayolu elle kaldırın</string>
     <string name="launcher_label">Saat</string>
     <string name="settings_about_guide">Kullanım kılavuzu</string>
     <string name="settings_about_guide_sum">Nasıl kullanılır ve SSS</string>

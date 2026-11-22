@@ -70,7 +70,8 @@ Código fuente de este módulo: MIT © kelebao</string>
     <string name="settings_launcher_title">Mostrar icono en el lanzador</string>
     <string name="settings_launcher_sum">Añade un acceso a los ajustes en la pantalla de inicio; si está desactivado, ábrelo desde el gestor de LSPosed</string>
     <string name="settings_launcher_on">Icono del lanzador mostrado</string>
-    <string name="settings_launcher_off">Icono del lanzador oculto</string>
+    <string name="settings_launcher_off">Icono del lanzador oculto; en algunos dispositivos, elimina manualmente el acceso anterior</string>
+<string name="settings_launcher_off_unverified">No se pudo ocultar el icono; elimina manualmente el acceso anterior</string>
     <string name="launcher_label">Reloj</string>
     <string name="settings_about_guide">Guía de uso</string>
     <string name="settings_about_guide_sum">Cómo usar y preguntas frecuentes</string>

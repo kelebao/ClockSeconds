@@ -70,7 +70,8 @@ Código-fonte deste módulo: MIT © kelebao</string>
     <string name="settings_launcher_title">Mostrar ícone no launcher</string>
     <string name="settings_launcher_sum">Adiciona um atalho para as configurações na tela inicial; se desativado, abra pelo gerenciador do LSPosed</string>
     <string name="settings_launcher_on">Ícone do launcher exibido</string>
-    <string name="settings_launcher_off">Ícone do launcher oculto</string>
+    <string name="settings_launcher_off">Ícone do launcher oculto; em alguns dispositivos, remova o atalho antigo manualmente</string>
+<string name="settings_launcher_off_unverified">Não foi possível ocultar o ícone; remova o atalho antigo manualmente</string>
     <string name="launcher_label">Relógio</string>
     <string name="settings_about_guide">Guia de uso</string>
     <string name="settings_about_guide_sum">Como usar e perguntas frequentes</string>

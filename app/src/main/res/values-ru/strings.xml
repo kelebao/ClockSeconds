@@ -70,7 +70,8 @@
     <string name="settings_launcher_title">Показывать значок в лаунчере</string>
     <string name="settings_launcher_sum">Добавить ярлык настроек на главный экран; если выключено, открывайте из менеджера LSPosed</string>
     <string name="settings_launcher_on">Значок в лаунчере показан</string>
-    <string name="settings_launcher_off">Значок в лаунчере скрыт</string>
+    <string name="settings_launcher_off">Значок в лаунчере скрыт; на некоторых устройствах удалите старый ярлык вручную</string>
+<string name="settings_launcher_off_unverified">Не удалось скрыть значок; удалите старый ярлык вручную</string>
     <string name="launcher_label">Часы</string>
     <string name="settings_about_guide">Руководство</string>
     <string name="settings_about_guide_sum">Как использовать и FAQ</string>

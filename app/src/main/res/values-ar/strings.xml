@@ -70,7 +70,8 @@
     <string name="settings_launcher_title">إظهار الأيقونة في المشغّل</string>
     <string name="settings_launcher_sum">إضافة اختصار للإعدادات على الشاشة الرئيسية؛ عند الإيقاف افتحه من مدير LSPosed</string>
     <string name="settings_launcher_on">تم إظهار أيقونة المشغّل</string>
-    <string name="settings_launcher_off">تم إخفاء أيقونة المشغّل</string>
+    <string name="settings_launcher_off">تم إخفاء أيقونة المشغّل؛ على بعض الأجهزة احذف الاختصار القديم يدويًا</string>
+<string name="settings_launcher_off_unverified">تعذر إخفاء الأيقونة؛ يرجى حذف الاختصار القديم يدويًا</string>
     <string name="launcher_label">الساعة</string>
     <string name="settings_about_guide">دليل الاستخدام</string>
     <string name="settings_about_guide_sum">طريقة الاستخدام والأسئلة الشائعة</string>

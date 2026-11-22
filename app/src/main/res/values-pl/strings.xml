@@ -70,7 +70,8 @@ Kod źródłowy tego modułu: MIT © kelebao</string>
     <string name="settings_launcher_title">Pokaż ikonę w launcherze</string>
     <string name="settings_launcher_sum">Dodaj skrót do ustawień na ekranie głównym; gdy wyłączone, otwieraj z menedżera LSPosed</string>
     <string name="settings_launcher_on">Ikona w launcherze pokazana</string>
-    <string name="settings_launcher_off">Ikona w launcherze ukryta</string>
+    <string name="settings_launcher_off">Ikona w launcherze ukryta; na niektórych urządzeniach usuń stary skrót ręcznie</string>
+<string name="settings_launcher_off_unverified">Nie udało się ukryć ikony; usuń stary skrót ręcznie</string>
     <string name="launcher_label">Zegar</string>
     <string name="settings_about_guide">Przewodnik</string>
     <string name="settings_about_guide_sum">Jak używać i FAQ</string>

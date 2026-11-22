@@ -70,7 +70,8 @@ Kode sumber modul ini: MIT © kelebao</string>
     <string name="settings_launcher_title">Tampilkan ikon di peluncur</string>
     <string name="settings_launcher_sum">Tambahkan pintasan pengaturan di layar utama; jika mati, buka dari pengelola LSPosed</string>
     <string name="settings_launcher_on">Ikon peluncur ditampilkan</string>
-    <string name="settings_launcher_off">Ikon peluncur disembunyikan</string>
+    <string name="settings_launcher_off">Ikon peluncur disembunyikan; di beberapa perangkat, hapus pintasan lama secara manual</string>
+<string name="settings_launcher_off_unverified">Gagal menyembunyikan ikon; hapus pintasan lama secara manual</string>
     <string name="launcher_label">Jam</string>
     <string name="settings_about_guide">Panduan penggunaan</string>
     <string name="settings_about_guide_sum">Cara menggunakan dan FAQ</string>

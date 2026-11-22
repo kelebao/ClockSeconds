@@ -70,7 +70,8 @@
     <string name="settings_launcher_title">ლაუნჩერში ხატულის ჩვენება</string>
     <string name="settings_launcher_sum">მთავარ ეკრანზე პარამეტრების მალსახმობის დამატება; გამორთულისას გახსენით LSPosed მენეჯერიდან</string>
     <string name="settings_launcher_on">ხატული ნაჩვენებია</string>
-    <string name="settings_launcher_off">ხატული დამალულია</string>
+    <string name="settings_launcher_off">ლაუნჩერის ხატული დამალულია; ზოგიერთ მოწყობილობაზე ძველი მალსახმობა ხელით წაშალეთ</string>
+<string name="settings_launcher_off_unverified">იკონის დამალვა ვერ მოხერხდა; ძველი მალსახმობა ხელით წაშალეთ</string>
     <string name="launcher_label">საათი</string>
     <string name="settings_about_guide">გამოყენების სახელმძღვანელო</string>
     <string name="settings_about_guide_sum">როგორ გამოიყენოთ და ხშირად დასმული კითხვები</string>

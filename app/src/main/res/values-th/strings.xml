@@ -70,7 +70,8 @@
     <string name="settings_launcher_title">แสดงไอคอนบนหน้าจอหลัก</string>
     <string name="settings_launcher_sum">สร้างทางลัดการตั้งค่าบนหน้าจอหลัก ปิดแล้วยังเปิดได้จากตัวจัดการ LSPosed</string>
     <string name="settings_launcher_on">แสดงไอคอนแล้ว</string>
-    <string name="settings_launcher_off">ซ่อนไอคอนแล้ว</string>
+    <string name="settings_launcher_off">ซ่อนไอคอนแล้ว ในบางเครื่องให้ลบทางลัดเก่าด้วยตนเอง</string>
+<string name="settings_launcher_off_unverified">ซ่อนไอคอนไม่ได้ ให้ลบทางลัดเก่าด้วยตนเอง</string>
     <string name="launcher_label">นาฬิกา</string>
     <string name="settings_about_guide">คู่มือการใช้งาน</string>
     <string name="settings_about_guide_sum">วิธีใช้และคำถามที่พบบ่อย</string>

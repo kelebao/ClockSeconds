@@ -70,7 +70,8 @@
     <string name="settings_launcher_title">桌面顯示圖示</string>
     <string name="settings_launcher_sum">在桌面產生設定入口；關閉後仍可從 LSPosed 管理器開啟</string>
     <string name="settings_launcher_on">桌面圖示已顯示</string>
-    <string name="settings_launcher_off">桌面圖示已隱藏，重啟裝置後圖示才會消失</string>
+    <string name="settings_launcher_off">桌面圖示已隱藏；部分機型需手動移除桌面舊圖示</string>
+<string name="settings_launcher_off_unverified">系統未接受隱藏要求，請在桌面長按舊圖示手動移除</string>
     <string name="settings_about_guide">操作說明</string>
     <string name="settings_about_guide_sum">查看使用方法與常見問題</string>
     <string name="settings_about_author">作者：阿不1299</string>

@@ -70,7 +70,8 @@ Source code of this module: MIT © kelebao</string>
     <string name="settings_launcher_title">Show launcher icon</string>
     <string name="settings_launcher_sum">Add a settings shortcut to the home screen; when off, open it from the LSPosed manager</string>
     <string name="settings_launcher_on">Launcher icon shown</string>
-    <string name="settings_launcher_off">Launcher icon hidden; reboot for it to disappear from the home screen</string>
+    <string name="settings_launcher_off">Launcher icon hidden; on some devices, remove the old home-screen shortcut manually</string>
+<string name="settings_launcher_off_unverified">Could not hide the icon; remove the old shortcut manually</string>
     <string name="settings_about_guide">Usage guide</string>
     <string name="settings_about_guide_sum">How to use &amp; FAQ</string>
     <string name="settings_about_author">Author: 阿不1299</string>
