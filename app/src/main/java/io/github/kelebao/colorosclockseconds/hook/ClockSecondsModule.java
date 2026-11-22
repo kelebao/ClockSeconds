@@ -246,6 +246,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final WeakIdentitySet<View> STATUS_ICON_TINTED = new WeakIdentitySet<View>();
     private static final WeakHashMap<View, Integer> STATUS_ICON_DRAW_COLORS = new WeakHashMap<View, Integer>();
     private static final Paint STATUS_ICON_LAYER_PAINT = new Paint();
+    private static final WeakHashMap<View, Integer> STATUS_ICON_ORIG_TEXT_COLORS = new WeakHashMap<View, Integer>();
+    /** vc403：整排共享的色带配置；绘制层按各 View 的 canvas 偏移重建 shader，图标内部也是同一条渐变。 */
+    private static volatile int[] STATUS_ICON_GRAD_STOPS;
+    private static volatile int STATUS_ICON_GRAD_DIR;
+    private static volatile int STATUS_ICON_GRAD_LEFT;
+    private static volatile int STATUS_ICON_GRAD_TOP;
+    private static volatile int STATUS_ICON_GRAD_W;
+    private static volatile int STATUS_ICON_GRAD_H;
     private static boolean sStatusIconDrawHooked;
     private static int sStatusIconDrawHitCount;
     private static final WeakHashMap<View, ColorStateList> ORIG_STATUS_TEXT_COLORS =
@@ -390,7 +398,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
         XposedBridge.hookAllMethods(TextView.class, "setText", new XC_MethodHook() {
             @Override
-            protected void afterHookedMethod(MethodHookParam param) {
+            protected void afterHookedMethod(XC_MethodHook.MethodHookParam param) {
                 if (sSelfDisabled || !(param.thisObject instanceof TextView)) {
                     return;
                 }
@@ -534,7 +542,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
         XposedBridge.hookAllMethods(TextView.class, "onDraw", new XC_MethodHook() {
             @Override
-            protected void beforeHookedMethod(MethodHookParam param) {
+            protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
                 if (sSelfDisabled || WRITING_CLOCK.get()
                         || !(param.thisObject instanceof TextView)) {
                     return;
@@ -610,7 +618,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // 几乎无位移（点击）或按住 500ms（长按）时才切换显秒；不消费事件，下拉通知栏不受影响。
         XposedBridge.hookAllMethods(android.view.View.class, "dispatchTouchEvent", new XC_MethodHook() {
             @Override
-            protected void beforeHookedMethod(MethodHookParam param) {
+            protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
                 if (sSelfDisabled || sClockView == null
                         || !(param.args != null && param.args.length > 0
                         && param.args[0] instanceof MotionEvent)) {
@@ -668,13 +676,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             Class<?> controller = Class.forName(NATIVE_SECONDS_CONTROLLER, false, classLoader);
             XposedBridge.hookAllMethods(controller, "isOplusFiveMinutesActive", new XC_MethodHook() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
+                protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
                     param.setResult(Boolean.TRUE);
                 }
             });
             XposedBridge.hookAllMethods(controller, "scheduleExpiryLocked", new XC_MethodHook() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
+                protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
                     try {
                         if (param.args != null && param.args.length >= 1
                                 && ((Number) param.args[0]).intValue() == 1) {
@@ -687,7 +695,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             });
             XposedBridge.hookAllMethods(controller, "onUserOrModeChanged", new XC_MethodHook() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
+                protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
                     try {
                         if (param.args != null && param.args.length >= 3
                                 && ((Number) param.args[1]).intValue() == 1) {
@@ -723,7 +731,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             Class<?> clockEx = Class.forName(OPLUS_CLOCK_EX, false, classLoader);
             XposedBridge.hookAllMethods(clockEx, "setTextWithRedOneStyle", new XC_MethodHook() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                protected void afterHookedMethod(XC_MethodHook.MethodHookParam param) {
                     try {
                         TextView view = sClockView;
                         if (view != null) {
@@ -746,7 +754,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         OPLUS_CLOCK_EX + "$setTextWithRedOneStyle$1", false, classLoader);
                 XposedBridge.hookAllMethods(runnable, "run", new XC_MethodHook() {
                     @Override
-                    protected void afterHookedMethod(MethodHookParam param) {
+                    protected void afterHookedMethod(XC_MethodHook.MethodHookParam param) {
                         try {
                             TextView view = sClockView;
                             if (view != null) {
@@ -1425,7 +1433,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 try {
                     XposedBridge.hookAllMethods(clazz, methodName, new XC_MethodHook() {
                         @Override
-                        protected void afterHookedMethod(MethodHookParam param) {
+                        protected void afterHookedMethod(XC_MethodHook.MethodHookParam param) {
                             reapplyClockColorsAfterSystemUpdate(param.thisObject);
                         }
                     });
@@ -4735,7 +4743,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             XposedBridge.hookAllMethods(SpannableStringBuilder.class, "removeSpan",
                     new XC_MethodHook() {
                         @Override
-                        protected void beforeHookedMethod(MethodHookParam param) {
+                        protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
                             try {
                                 if (WRITING_CLOCK.get() || APPLYING_STYLE.get()) {
                                     return;   // 我们自己的写入/换 span，跳过
@@ -4822,7 +4830,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             XposedBridge.hookAllMethods(clazz, "setText", new XC_MethodHook() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                protected void afterHookedMethod(XC_MethodHook.MethodHookParam param) {
                     try {
                         if (!(param.thisObject instanceof TextView)) {
                             return;
@@ -4857,7 +4865,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             XposedBridge.log(LOG_PREFIX + "clockclass probe: hooking " + clazz.getName());
             XposedBridge.hookAllMethods(clazz, "setText", new XC_MethodHook() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
+                protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
                     try {
                         if (param.args == null || param.args.length == 0
                                 || !(param.args[0] instanceof CharSequence)) {
@@ -4875,7 +4883,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
 
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                protected void afterHookedMethod(XC_MethodHook.MethodHookParam param) {
                     try {
                         if (!(param.thisObject instanceof TextView)) {
                             return;
@@ -6893,55 +6901,121 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         sStatusIconHandler.postDelayed(sStatusIconTicker, 1500L);
     }
 
-    /** 在 View.draw 外包一层 SRC_IN 颜色滤镜：ColorOS 的状态栏图标会在系统侧反复重设 tint，
-     *  只靠 setImageTintList 会被下一帧覆盖，必须在真正绘制时上色。 */
+    /** vc404：把图标先原样画进离屏位图，再用整排共享 shader 当颜色源重画（位图只作 alpha 遮罩）。
+     *  这样每颗图标内部也能取到连续渐变，并且不改 View 自身 tint，关闭后零残留。 */
+    private static final ThreadLocal<Boolean> STATUS_ICON_DRAW_BYPASS = new ThreadLocal<Boolean>();
+    private static final java.util.Set<Class<?>> STATUS_ICON_HOOKED_CLASSES =
+            new java.util.HashSet<Class<?>>();
+
+    private static void handleStatusIconDraw(XC_MethodHook.MethodHookParam param) {
+            if (Boolean.TRUE.equals(STATUS_ICON_DRAW_BYPASS.get())) {
+                return;
+            }
+            try {
+                if (!sStatusIconGradientOn || !(param.thisObject instanceof View)
+                        || param.args.length == 0 || !(param.args[0] instanceof Canvas)) {
+                    return;
+                }
+                View v = (View) param.thisObject;
+                if (!STATUS_ICON_DRAW_COLORS.containsKey(v)) {
+                    return;
+                }
+                int[] curLoc = new int[2];
+                v.getLocationOnScreen(curLoc);
+                int screenW = v.getResources().getDisplayMetrics().widthPixels;
+                if (curLoc[0] < screenW * 0.55f || curLoc[1] < -8 || curLoc[1] > 220) {
+                    return;
+                }
+                int[] stops = STATUS_ICON_GRAD_STOPS;
+                if (stops == null || STATUS_ICON_GRAD_W <= 0 || STATUS_ICON_GRAD_H <= 0) {
+                    return;
+                }
+                int w = v.getWidth(), h = v.getHeight();
+                if (w <= 0 || h <= 0) {
+                    return;
+                }
+                Canvas canvas = (Canvas) param.args[0];
+                sStatusIconDrawHitCount++;
+                int[] loc = new int[2];
+                v.getLocationOnScreen(loc);
+
+                Bitmap icon = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                Canvas off = new Canvas(icon);
+                STATUS_ICON_DRAW_BYPASS.set(Boolean.TRUE);
+                try {
+                    java.lang.reflect.Method m = (java.lang.reflect.Method) param.method;
+                    if (m != null) {
+                        m.setAccessible(true);
+                        m.invoke(v, off);
+                    }
+                } finally {
+                    STATUS_ICON_DRAW_BYPASS.remove();
+                }
+
+                android.graphics.Shader sh = statusIconGradientShader(stops,
+                        STATUS_ICON_GRAD_DIR,
+                        STATUS_ICON_GRAD_LEFT - loc[0], STATUS_ICON_GRAD_TOP - loc[1],
+                        STATUS_ICON_GRAD_W, STATUS_ICON_GRAD_H);
+                Bitmap tinted = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                Canvas tc = new Canvas(tinted);
+                if (sh != null) {
+                    Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    fill.setShader(sh);
+                    tc.drawRect(0f, 0f, (float) w, (float) h, fill);
+                    Paint mask = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    mask.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+                    tc.drawBitmap(icon, 0f, 0f, mask);
+                } else {
+                    Paint solid = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    solid.setColorFilter(new PorterDuffColorFilter(
+                            STATUS_ICON_DRAW_COLORS.get(v), PorterDuff.Mode.SRC_IN));
+                    tc.drawBitmap(icon, 0f, 0f, solid);
+                }
+
+                canvas.drawBitmap(tinted, 0f, 0f, null);
+                param.setResult(null);
+            } catch (Throwable ignored) {
+                // 单次绘制失败时让系统继续原绘制
+            }
+    }
+
+    private static final XC_MethodHook STATUS_ICON_DRAW_CALLBACK = new XC_MethodHook() {
+        @Override
+        protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
+            handleStatusIconDraw(param);
+        }
+    };
+
+    private static void hookStatusIconOnDraw(View v) {
+        if (v == null) return;
+        Class<?> c = v.getClass();
+        if (c.getSimpleName().contains("TextView")) {
+            return;
+        }
+        synchronized (STATUS_ICON_HOOKED_CLASSES) {
+            if (STATUS_ICON_HOOKED_CLASSES.contains(c)) return;
+            STATUS_ICON_HOOKED_CLASSES.add(c);
+        }
+        try {
+            XposedBridge.hookAllMethods(c, "onDraw", STATUS_ICON_DRAW_CALLBACK);
+        } catch (Throwable t) {
+            XposedBridge.log(LOG_PREFIX + "status-icon class hook failed: " + c.getName() + " -> " + t);
+        }
+    }
+
     private static void installStatusIconDrawHook() {
         if (sStatusIconDrawHooked) {
             return;
         }
         sStatusIconDrawHooked = true;
         try {
-            XposedBridge.hookAllMethods(View.class, "draw", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    try {
-                        if (!sStatusIconGradientOn || !(param.thisObject instanceof View)
-                                || param.args.length == 0 || !(param.args[0] instanceof Canvas)) {
-                            return;
-                        }
-                        View v = (View) param.thisObject;
-                        Integer color = STATUS_ICON_DRAW_COLORS.get(v);
-                        if (color == null) {
-                            return;
-                        }
-                        Canvas canvas = (Canvas) param.args[0];
-                        sStatusIconDrawHitCount++;
-                        STATUS_ICON_LAYER_PAINT.setColorFilter(
-                                new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
-                        int save = canvas.saveLayer(null, STATUS_ICON_LAYER_PAINT);
-                        param.setObjectExtra("sic_layer", save);
-                    } catch (Throwable ignored) {
-                        // 单次绘制失败不影响系统界面
-                    }
-                }
-
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    try {
-                        Object save = param.getObjectExtra("sic_layer");
-                        if (save instanceof Integer && param.args.length > 0
-                                && param.args[0] instanceof Canvas) {
-                            ((Canvas) param.args[0]).restoreToCount((Integer) save);
-                        }
-                    } catch (Throwable ignored) {
-                        // 恢复失败也不影响系统界面
-                    }
-                }
-            });
+            XposedBridge.hookAllMethods(View.class, "onDraw", STATUS_ICON_DRAW_CALLBACK);
         } catch (Throwable t) {
             XposedBridge.log(LOG_PREFIX + "status-icon draw hook failed: " + t);
         }
     }
+
+
 
     private static void applyStatusIconGradientFromClock() {
         TextView clock = sClockView;
@@ -6966,6 +7040,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         List<View> icons = statusIconList();
         if (icons.size() < 2) {
             return;
+        }
+        for (View hv : icons) {
+            hookStatusIconOnDraw(hv);
         }
         int[] loc = new int[2];
         int rowLeft = Integer.MAX_VALUE, rowRight = Integer.MIN_VALUE;
@@ -7004,9 +7081,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // 这样 0..9 与 10..25 特效方向都能和时间字保持一致。
         final int band = rowRight - rowLeft;
         final int height = Math.max(1, rowBottom - rowTop);
+        STATUS_ICON_GRAD_STOPS = stops;
+        STATUS_ICON_GRAD_DIR = sGradientDir;
+        STATUS_ICON_GRAD_LEFT = rowLeft;
+        STATUS_ICON_GRAD_TOP = rowTop;
+        STATUS_ICON_GRAD_W = band;
+        STATUS_ICON_GRAD_H = height;
         Bitmap bandBmp = null;
         try {
-            android.graphics.Shader sh = statusIconGradientShader(stops, sGradientDir, band, height);
+            android.graphics.Shader sh = statusIconGradientShader(stops, sGradientDir, 0f, 0f, band, height);
             if (sh != null) {
                 bandBmp = Bitmap.createBitmap(band, height, Bitmap.Config.ARGB_8888);
                 Canvas cv = new Canvas(bandBmp);
@@ -7047,15 +7130,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     /** 与 GradientTextSpan 同语义的色带 shader：0..7 MIRROR，8/9 中心对称，10+ 走共享特效工厂。 */
     private static android.graphics.Shader statusIconGradientShader(int[] colors, int dir,
+                                                                     float x0, float y0,
                                                                      float band, float height) {
         try {
             final int[] cols = colors != null && colors.length >= 2 ? colors
                     : new int[]{0xFFEAE6F8, 0xFF7C5CE0};
             final float[] positions = cols.length > 2 ? uniformStopPositions(cols.length) : null;
             final float h = Math.max(1f, height);
-            final float cx = band / 2f, cy = h / 2f;
+            final float cx = x0 + band / 2f, cy = y0 + h / 2f;
             if (dir >= ClockSecondsConfig.GRADIENT_DIRECTION_MESH_RADIAL) {
-                return GradientShaderFactory.build(cols, dir, 0f, band, 0f, h);
+                return GradientShaderFactory.build(cols, dir, x0, band, y0, y0 + h);
             }
             if (dir == ClockSecondsConfig.GRADIENT_DIRECTION_RADIAL) {
                 float r = Math.max(band, h) / 2f;
@@ -7067,28 +7151,28 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             switch (dir) {
                 case ClockSecondsConfig.GRADIENT_DIRECTION_VERTICAL:
-                    return new android.graphics.LinearGradient(0f, 0f, 0f, h,
+                    return new android.graphics.LinearGradient(x0, y0, x0, y0 + h,
                             cols, positions, android.graphics.Shader.TileMode.MIRROR);
                 case ClockSecondsConfig.GRADIENT_DIRECTION_DIAGONAL:
-                    return new android.graphics.LinearGradient(0f, 0f, band, h,
+                    return new android.graphics.LinearGradient(x0, y0, x0 + band, y0 + h,
                             cols, positions, android.graphics.Shader.TileMode.MIRROR);
                 case ClockSecondsConfig.GRADIENT_DIRECTION_RTL:
-                    return new android.graphics.LinearGradient(band, 0f, 0f, 0f,
+                    return new android.graphics.LinearGradient(x0 + band, y0, x0, y0,
                             cols, positions, android.graphics.Shader.TileMode.MIRROR);
                 case ClockSecondsConfig.GRADIENT_DIRECTION_BTT:
-                    return new android.graphics.LinearGradient(0f, h, 0f, 0f,
+                    return new android.graphics.LinearGradient(x0, y0 + h, x0, y0,
                             cols, positions, android.graphics.Shader.TileMode.MIRROR);
                 case ClockSecondsConfig.GRADIENT_DIRECTION_BRTL:
-                    return new android.graphics.LinearGradient(band, h, 0f, 0f,
+                    return new android.graphics.LinearGradient(x0 + band, y0 + h, x0, y0,
                             cols, positions, android.graphics.Shader.TileMode.MIRROR);
                 case ClockSecondsConfig.GRADIENT_DIRECTION_TRBL:
-                    return new android.graphics.LinearGradient(band, 0f, 0f, h,
+                    return new android.graphics.LinearGradient(x0 + band, y0, x0, y0 + h,
                             cols, positions, android.graphics.Shader.TileMode.MIRROR);
                 case ClockSecondsConfig.GRADIENT_DIRECTION_BLTR:
-                    return new android.graphics.LinearGradient(0f, h, band, 0f,
+                    return new android.graphics.LinearGradient(x0, y0 + h, x0 + band, y0,
                             cols, positions, android.graphics.Shader.TileMode.MIRROR);
                 default:
-                    return new android.graphics.LinearGradient(0f, 0f, band, 0f,
+                    return new android.graphics.LinearGradient(x0, y0, x0 + band, y0,
                             cols, positions, android.graphics.Shader.TileMode.MIRROR);
             }
         } catch (Throwable t) {
@@ -7117,12 +7201,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 || v.getVisibility() != View.VISIBLE) {
             return false;
         }
-        boolean supported = (v instanceof ImageView) || (v instanceof TextView);
+        boolean supported = !(v instanceof ViewGroup);
         if (!supported) {
             return false;
         }
         int w = v.getWidth(), h = v.getHeight();
-        if (w < 8 || h < 8 || w > 320 || h > 180) {
+        if (w < 8 || h < 8 || w > 120 || h > 80) {
             return false;
         }
         int[] loc = new int[2];
@@ -7167,31 +7251,42 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return list;
     }
 
-    /** 绘制层负责整排过渡；ImageView 额外保留持久 tint，保证电池等自绘图标也能跟随。 */
+    /** 图片类走绘制层 shader；文字类用纯色 textColor（避免自绘TextView被离屏重绘出三角背景）。 */
     private static boolean tintStatusIcon(View v, int color) {
-        if (v instanceof ImageView) {
-            ImageView iv = (ImageView) v;
-            iv.setImageTintList(ColorStateList.valueOf(color));
-            iv.setColorFilter(color, PorterDuff.Mode.SRC_IN);
-            return true;
+        if (v instanceof TextView) {
+            TextView tv = (TextView) v;
+            if (!STATUS_ICON_ORIG_TEXT_COLORS.containsKey(v)) {
+                try {
+                    STATUS_ICON_ORIG_TEXT_COLORS.put(v, tv.getTextColors().getDefaultColor());
+                } catch (Throwable ignored) {
+                }
+            }
+            tv.setTextColor(color);
         }
-        return v instanceof TextView;
+        return (v instanceof ImageView) || (v instanceof TextView);
     }
 
-    /** 关闭时重新采集当前图标并清掉持久 tint + 绘制色表，恢复系统原色。 */
+    /** 关闭时清掉绘制色表、共享色带和历史上可能残留的持久 tint（兼容旧包升级）。 */
     private static void restoreStatusIconTints(Context ctx) {
-        TextView clock = sClockView;
-        if (clock != null && clock.getRootView() instanceof ViewGroup) {
-            STATUS_ICON_VIEWS.clear();
-            collectStatusIcons((ViewGroup) clock.getRootView());
-            for (View v : STATUS_ICON_VIEWS) {
-                if (v instanceof ImageView) {
-                    ImageView iv = (ImageView) v;
-                    iv.setImageTintList(null);
-                    iv.setColorFilter(null);
+        for (View v : new java.util.ArrayList<View>(STATUS_ICON_TINTED)) {
+            if (v instanceof ImageView) {
+                ImageView iv = (ImageView) v;
+                iv.setImageTintList(null);
+                iv.setColorFilter(null);
+            } else if (v instanceof TextView) {
+                Integer orig = STATUS_ICON_ORIG_TEXT_COLORS.get(v);
+                if (orig != null) {
+                    ((TextView) v).setTextColor(orig);
                 }
             }
         }
+        STATUS_ICON_ORIG_TEXT_COLORS.clear();
+        STATUS_ICON_GRAD_STOPS = null;
+        STATUS_ICON_GRAD_W = 0;
+        STATUS_ICON_GRAD_H = 0;
+        STATUS_ICON_LAYER_PAINT.setShader(null);
+        STATUS_ICON_LAYER_PAINT.setColorFilter(null);
+        STATUS_ICON_LAYER_PAINT.setXfermode(null);
         STATUS_ICON_TINTED.clear();
         STATUS_ICON_DRAW_COLORS.clear();
     }
