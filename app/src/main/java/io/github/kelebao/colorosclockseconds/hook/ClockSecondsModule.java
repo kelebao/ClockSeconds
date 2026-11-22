@@ -6990,6 +6990,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final java.util.Set<Class<?>> STATUS_ICON_HOOKED_CLASSES =
             new java.util.HashSet<Class<?>>();
 
+    /** vc412: battery icon paints its percentage inside the body. Flat SRC_IN tinting
+     *  replaces body and digits with one color, so the number disappears. Keep the
+     *  original luminance and multiply the row gradient over it instead. */
+    private static boolean isBatteryIcon(View v) {
+        try {
+            String rn = v.getResources().getResourceEntryName(v.getId()).toLowerCase(Locale.ROOT);
+            if (rn.contains("battery")) return true;
+            return v.getClass().getName().toLowerCase(Locale.ROOT).contains("battery");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static void handleStatusIconDraw(XC_MethodHook.MethodHookParam param) {
             if (Boolean.TRUE.equals(STATUS_ICON_DRAW_BYPASS.get())) {
                 return;
@@ -7041,7 +7054,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         STATUS_ICON_GRAD_W, STATUS_ICON_GRAD_H);
                 Bitmap tinted = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
                 Canvas tc = new Canvas(tinted);
-                if (sh != null) {
+                boolean keepDetail = isBatteryIcon(v);
+                if (keepDetail) {
+                    // vc412: battery percentage is drawn inside the body; a flat SRC_IN mask
+                    // would erase the digits. Keep original luminance and multiply the row
+                    // gradient on top so the number stays visible and takes the row color.
+                    tc.drawBitmap(icon, 0f, 0f, null);
+                    Paint tint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    if (sh != null) {
+                        tint.setShader(sh);
+                    } else {
+                        tint.setColor(STATUS_ICON_DRAW_COLORS.get(v));
+                    }
+                    tint.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.MULTIPLY));
+                    tc.drawRect(0f, 0f, (float) w, (float) h, tint);
+                } else if (sh != null) {
                     Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
                     fill.setShader(sh);
                     tc.drawRect(0f, 0f, (float) w, (float) h, fill);
