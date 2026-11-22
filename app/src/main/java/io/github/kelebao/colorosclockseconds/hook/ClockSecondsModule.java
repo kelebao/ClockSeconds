@@ -2683,16 +2683,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         if (savedW > 0 && savedH > 0 && savedX >= 0 && savedY >= 0
                                 && savedW <= screenW && savedH <= screenH
                                 && savedX + savedW <= screenW && savedY + savedH <= screenH) {
-                            // U-20261121②：历史拉伸尺寸偏大，时间四周空白太多。
-                            // 只收紧上限，不动默认 160×64dp，也不影响没手动拉伸过的用户。
-                            int tunedW = Math.min(savedW, floatDp(context, 90));
-                            int tunedH = Math.min(savedH, floatDp(context, 32));
-                            if (tunedW != savedW || tunedH != savedH) {
-                                ClockSecondsConfig.setFloatGeometry(context.getContentResolver(),
-                                        savedX, savedY, tunedW, tunedH);
-                            }
-                            lp.width = tunedW;
-                            lp.height = tunedH;
+                            // vc424: restore the exact geometry the user saved (no clamp, no rewrite).
+                            lp.width = savedW;
+                            lp.height = savedH;
                             lp.x = savedX;
                             lp.y = savedY;
                             restored[0] = true;

@@ -4646,6 +4646,9 @@ public final class ModuleSettingsActivity extends Activity {
                 sb.append("【状态栏图标体检】\n");
                 sb.append("开关：").append(iconCheck.optBoolean("switch", false) ? "开" : "关")
                         .append("，抓到 ").append(iconCheck.optInt("captured", 0)).append(" 个元素\n");
+                sb.append("\u5224\u5b9a\uff1a").append(iconCheck.optString("verdict", "")).append("\uff0c\u5df2\u4e0a\u8272 ").append(iconCheck.optInt("tintedCount", 0)).append(" \u4e2a\n");
+                String iconHint = iconCheck.optString("hint", "");
+                if (!iconHint.isEmpty()) sb.append("\u5efa\u8bae\uff1a").append(iconHint).append("\n");
                 org.json.JSONArray iconArr = iconCheck.optJSONArray("items");
                 if (iconArr == null || iconArr.length() == 0) {
                     sb.append("未抓到右侧图标；请确认状态栏时钟已被模块识别。\n");
