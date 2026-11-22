@@ -7020,6 +7020,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static void applyStatusIconGradientFromClock() {
         TextView clock = sClockView;
         if (clock == null || !clock.isAttachedToWindow()) {
+            // vc410: status bar can replace the clock view; refresh the cache before giving up,
+            // otherwise the icon ticker stops recapturing newly added icons for tens of seconds.
+            TextView best = pickClockView();
+            if (best != null) {
+                clock = best;
+                sClockView = best;
+            }
+        }
+        if (clock == null || !clock.isAttachedToWindow()) {
             return;
         }
         applyStatusIconGradient(clock.getContext());
@@ -7028,6 +7037,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** 采集 + 上色；广播开启和每秒兜底共用。 */
     private static void applyStatusIconGradient(Context ctx) {
         TextView clock = sClockView;
+        if (clock == null || !clock.isAttachedToWindow()) {
+            TextView best = pickClockView();
+            if (best != null) { clock = best; sClockView = best; }
+        }
         if (clock == null || !clock.isAttachedToWindow()) {
             return;
         }
@@ -7126,6 +7139,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
         } finally {
             if (bandBmp != null) bandBmp.recycle();
+        }
+        // vc410: static icons (signal / battery / charging) may not repaint after a toggle;
+        // force a redraw so the new draw-hook tint is visible immediately.
+        for (View v : icons) {
+            try { v.invalidate(); } catch (Throwable ignored) { }
         }
     }
 
@@ -7361,6 +7379,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         : (v instanceof TextView ? "text" : "custom"));
                 item.put("t", Math.round(Math.max(0f, Math.min(1f, t)) * 100f) / 100f);
                 item.put("tinted", STATUS_ICON_TINTED.contains(v));
+                Integer sampled = STATUS_ICON_DRAW_COLORS.get(v);
+                item.put("color", sampled == null ? "" : String.format(java.util.Locale.US, "#%08X", sampled.intValue()));
                 item.put("text", v instanceof TextView
                         ? String.valueOf(((TextView) v).getText()) : "");
                 arr.put(item);
