@@ -7136,16 +7136,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 Canvas tc = new Canvas(tinted);
                 boolean keepDetail = isBatteryIcon(v);
                 if (keepDetail) {
-                    // vc419: battery body, percentage digits and charging bolt share one View.
-                    // MULTIPLY kept the bolt black; a flat SRC_IN mask erased the digits.
-                    // Blend 55% sampled row colour with 45% original pixels: dark pixels (bolt)
-                    // become visibly tinted while the red/green digits keep their contrast.
+                    // vc420: battery body / digits / bolt share one View. Use LUMINANCE only so
+                    // the whole icon carries one sampled row colour (true row gradient), while
+                    // original light/dark differences still show the number and the bolt.
+                    // out = rowColour * (0.32 + 0.68 * luminance); black bolt is lifted to 32%.
                     Paint tint = new Paint(Paint.ANTI_ALIAS_FLAG);
                     int bc = mappedColor;
+                    float cr = (bc >> 16 & 0xFF) / 255f;
+                    float cg = (bc >> 8 & 0xFF) / 255f;
+                    float cb = (bc & 0xFF) / 255f;
+                    float floor = 0.32f, gain = 0.68f;
                     android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix(new float[]{
-                            0.45f, 0f, 0f, 0f, (bc >> 16 & 0xFF) * 0.55f,
-                            0f, 0.45f, 0f, 0f, (bc >> 8 & 0xFF) * 0.55f,
-                            0f, 0f, 0.45f, 0f, (bc & 0xFF) * 0.55f,
+                            cr * gain * 0.299f, cr * gain * 0.587f, cr * gain * 0.114f, 0f, cr * floor * 255f,
+                            cg * gain * 0.299f, cg * gain * 0.587f, cg * gain * 0.114f, 0f, cg * floor * 255f,
+                            cb * gain * 0.299f, cb * gain * 0.587f, cb * gain * 0.114f, 0f, cb * floor * 255f,
                             0f, 0f, 0f, 1f, 0f
                     });
                     tint.setColorFilter(new android.graphics.ColorMatrixColorFilter(cm));
