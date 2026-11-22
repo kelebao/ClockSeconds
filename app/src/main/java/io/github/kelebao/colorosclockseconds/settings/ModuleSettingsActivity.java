@@ -6513,14 +6513,15 @@ public final class ModuleSettingsActivity extends Activity {
             };
             final Runnable updateBadges = () -> {
                 // U-20261115⑲②：徽标按各自单元格的 entries 下标（setTag）判定，
-                // 修复此前把 entries 下标当徽标序号导致的勾选错位/丢显；文案固定 ✓。
+                // 修复此前把 entries 下标当徽标序号导致的勾选错位/丢显。
+                // U-20261122a：徽标改为显示勾选顺序数字，第一个勾选=1。
+                java.util.List<Integer> order = new ArrayList<>(selSet);
                 for (TextView b : badges) {
                     Integer own = (Integer) b.getTag();
-                    boolean on = own != null && selSet.contains(own);
+                    int pos = own == null ? -1 : order.indexOf(own);
+                    boolean on = pos >= 0;
                     b.setVisibility(on ? View.VISIBLE : View.GONE);
-                    if (on) {
-                        b.setText("✓");
-                    }
+                    if (on) b.setText(String.valueOf(pos + 1));
                 }
             };
             final Runnable renderGrid = () -> {
@@ -6607,11 +6608,10 @@ public final class ModuleSettingsActivity extends Activity {
             pslp.topMargin = dp(14);
             pickSave.setOnClickListener(v -> {
                 if (!selSet.isEmpty()) {
+                    // U-20261122a: LinkedHashSet 保存勾选先后顺序：第一个勾选的方案排第一位。
                     java.util.List<ClockTask.Scheme> picked = new ArrayList<>();
-                    for (int i = 0; i < entries.size(); i++) {
-                        if (selSet.contains(i)) {
-                            picked.add(entries.get(i).copy());
-                        }
+                    for (int idx : selSet) {
+                        picked.add(entries.get(idx).copy());
                     }
                     int[][] schemes = new int[picked.size()][2];
                     for (int k = 0; k < picked.size(); k++) {
@@ -6922,8 +6922,8 @@ public final class ModuleSettingsActivity extends Activity {
         box.setBackground(cg2);
         box.setClipToOutline(true);   // 圆角裁切内部色条（单色 6 段为直角矩形）
         final TextView badge = new TextView(this);
-        badge.setText("✓");
-        badge.setTextSize(11f);
+        badge.setText("");
+        badge.setTextSize(10f);
         badge.setTextColor(0xFFFFFFFF);
         badge.setGravity(Gravity.CENTER);
         GradientDrawable bdg = new GradientDrawable();
