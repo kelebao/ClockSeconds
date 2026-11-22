@@ -7253,8 +7253,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             start = gradientEdgeColor(stops[0], sysText);
             end = gradientEdgeColor(stops[stops.length - 1], sysText);
         } else {
-            int c = effectiveSlotColor(0, colors[0], sysText, clock);
-            start = end = gradientEdgeColor(c, sysText);
+            // U-20261122⑧：单色模式的六个数字各有自己的颜色，图标不能固定用第 0 位。
+            // 把图标行当成数字序列的延续：最左图标接秒数（第 5 位），往右平滑绕回第 0 位。
+            int cLast = effectiveSlotColor(5, colors[5], sysText, clock);
+            int cFirst = effectiveSlotColor(0, colors[0], sysText, clock);
+            start = gradientEdgeColor(cLast, sysText);
+            end = gradientEdgeColor(cFirst, sysText);
             stops = new int[]{start, end};
         }
 
@@ -7264,14 +7268,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         final int band = rowRight - rowLeft;
         final int height = Math.max(1, rowBottom - rowTop);
         STATUS_ICON_GRAD_STOPS = stops;
-        STATUS_ICON_GRAD_DIR = sGradientDir;
+        // 单色绕回只按 x 方向从秒数色过渡到首位色，不用时间渐变的方向设置。
+        STATUS_ICON_GRAD_DIR = sGradientOn ? sGradientDir : ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL;
         STATUS_ICON_GRAD_LEFT = rowLeft;
         STATUS_ICON_GRAD_TOP = rowTop;
         STATUS_ICON_GRAD_W = band;
         STATUS_ICON_GRAD_H = height;
         Bitmap bandBmp = null;
         try {
-            android.graphics.Shader sh = statusIconGradientShader(stops, sGradientDir, 0f, 0f, band, height);
+            android.graphics.Shader sh = statusIconGradientShader(stops,
+                    sGradientOn ? sGradientDir : ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL,
+                    0f, 0f, band, height);
             if (sh != null) {
                 bandBmp = Bitmap.createBitmap(band, height, Bitmap.Config.ARGB_8888);
                 Canvas cv = new Canvas(bandBmp);
