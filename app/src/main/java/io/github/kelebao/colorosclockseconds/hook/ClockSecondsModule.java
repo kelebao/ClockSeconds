@@ -254,6 +254,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile int STATUS_ICON_GRAD_TOP;
     private static volatile int STATUS_ICON_GRAD_W;
     private static volatile int STATUS_ICON_GRAD_H;
+    /** vc418: cached gradient band bitmap for instant colouring of newly created icons. */
+    private static volatile Bitmap STATUS_ICON_GRAD_BAND;
     private static boolean sStatusIconDrawHooked;
     private static int sStatusIconDrawHitCount;
     private static final WeakHashMap<View, ColorStateList> ORIG_STATUS_TEXT_COLORS =
@@ -265,6 +267,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static Handler sStatusIconHandler;
     private static Runnable sStatusIconTicker;
     private static volatile boolean sStatusIconTickerScheduled;
+    private static volatile boolean sStatusIconRefreshScheduled;
+    private static int sStatusIconNewHits;
+    // vc417: views newly created by SystemUI (charging/alarm/battery) that were not
+    // returned by the normal leaf scan; force them into the next gradient pass.
+    private static final java.util.Set<View> STATUS_ICON_PENDING =
+            java.util.Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
     private static int sStatusIconInitAttempts;
     private static volatile String sStatusIconLastSignature;
     // 诊断用：记录最近一次按下的坐标、时间与命中结论（供「运行诊断」一次性输出，无需逐条翻 logcat）。
@@ -7072,13 +7080,26 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     return;
                 }
                 View v = (View) param.thisObject;
-                if (!STATUS_ICON_DRAW_COLORS.containsKey(v)) {
-                    return;
+                Integer mappedColor = STATUS_ICON_DRAW_COLORS.get(v);
+                if (mappedColor == null) {
+                    // vc416: status bar recreates some icons (charging / alarm / battery)
+                    // when pages switch. Detect the new View at draw time and ask for one
+                    // coalesced re-scan within 200ms instead of waiting for the 1s ticker.
+                    noteNewStatusIcon(v);
+                    mappedColor = STATUS_ICON_DRAW_COLORS.get(v);
+                    if (mappedColor == null) return;
                 }
                 int[] curLoc = new int[2];
                 v.getLocationOnScreen(curLoc);
-                int screenW = v.getResources().getDisplayMetrics().widthPixels;
-                if (curLoc[0] < screenW * 0.55f || curLoc[1] < -8 || curLoc[1] > 220) {
+                if (STATUS_ICON_GRAD_W > 0 && STATUS_ICON_GRAD_H > 0) {
+                    int margin = Math.max(12, Math.round(v.getResources().getDisplayMetrics().density * 12f));
+                    if (curLoc[0] + v.getWidth() < STATUS_ICON_GRAD_LEFT - margin
+                            || curLoc[0] > STATUS_ICON_GRAD_LEFT + STATUS_ICON_GRAD_W + margin
+                            || curLoc[1] + v.getHeight() < STATUS_ICON_GRAD_TOP - margin
+                            || curLoc[1] > STATUS_ICON_GRAD_TOP + STATUS_ICON_GRAD_H + margin) {
+                        return;
+                    }
+                } else if (curLoc[1] < -8 || curLoc[1] > 220) {
                     return;
                 }
                 int[] stops = STATUS_ICON_GRAD_STOPS;
@@ -7115,18 +7136,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 Canvas tc = new Canvas(tinted);
                 boolean keepDetail = isBatteryIcon(v);
                 if (keepDetail) {
-                    // vc412: battery percentage is drawn inside the body; a flat SRC_IN mask
-                    // would erase the digits. Keep original luminance and multiply the row
-                    // gradient on top so the number stays visible and takes the row color.
-                    tc.drawBitmap(icon, 0f, 0f, null);
+                    // vc419: battery body, percentage digits and charging bolt share one View.
+                    // MULTIPLY kept the bolt black; a flat SRC_IN mask erased the digits.
+                    // Blend 55% sampled row colour with 45% original pixels: dark pixels (bolt)
+                    // become visibly tinted while the red/green digits keep their contrast.
                     Paint tint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    if (sh != null) {
-                        tint.setShader(sh);
-                    } else {
-                        tint.setColor(STATUS_ICON_DRAW_COLORS.get(v));
-                    }
-                    tint.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.MULTIPLY));
-                    tc.drawRect(0f, 0f, (float) w, (float) h, tint);
+                    int bc = mappedColor;
+                    android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix(new float[]{
+                            0.45f, 0f, 0f, 0f, (bc >> 16 & 0xFF) * 0.55f,
+                            0f, 0.45f, 0f, 0f, (bc >> 8 & 0xFF) * 0.55f,
+                            0f, 0f, 0.45f, 0f, (bc & 0xFF) * 0.55f,
+                            0f, 0f, 0f, 1f, 0f
+                    });
+                    tint.setColorFilter(new android.graphics.ColorMatrixColorFilter(cm));
+                    tc.drawBitmap(icon, 0f, 0f, tint);
                 } else if (sh != null) {
                     Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
                     fill.setShader(sh);
@@ -7146,6 +7169,106 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             } catch (Throwable ignored) {
                 // 单次绘制失败时让系统继续原绘制
             }
+    }
+
+    /** vc416: a new status icon View appeared. Request one coalesced refresh in 200ms. */
+    private static void noteNewStatusIcon(View v) {
+        try {
+            if (v == null || v == sClockView || !v.isAttachedToWindow()
+                    || v.getVisibility() != View.VISIBLE) {
+                return;
+            }
+            if (STATUS_ICON_DRAW_COLORS.containsKey(v) || STATUS_ICON_PENDING.contains(v)) {
+                return;
+            }
+            int w = v.getWidth(), h = v.getHeight();
+            if (w < 8 || h < 8 || w > 160 || h > 96) {
+                return;
+            }
+            int[] loc = new int[2];
+            v.getLocationOnScreen(loc);
+            if (loc[1] < -8 || loc[1] > 220) {
+                return;
+            }
+            int screenW = v.getResources().getDisplayMetrics().widthPixels;
+            if (loc[0] < screenW * 0.42f) {
+                return;
+            }
+            if (v instanceof TextView) {
+                CharSequence text = ((TextView) v).getText();
+                if (TextUtils.isEmpty(text) || looksLikeClockText(text) || isDateLikeText(text)) {
+                    return;
+                }
+            }
+            if (STATUS_ICON_GRAD_W > 0) {
+                int margin = Math.max(24, Math.round(v.getResources().getDisplayMetrics().density * 24f));
+                if (loc[0] + w < STATUS_ICON_GRAD_LEFT - margin) {
+                    return;
+                }
+                if (loc[0] > STATUS_ICON_GRAD_LEFT + STATUS_ICON_GRAD_W + margin) {
+                    return;
+                }
+            }
+            STATUS_ICON_PENDING.add(v);
+            sStatusIconNewHits++;
+            scheduleStatusIconRefresh(200L);
+            // vc418: colour the brand-new View on its very first frame using the cached band.
+            int sampled = sampleStatusIconColor(v);
+            if (sampled != 0) {
+                int color = visibleStatusIconColor(sampled);
+                STATUS_ICON_DRAW_COLORS.put(v, color);
+                if (tintStatusIcon(v, color)) STATUS_ICON_TINTED.add(v);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** vc418: sample the cached gradient band at this View centre. */
+    private static int sampleStatusIconColor(View v) {
+        try {
+            if (v == null || STATUS_ICON_GRAD_W <= 0 || STATUS_ICON_GRAD_H <= 0) return 0;
+            int[] loc = new int[2];
+            v.getLocationOnScreen(loc);
+            int cx = loc[0] + v.getWidth() / 2;
+            int cy = loc[1] + v.getHeight() / 2;
+            Bitmap band = STATUS_ICON_GRAD_BAND;
+            if (band != null && !band.isRecycled()) {
+                int px = Math.max(0, Math.min(band.getWidth() - 1, cx - STATUS_ICON_GRAD_LEFT));
+                int py = Math.max(0, Math.min(band.getHeight() - 1, cy - STATUS_ICON_GRAD_TOP));
+                return band.getPixel(px, py);
+            }
+            int[] stops = STATUS_ICON_GRAD_STOPS;
+            if (stops != null && stops.length >= 2) {
+                float t = (cx - STATUS_ICON_GRAD_LEFT) / (float) STATUS_ICON_GRAD_W;
+                return lerpColor(stops[0], stops[stops.length - 1], Math.max(0f, Math.min(1f, t)));
+            }
+        } catch (Throwable ignored) {
+        }
+        return 0;
+    }
+
+    private static void scheduleStatusIconRefresh(long delayMs) {
+        if (!sStatusIconGradientOn || sSelfDisabled || sStatusIconRefreshScheduled) {
+            return;
+        }
+        sStatusIconRefreshScheduled = true;
+        Handler h = sStatusIconHandler;
+        if (h == null) {
+            h = new Handler(Looper.getMainLooper());
+            sStatusIconHandler = h;
+        }
+        h.postDelayed(new Runnable() {
+            @Override public void run() {
+                sStatusIconRefreshScheduled = false;
+                if (!sStatusIconGradientOn || sSelfDisabled) {
+                    return;
+                }
+                try {
+                    applyStatusIconGradientFromClock();
+                } catch (Throwable ignored) {
+                }
+            }
+        }, Math.max(50L, delayMs));
     }
 
     private static final XC_MethodHook STATUS_ICON_DRAW_CALLBACK = new XC_MethodHook() {
@@ -7219,6 +7342,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return;
         }
         collectStatusIcons((ViewGroup) root);
+        if (!STATUS_ICON_PENDING.isEmpty()) {
+            for (View pv : new ArrayList<View>(STATUS_ICON_PENDING)) {
+                if (pv != null && pv.isAttachedToWindow() && pv.getVisibility() == View.VISIBLE) {
+                    STATUS_ICON_VIEWS.add(pv);
+                }
+            }
+        }
         List<View> icons = statusIconList();
         if (icons.size() < 2) {
             return;
@@ -7291,6 +7421,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             bandBmp = null;
         }
 
+        // vc418: keep the band for inline colouring of newly created icon Views.
+        if (STATUS_ICON_GRAD_BAND != null && STATUS_ICON_GRAD_BAND != bandBmp) {
+            try { STATUS_ICON_GRAD_BAND.recycle(); } catch (Throwable ignored) {}
+        }
+        STATUS_ICON_GRAD_BAND = bandBmp;
         STATUS_ICON_TINTED.clear();
         STATUS_ICON_DRAW_COLORS.clear();
         StringBuilder sig = new StringBuilder();
@@ -7317,8 +7452,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     STATUS_ICON_TINTED.add(v);
                 }
             }
+            // A pending view is only retried until it has been assigned a draw color.
+            for (View pv : new ArrayList<View>(STATUS_ICON_PENDING)) {
+                if (STATUS_ICON_DRAW_COLORS.containsKey(pv)) STATUS_ICON_PENDING.remove(pv);
+            }
         } finally {
-            if (bandBmp != null) bandBmp.recycle();
+            // vc418: bandBmp lives in STATUS_ICON_GRAD_BAND until the next pass.
         }
         // vc411: skip repaint when icon set / positions / sampled colors are unchanged.
         String nextSig = sig.toString();
@@ -7386,21 +7525,31 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     /** 递归收集状态栏时钟同一 root 下的右侧可见叶子；不按图标名硬编码。 */
     private static void collectStatusIcons(ViewGroup group) {
+        int clockRight = 0;
+        if (sClockView != null) {
+            int[] cl = new int[2];
+            sClockView.getLocationOnScreen(cl);
+            clockRight = cl[0] + sClockView.getWidth();
+        }
+        collectStatusIcons(group, clockRight);
+    }
+
+    private static void collectStatusIcons(ViewGroup group, int clockRight) {
         int n = group.getChildCount();
         for (int i = 0; i < n; i++) {
             View child = group.getChildAt(i);
             if (child == null || child == sClockView) {
                 continue;
             }
-            if (isStatusIconCandidate(child)) {
+            if (isStatusIconCandidate(child, clockRight)) {
                 STATUS_ICON_VIEWS.add(child);
             } else if (child instanceof ViewGroup) {
-                collectStatusIcons((ViewGroup) child);
+                collectStatusIcons((ViewGroup) child, clockRight);
             }
         }
     }
 
-    private static boolean isStatusIconCandidate(View v) {
+    private static boolean isStatusIconCandidate(View v, int clockRight) {
         if (v == null || v == sClockView || !v.isAttachedToWindow()
                 || v.getVisibility() != View.VISIBLE) {
             return false;
@@ -7418,9 +7567,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (loc[1] < -8 || loc[1] > 220) {
             return false;
         }
-        int screenW = v.getResources().getDisplayMetrics().widthPixels;
-        // 只取右侧系统图标区；0.55 可排除中间的 hotspot/通知图标胶囊。
-        if (loc[0] < screenW * 0.55f) {
+        // vc416: 屏幕宽度/密度各机型不同，不再用固定 0.55W。
+        // 先收集时钟右侧所有可见叶子，再由 statusIconList() 按实际间距取最右侧连续图标组。
+        if (loc[0] < clockRight - 4) {
             return false;
         }
         if (v instanceof TextView) {
@@ -7452,6 +7601,31 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             b.getLocationOnScreen(lb);
             return Integer.compare(la[0], lb[0]);
         });
+        if (list.size() <= 1) {
+            return list;
+        }
+        // vc416: 找到本行最大水平间隙，间隙右侧就是右侧图标组。
+        // 这样无需依赖固定屏宽比例，也能排除时钟、左侧运营商文字、中间通知胶囊。
+        int screenW = 0;
+        if (sClockView != null) {
+            screenW = sClockView.getResources().getDisplayMetrics().widthPixels;
+        }
+        int split = -1;
+        int maxGap = -1;
+        int[] a = new int[2], b = new int[2];
+        for (int i = 1; i < list.size(); i++) {
+            list.get(i - 1).getLocationOnScreen(a);
+            list.get(i).getLocationOnScreen(b);
+            int gap = b[0] - (a[0] + list.get(i - 1).getWidth());
+            if (gap > maxGap) {
+                maxGap = gap;
+                split = i;
+            }
+        }
+        int threshold = Math.max(48, Math.round(screenW * 0.055f));
+        if (split > 0 && split < list.size() && maxGap >= threshold) {
+            return new ArrayList<View>(list.subList(split, list.size()));
+        }
         return list;
     }
 
@@ -7506,11 +7680,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         STATUS_ICON_ORIG_TEXT_COLORS.clear();
         STATUS_ICON_GRAD_STOPS = null;
+        if (STATUS_ICON_GRAD_BAND != null) {
+            try { STATUS_ICON_GRAD_BAND.recycle(); } catch (Throwable ignored) {}
+            STATUS_ICON_GRAD_BAND = null;
+        }
         STATUS_ICON_GRAD_W = 0;
         STATUS_ICON_GRAD_H = 0;
         STATUS_ICON_LAYER_PAINT.setShader(null);
         STATUS_ICON_LAYER_PAINT.setColorFilter(null);
         STATUS_ICON_LAYER_PAINT.setXfermode(null);
+        STATUS_ICON_PENDING.clear();
         STATUS_ICON_TINTED.clear();
         STATUS_ICON_DRAW_COLORS.clear();
         sStatusIconLastSignature = null;
@@ -7538,6 +7717,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         try {
             o.put("switch", sStatusIconGradientOn);
             o.put("tickerScheduled", sStatusIconTickerScheduled);
+        o.put("refreshScheduled", sStatusIconRefreshScheduled);
+        o.put("newHits", sStatusIconNewHits);
         o.put("drawHooked", sStatusIconDrawHooked);
         o.put("drawMapped", STATUS_ICON_DRAW_COLORS.size());
         o.put("drawHit", sStatusIconDrawHitCount);
