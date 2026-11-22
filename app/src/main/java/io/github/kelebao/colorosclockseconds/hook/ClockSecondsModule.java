@@ -264,6 +264,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             new WeakHashMap<View, ColorFilter>();
     private static Handler sStatusIconHandler;
     private static Runnable sStatusIconTicker;
+    private static volatile boolean sStatusIconTickerScheduled;
+    private static int sStatusIconInitAttempts;
+    private static volatile String sStatusIconLastSignature;
     // 诊断用：记录最近一次按下的坐标、时间与命中结论（供「运行诊断」一次性输出，无需逐条翻 logcat）。
     private static float sLastTouchX = -1, sLastTouchY = -1;
     private static long sLastTouchTime = 0L;
@@ -823,6 +826,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
         } catch (Throwable ignored) {
             // 缓存失败不影响显示
+        }
+        // vc411: the low-power ticker is stopped at module start until SystemUI
+        // attaches its clock. Start it as soon as a live clock is configured and
+        // the switch is on, so reboot while enabled still restores the colors.
+        try {
+            if (!sStatusIconGradientOn) {
+                sStatusIconGradientOn = ClockSecondsConfig.isStatusIconGradientEnabled(
+                        view.getContext().getContentResolver());
+            }
+            if (BuildConfig.DEBUG) XposedBridge.log(LOG_PREFIX + "icon clock hook on="
+                    + sStatusIconGradientOn + " sched=" + sStatusIconTickerScheduled
+                    + " self=" + sSelfDisabled);
+            if (sStatusIconGradientOn) startStatusIconTicker();
+        } catch (Throwable t) {
+            if (BuildConfig.DEBUG) XposedBridge.log(LOG_PREFIX + "icon clock hook err=" + t);
         }
         if (BuildConfig.DEBUG) {
             XposedBridge.log(LOG_PREFIX + "CONFIG CLOCK: " + resourceName(view)
@@ -4236,6 +4254,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // 通知栏时钟开关同样缓存：面板每次 setText 都要判断，不能在那里打 binder。
             sQsClockOn = ClockSecondsConfig.isQsClockEnabled(ctx.getContentResolver());
             sStatusIconGradientOn = ClockSecondsConfig.isStatusIconGradientEnabled(ctx.getContentResolver());
+            if (sStatusIconGradientOn) startStatusIconTicker(); else stopStatusIconTicker();
             // vc373：小时颜色总开关同批缓存，掉色判定用（渲染路径零 binder）。
             sHourColorOn = ClockSecondsConfig.isHourColorEnabled(ctx.getContentResolver());
             // 明暗自适应（issue #11）：开关与浅色副键同批读取，渲染路径零 binder。
@@ -6466,7 +6485,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 sStatusIconGradientOn = iconOn;
                                 if (iconOn) {
                                     applyStatusIconGradient(ctx);
+                                    startStatusIconTicker();
                                 } else {
+                                    stopStatusIconTicker();
                                     restoreStatusIconTints(ctx);
                                 }
                             } else if (ClockSecondsConfig.ACTION_SET_MARK.equals(action)) {
@@ -6876,29 +6897,91 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     // ==================================================================
 
     /** 模块注入 SystemUI 后启动 1s 兜底扫描；只采同一窗口（时钟 root）下的叶子控件。 */
-    private static void installStatusIconTicker() {
-        if (sStatusIconTicker != null) {
-            return;
+    /** vc411: locate a usable Context during SystemUI startup. */
+    private static android.content.Context statusIconContext() {
+        if (sClockView != null) {
+            android.content.Context c = sClockView.getContext();
+            if (c != null) return c;
         }
+        synchronized (CONFIGURED) {
+            for (TextView v : CONFIGURED) {
+                if (v != null && v.isAttachedToWindow()) return v.getContext();
+            }
+        }
+        try {
+            Class<?> at = Class.forName("android.app.ActivityThread");
+            Object app = at.getMethod("currentApplication").invoke(null);
+            if (app instanceof android.content.Context) return (android.content.Context) app;
+        } catch (Throwable ignored) { }
+        return null;
+    }
+
+    private static void installStatusIconTicker() {
+        if (sStatusIconTicker != null) return;
         sStatusIconHandler = new Handler(Looper.getMainLooper());
         sStatusIconTicker = new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    if (sStatusIconGradientOn && !sSelfDisabled) {
-                        applyStatusIconGradientFromClock();
+            @Override public void run() {
+                // vc411: on module restart the cached switch may still be false when this
+                // one-shot fires; read Secure once before deciding to stop permanently.
+                if (!sStatusIconGradientOn) {
+                    android.content.Context app = statusIconContext();
+                    if (app != null) {
+                        sStatusIconGradientOn = ClockSecondsConfig.isStatusIconGradientEnabled(
+                                app.getContentResolver());
                     }
+                }
+                if (!sStatusIconGradientOn || sSelfDisabled) {
+                    // vc411: SystemUI may not have attached its clock views yet at 1.5s.
+                    // Retry a few times instead of stopping for the whole process lifetime.
+                    if (!sSelfDisabled && sStatusIconInitAttempts < 6) {
+                        sStatusIconInitAttempts++;
+                        sStatusIconTickerScheduled = true;
+                        sStatusIconHandler.postDelayed(this, 700L);
+                        return;
+                    }
+                    if (BuildConfig.DEBUG) XposedBridge.log(LOG_PREFIX
+                            + "icon ticker stop-init on=" + sStatusIconGradientOn
+                            + " tries=" + sStatusIconInitAttempts + " self=" + sSelfDisabled);
+                    sStatusIconTickerScheduled = false;
+                    return;
+                }
+                sStatusIconInitAttempts = 0;
+                try {
+                    applyStatusIconGradientFromClock();
                 } catch (Throwable t) {
                     XposedBridge.log(LOG_PREFIX + "status-icon tick failed: " + t);
-                } finally {
-                    Handler h = sStatusIconHandler;
-                    if (h != null) {
-                        h.postDelayed(this, 400L);
-                    }
+                }
+                Handler h = sStatusIconHandler;
+                if (h != null && sStatusIconGradientOn && !sSelfDisabled) {
+                    h.postDelayed(this, 1000L);
+                } else {
+                    sStatusIconTickerScheduled = false;
                 }
             }
         };
+        sStatusIconTickerScheduled = true;
         sStatusIconHandler.postDelayed(sStatusIconTicker, 1500L);
+    }
+
+    /** vc411: only run the icon ticker while the switch is on. */
+    private static void startStatusIconTicker() {
+        if (!sStatusIconGradientOn || sSelfDisabled) return;
+        if (sStatusIconTicker == null) installStatusIconTicker();
+        Handler h = sStatusIconHandler;
+        if (h == null || sStatusIconTicker == null) return;
+        if (sStatusIconTickerScheduled) return;
+        if (BuildConfig.DEBUG) XposedBridge.log(LOG_PREFIX + "icon ticker start");
+        h.removeCallbacks(sStatusIconTicker);
+        sStatusIconTickerScheduled = true;
+        h.postDelayed(sStatusIconTicker, 200L);
+    }
+
+    private static void stopStatusIconTicker() {
+        Handler h = sStatusIconHandler;
+        if (h != null && sStatusIconTicker != null) h.removeCallbacks(sStatusIconTicker);
+        if (BuildConfig.DEBUG) XposedBridge.log(LOG_PREFIX + "icon ticker stop");
+        sStatusIconTickerScheduled = false;
+        sStatusIconLastSignature = null;
     }
 
     /** vc404：把图标先原样画进离屏位图，再用整排共享 shader 当颜色源重画（位图只作 alpha 遮罩）。
@@ -7117,6 +7200,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
         STATUS_ICON_TINTED.clear();
         STATUS_ICON_DRAW_COLORS.clear();
+        StringBuilder sig = new StringBuilder();
         try {
             for (View v : icons) {
                 v.getLocationOnScreen(loc);
@@ -7132,6 +7216,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     color = lerpColor(start, end, Math.max(0f, Math.min(1f, t)));
                 }
                 color = visibleStatusIconColor(color);
+                sig.append(v.hashCode()).append('@').append(loc[0]).append(',')
+                        .append(loc[1]).append(',').append(v.getWidth()).append('x')
+                        .append(v.getHeight()).append('#').append(color).append(';');
                 STATUS_ICON_DRAW_COLORS.put(v, color);
                 if (tintStatusIcon(v, color)) {
                     STATUS_ICON_TINTED.add(v);
@@ -7140,6 +7227,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         } finally {
             if (bandBmp != null) bandBmp.recycle();
         }
+        // vc411: skip repaint when icon set / positions / sampled colors are unchanged.
+        String nextSig = sig.toString();
+        boolean changed = !nextSig.equals(sStatusIconLastSignature);
+        sStatusIconLastSignature = nextSig;
+        if (!changed) return;
         // vc410: static icons (signal / battery / charging) may not repaint after a toggle;
         // force a redraw so the new draw-hook tint is visible immediately.
         for (View v : icons) {
@@ -7328,6 +7420,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         STATUS_ICON_LAYER_PAINT.setXfermode(null);
         STATUS_ICON_TINTED.clear();
         STATUS_ICON_DRAW_COLORS.clear();
+        sStatusIconLastSignature = null;
     }
 
     private static String statusIconResName(View v) {
@@ -7351,6 +7444,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         List<View> icons = statusIconList();
         try {
             o.put("switch", sStatusIconGradientOn);
+            o.put("tickerScheduled", sStatusIconTickerScheduled);
         o.put("drawHooked", sStatusIconDrawHooked);
         o.put("drawMapped", STATUS_ICON_DRAW_COLORS.size());
         o.put("drawHit", sStatusIconDrawHitCount);
