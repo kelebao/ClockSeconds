@@ -11,6 +11,7 @@ import android.content.IntentFilter;
 import android.content.res.ColorStateList;
 import android.content.res.Resources;
 import android.graphics.Color;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
@@ -6968,43 +6969,130 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         int[] loc = new int[2];
         int rowLeft = Integer.MAX_VALUE, rowRight = Integer.MIN_VALUE;
+        int rowTop = Integer.MAX_VALUE, rowBottom = Integer.MIN_VALUE;
         for (View v : icons) {
             v.getLocationOnScreen(loc);
             rowLeft = Math.min(rowLeft, loc[0]);
             rowRight = Math.max(rowRight, loc[0] + v.getWidth());
+            rowTop = Math.min(rowTop, loc[1]);
+            rowBottom = Math.max(rowBottom, loc[1] + v.getHeight());
         }
         if (rowRight <= rowLeft) {
             return;
         }
+        if (rowBottom <= rowTop) rowBottom = rowTop + 1;
 
         int[] colors = digitColors(clock);
         int sysText = ClockSecondsConfig.getSystemTextColor(
                 ctx.getContentResolver(), Color.WHITE);
+        int[] stops;
         int start, end;
         if (sGradientOn) {
             int rawStart = gradientRawStart(colors, sysText, clock);
             int rawEnd = gradientRawEnd(colors, sysText, clock);
-            int[] stops = gradientStops(rawStart, rawEnd, sysText, clock);
+            stops = gradientStops(rawStart, rawEnd, sysText, clock);
             start = gradientEdgeColor(stops[0], sysText);
             end = gradientEdgeColor(stops[stops.length - 1], sysText);
         } else {
             int c = effectiveSlotColor(0, colors[0], sysText, clock);
             start = end = gradientEdgeColor(c, sysText);
+            stops = new int[]{start, end};
+        }
+
+        // U-20261122：整排图标复用状态栏时间的同一套渐变形式（方向/色标/特效），
+        // 不是固定左→右两色。先把 shader 画进一条窄位图，再按图标中心取色，
+        // 这样 0..9 与 10..25 特效方向都能和时间字保持一致。
+        final int band = rowRight - rowLeft;
+        final int height = Math.max(1, rowBottom - rowTop);
+        Bitmap bandBmp = null;
+        try {
+            android.graphics.Shader sh = statusIconGradientShader(stops, sGradientDir, band, height);
+            if (sh != null) {
+                bandBmp = Bitmap.createBitmap(band, height, Bitmap.Config.ARGB_8888);
+                Canvas cv = new Canvas(bandBmp);
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setShader(sh);
+                cv.drawRect(0f, 0f, band, height, p);
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(LOG_PREFIX + "status-icon gradient band failed: " + t);
+            bandBmp = null;
         }
 
         STATUS_ICON_TINTED.clear();
         STATUS_ICON_DRAW_COLORS.clear();
-        for (View v : icons) {
-            v.getLocationOnScreen(loc);
-            int centerX = loc[0] + v.getWidth() / 2;
-            float t = (centerX - rowLeft) / (float) (rowRight - rowLeft);
-            if (t < 0f) t = 0f;
-            if (t > 1f) t = 1f;
-            int color = lerpColor(start, end, t);
-            STATUS_ICON_DRAW_COLORS.put(v, color);
-            if (tintStatusIcon(v, color)) {
-                STATUS_ICON_TINTED.add(v);
+        try {
+            for (View v : icons) {
+                v.getLocationOnScreen(loc);
+                int centerX = loc[0] + v.getWidth() / 2;
+                int centerY = loc[1] + v.getHeight() / 2;
+                int color;
+                if (bandBmp != null) {
+                    int px = Math.max(0, Math.min(band - 1, centerX - rowLeft));
+                    int py = Math.max(0, Math.min(height - 1, centerY - rowTop));
+                    color = bandBmp.getPixel(px, py);
+                } else {
+                    float t = (centerX - rowLeft) / (float) band;
+                    color = lerpColor(start, end, Math.max(0f, Math.min(1f, t)));
+                }
+                STATUS_ICON_DRAW_COLORS.put(v, color);
+                if (tintStatusIcon(v, color)) {
+                    STATUS_ICON_TINTED.add(v);
+                }
             }
+        } finally {
+            if (bandBmp != null) bandBmp.recycle();
+        }
+    }
+
+    /** 与 GradientTextSpan 同语义的色带 shader：0..7 MIRROR，8/9 中心对称，10+ 走共享特效工厂。 */
+    private static android.graphics.Shader statusIconGradientShader(int[] colors, int dir,
+                                                                     float band, float height) {
+        try {
+            final int[] cols = colors != null && colors.length >= 2 ? colors
+                    : new int[]{0xFFEAE6F8, 0xFF7C5CE0};
+            final float[] positions = cols.length > 2 ? uniformStopPositions(cols.length) : null;
+            final float h = Math.max(1f, height);
+            final float cx = band / 2f, cy = h / 2f;
+            if (dir >= ClockSecondsConfig.GRADIENT_DIRECTION_MESH_RADIAL) {
+                return GradientShaderFactory.build(cols, dir, 0f, band, 0f, h);
+            }
+            if (dir == ClockSecondsConfig.GRADIENT_DIRECTION_RADIAL) {
+                float r = Math.max(band, h) / 2f;
+                return new android.graphics.RadialGradient(cx, cy, r, cols, positions,
+                        android.graphics.Shader.TileMode.CLAMP);
+            }
+            if (dir == ClockSecondsConfig.GRADIENT_DIRECTION_SWEEP) {
+                return new android.graphics.SweepGradient(cx, cy, cols, positions);
+            }
+            switch (dir) {
+                case ClockSecondsConfig.GRADIENT_DIRECTION_VERTICAL:
+                    return new android.graphics.LinearGradient(0f, 0f, 0f, h,
+                            cols, positions, android.graphics.Shader.TileMode.MIRROR);
+                case ClockSecondsConfig.GRADIENT_DIRECTION_DIAGONAL:
+                    return new android.graphics.LinearGradient(0f, 0f, band, h,
+                            cols, positions, android.graphics.Shader.TileMode.MIRROR);
+                case ClockSecondsConfig.GRADIENT_DIRECTION_RTL:
+                    return new android.graphics.LinearGradient(band, 0f, 0f, 0f,
+                            cols, positions, android.graphics.Shader.TileMode.MIRROR);
+                case ClockSecondsConfig.GRADIENT_DIRECTION_BTT:
+                    return new android.graphics.LinearGradient(0f, h, 0f, 0f,
+                            cols, positions, android.graphics.Shader.TileMode.MIRROR);
+                case ClockSecondsConfig.GRADIENT_DIRECTION_BRTL:
+                    return new android.graphics.LinearGradient(band, h, 0f, 0f,
+                            cols, positions, android.graphics.Shader.TileMode.MIRROR);
+                case ClockSecondsConfig.GRADIENT_DIRECTION_TRBL:
+                    return new android.graphics.LinearGradient(band, 0f, 0f, h,
+                            cols, positions, android.graphics.Shader.TileMode.MIRROR);
+                case ClockSecondsConfig.GRADIENT_DIRECTION_BLTR:
+                    return new android.graphics.LinearGradient(0f, h, band, 0f,
+                            cols, positions, android.graphics.Shader.TileMode.MIRROR);
+                default:
+                    return new android.graphics.LinearGradient(0f, 0f, band, 0f,
+                            cols, positions, android.graphics.Shader.TileMode.MIRROR);
+            }
+        } catch (Throwable t) {
+            return null;
         }
     }
 
