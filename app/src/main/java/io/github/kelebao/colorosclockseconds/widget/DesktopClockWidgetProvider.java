@@ -185,6 +185,13 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         sync(context);
     }
 
+    /** vc399: 用户拉伸组件或 Launcher 重建尺寸时，按新的 options 立即重排，不等下一秒 tick。 */
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager,
+                                          int appWidgetId, Bundle newOptions) {
+        updateOne(context, manager, appWidgetId, newOptions);
+    }
+
     /** 由秒刷新服务调用，只更新时间和日期，不重复触发服务调度。 */
     static void refreshTime(Context context) {
         if (!isEnabled(context)) return;
@@ -195,6 +202,10 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     }
 
     private static void updateOne(Context context, AppWidgetManager manager, int id) {
+        updateOne(context, manager, id, null);
+    }
+
+    private static void updateOne(Context context, AppWidgetManager manager, int id, Bundle options) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_desktop_clock);
         Intent open = new Intent(context, ModuleSettingsActivity.class);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
@@ -211,7 +222,7 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             manager.updateAppWidget(id, views);
             return;
         }
-        applyTime(context, views, manager, id);
+        applyTime(context, views, manager, id, options);
         manager.updateAppWidget(id, views);
     }
 
@@ -223,15 +234,16 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
      * 不能挂自定义 shader，所以这里用同一套 GradientTextSpan 把整串渲染到位图，再按字符裁开，
      * 每颗数字 ImageView 拿自己的那一小块——方向 / 波浪切割 / 低多边形等特效与状态栏一致。
      */
-    private static void applyTime(Context context, RemoteViews views, AppWidgetManager manager, int id) {
+    private static void applyTime(Context context, RemoteViews views, AppWidgetManager manager, int id, Bundle options) {
         // vc396: 与状态栏时钟严格同秒——状态栏用系统时间，网络时间偏移只作用于浮窗预览；
         // 组件若再叠加偏移会出现「组件慢一秒」（本机实测 net_offset=-691ms）。
         long now = System.currentTimeMillis();
         String hms = new SimpleDateFormat("HHmmss", Locale.US).format(new Date(now));
         if (hms.length() < 6) hms = "000000";
-        float digitSp = digitTextSize(manager, id);
+        float digitSp = digitTextSize(manager, id, options);
         Look look = buildLook(context);
-        Glyphs glyphs = renderGlyphs(context, hms, digitSp, look, digitSlotPx(manager, id));
+        WidgetBox box = widgetBox(manager, id, options);
+        Glyphs glyphs = renderGlyphs(context, hms, digitSp, look, box.digitW, box.colonW);
 
         SharedPreferences state = context.getSharedPreferences("clock_seconds_widget_" + id, Context.MODE_PRIVATE);
         String last = state.getString(KEY_LAST_HMS, null);
@@ -269,7 +281,8 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         }
         state.edit().putString(KEY_LAST_HMS, hms).putString(KEY_FLIP_IDXS, nextIdxs.toString()).apply();
         views.setImageViewBitmap(R.id.widget_date, renderDateBitmap(context,
-                new SimpleDateFormat("M月d日 EEEE", Locale.getDefault()).format(new Date(now)), look));
+                new SimpleDateFormat("M月d日 EEEE", Locale.getDefault()).format(new Date(now)), look,
+                box.availablePx));
     }
 
     /** 渲染参数：渐变端点与方向严格照模块侧解析，避免组件与状态栏各算一套。 */
@@ -327,13 +340,21 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         return ClockSecondsConfig.adaptColorForBackground(base, sysText);
     }
 
+    /** vc399: 组件当前可用像素宽，以及按这个宽反算出的数字/冒号格子宽。 */
+    private static final class WidgetBox {
+        float availablePx;
+        int digitW;
+        int colonW;
+    }
+
     /** 整串渐变位图按字符裁片：6 颗数字 + 2 个冒号。 */
     private static final class Glyphs {
         Bitmap[] digits = new Bitmap[6];
         Bitmap[] colons = new Bitmap[2];
     }
 
-    private static Glyphs renderGlyphs(Context context, String hms, float digitSp, Look look, float slotPx) {
+    private static Glyphs renderGlyphs(Context context, String hms, float digitSp, Look look,
+                                       int digitW, int colonW) {
         Glyphs out = new Glyphs();
         try {
             float density = context.getResources().getDisplayMetrics().density;
@@ -341,13 +362,10 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             paint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
             paint.setTextSize(Math.max(10f, digitSp * density));
             paint.setTextAlign(Paint.Align.LEFT);
-            // vc395: 按自然字宽算横向拉伸，让每颗数字基本占满自己的格子；纵向不动，避免字形失真。
+            // vc399: digitW/colonW 由外层按组件「当前实际宽」反算并保证总和<=可用宽，
+            // 这里只负责把字形横向撑进已经算好的格子。
             float natural = 0f;
             for (char d : "0123456789".toCharArray()) natural = Math.max(natural, paint.measureText(String.valueOf(d)));
-            // vc395b: 六位数字统一成同一格宽（每格等宽、冒号按比例），避免 1 这类窄字形两侧留空；
-            // 每格宽度由「组件可用宽度 / (6 + 2×冒号比例)」算出，末位不再被上一版撑出组件右边界。
-            int digitW = Math.max(24, Math.round(slotPx * 0.96f));
-            int colonW = Math.max(12, Math.round(slotPx * 0.42f));
             float scaleX = natural > 0f ? digitW * 0.90f / natural : 1f;
             scaleX = Math.max(1f, Math.min(1.9f, scaleX));
             paint.setTextScaleX(scaleX);
@@ -389,16 +407,23 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     }
 
     /** vc395: 日期与时间用同一套色带和方向，字号从 14sp 提到 20sp 并加粗。 */
-    private static Bitmap renderDateBitmap(Context context, String date, Look look) {
+    private static Bitmap renderDateBitmap(Context context, String date, Look look, float maxWidthPx) {
         float density = context.getResources().getDisplayMetrics().density;
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        p.setTextSize(20f * density);
         p.setTextAlign(Paint.Align.LEFT);
+        // vc399: 日期 20sp 起，测完按组件可用宽自动降到最低 14sp，长日期不再撑出组件。
+        float sp = 20f;
+        p.setTextSize(sp * density);
+        int w = (int) Math.ceil(p.measureText(date)) + 8;
+        if (maxWidthPx > 0f && w > maxWidthPx) {
+            sp = Math.max(14f, sp * maxWidthPx / w);
+            p.setTextSize(sp * density);
+            w = (int) Math.ceil(p.measureText(date)) + 8;
+        }
         FontMetrics fm = p.getFontMetrics();
         float baseline = -fm.ascent;
         int h = (int) Math.ceil(fm.descent - fm.ascent) + 6;
-        int w = (int) Math.ceil(p.measureText(date)) + 8;
         if (look.gradient) {
             TextView dummy = new TextView(context);
             TextPaint tp = new TextPaint(p);
@@ -414,9 +439,15 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     }
 
     private static Bitmap fitWidth(Bitmap src, int targetW, int h) {
-        if (src == null || src.getWidth() >= targetW) return src;
-        Bitmap out = Bitmap.createBitmap(targetW, h, Bitmap.Config.ARGB_8888);
-        new Canvas(out).drawBitmap(src, (targetW - src.getWidth()) / 2f, 0f, null);
+        int tw = Math.max(1, targetW), th = Math.max(1, h);
+        if (src == null) return Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888);
+        if (src.getWidth() > tw) {
+            // vc399: 实测字形宽大于格子时压回格子，绝不把右侧秒数顶出组件。
+            return Bitmap.createScaledBitmap(src, tw, th, true);
+        }
+        if (src.getWidth() == tw) return src;
+        Bitmap out = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888);
+        new Canvas(out).drawBitmap(src, (tw - src.getWidth()) / 2f, 0f, null);
         return out;
     }
 
@@ -440,41 +471,56 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         return b;
     }
 
-    /** 根据 Launcher 给的组件尺寸把数字放大到尽量占满可用区域。 */
-    private static float digitTextSize(AppWidgetManager manager, int id) {
-        int minW = 250, minH = 90, maxW = 0, maxH = 0;
-        if (manager != null) {
-            Bundle options = manager.getAppWidgetOptions(id);
-            if (options != null) {
-                minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, minW);
-                minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, minH);
-                maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
-                maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-            }
-        }
-        int w = maxW > 0 ? maxW : minW;
-        int h = maxH > 0 ? maxH : minH;
-        float byWidth = (w - 12f) / 4.9f;
-        float byHeight = (h - 22f) / 1.12f;
-        return Math.max(40f, Math.min(96f, Math.min(byWidth, byHeight)));
+    /** vc399: 实际布局以 minW/minH 为准，max 只做上限；不再用 maxW 高估宽度裁掉秒数。 */
+    private static Bundle widgetOptions(AppWidgetManager manager, int id, Bundle provided) {
+        if (provided != null) return provided;
+        return manager == null ? null : manager.getAppWidgetOptions(id);
     }
 
-
-    /** vc395: 每颗数字可用宽度（px），用于把字形横向撑满格子。 */
-    private static float digitSlotPx(AppWidgetManager manager, int id) {
-        int minW = 300, maxW = 0;
-        if (manager != null) {
-            Bundle options = manager.getAppWidgetOptions(id);
-            if (options != null) {
-                minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, minW);
-                maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
-            }
+    private static int[] widgetSizeDp(AppWidgetManager manager, int id, Bundle provided) {
+        int minW = 250, minH = 90, maxW = 0, maxH = 0;
+        Bundle options = widgetOptions(manager, id, provided);
+        if (options != null) {
+            minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, minW);
+            minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, minH);
+            maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
+            maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
         }
-        float wdp = maxW > 0 ? maxW : minW;
-        float density = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_DIP, 1f, android.content.res.Resources.getSystem().getDisplayMetrics());
-        // 6 位数字 + 两个冒号（每颗冒号按 0.42 格宽），全部用同一格宽铺满组件可用宽度。
-        float usable = Math.max(120f, wdp - 12f) * density;
-        return Math.max(24f * density, usable / (6f + 2f * 0.42f));
+        int w = minW > 0 ? minW : (maxW > 0 ? maxW : 250);
+        int h = minH > 0 ? minH : (maxH > 0 ? maxH : 90);
+        if (maxW > 0) w = Math.min(w, maxW);
+        if (maxH > 0) h = Math.min(h, maxH);
+        return new int[]{w, h};
+    }
+
+    private static float digitTextSize(AppWidgetManager manager, int id, Bundle provided) {
+        int[] size = widgetSizeDp(manager, id, provided);
+        float byWidth = (size[0] - 12f) / 4.9f;
+        float byHeight = (size[1] - 22f) / 1.12f;
+        // vc399: 2x2 小组件允许缩到 18sp；原下限 40sp 会把秒数顶出右边界。
+        return Math.max(18f, Math.min(96f, Math.min(byWidth, byHeight)));
+    }
+
+    /** vc399: 6 数字+2 冒号共用一套格子；总和超过可用宽时整体等比回缩。 */
+    private static WidgetBox widgetBox(AppWidgetManager manager, int id, Bundle provided) {
+        int[] size = widgetSizeDp(manager, id, provided);
+        float density = android.util.TypedValue.applyDimension(
+                android.util.TypedValue.COMPLEX_UNIT_DIP, 1f,
+                android.content.res.Resources.getSystem().getDisplayMetrics());
+        WidgetBox box = new WidgetBox();
+        box.availablePx = Math.max(120f, size[0] - 12f) * density;
+        float slot = box.availablePx / (6f + 2f * 0.42f);
+        float digitW = Math.max(18f * density, slot * 0.96f);
+        float colonW = Math.max(9f * density, slot * 0.42f);
+        float total = 6f * digitW + 2f * colonW;
+        if (total > box.availablePx) {
+            float k = box.availablePx / total;
+            digitW *= k;
+            colonW *= k;
+        }
+        box.digitW = Math.max(1, Math.round(digitW));
+        box.colonW = Math.max(1, Math.round(colonW));
+        return box;
     }
 
 }
