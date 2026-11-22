@@ -247,8 +247,9 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         if (manager == null) return;
         int[] ids = manager.getAppWidgetIds(cn);
         for (int id : ids) updateOne(context, manager, id);
-        // vc423: heartbeat so the settings self-check can tell whether the widget is ticking.
-        if (ids.length > 0) {
+        // vc423: heartbeat is diagnostics-only (test build). Formal build skips the per-second
+        // SharedPreferences write entirely — R8 also strips this block.
+        if (io.github.kelebao.colorosclockseconds.BuildConfig.ENABLE_DIAGNOSTICS && ids.length > 0) {
             SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             long now = System.currentTimeMillis();
             sp.edit()

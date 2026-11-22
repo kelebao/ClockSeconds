@@ -26,6 +26,7 @@ public class DesktopClockWidgetService extends Service {
 
     /** vc423: 记一次心跳，供设置页自检判断服务是否还活着。 */
     private void beatHeart() {
+        if (!io.github.kelebao.colorosclockseconds.BuildConfig.ENABLE_DIAGNOSTICS) return;
         tickCount++;
         getSharedPreferences(DesktopClockWidgetProvider.PREFS_NAME, MODE_PRIVATE)
                 .edit()
