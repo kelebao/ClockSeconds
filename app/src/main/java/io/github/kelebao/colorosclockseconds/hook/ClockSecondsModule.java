@@ -5383,24 +5383,83 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         // 多选配色：每次触发按顺序换下一套（只有一套时永远同一套）。
         // 轮换进度必须持久化：sSchemeTick 只在内存里，SystemUI 一重启就归零，用户看到
-        // 「永远第一套」。改用 Secure 记 [下一套下标, 上次应用分钟桶]，重启后继续轮换。
+        // 「永远第一套」。改用 Secure 记 [下一套下标, 上次应用分钟桶, 方案签名]，重启后继续轮换。
         long bucket = System.currentTimeMillis() / 60_000L;
+        String sig = schemeSignature(t);
         org.json.JSONObject st = readSchemeState(ctx);
         org.json.JSONArray arr = st.optJSONArray(String.valueOf(t.id));
         int idx = arr == null ? 0 : arr.optInt(0, 0);
         long lastBucket = arr == null ? -1L : arr.optLong(1, -1L);
+        String lastSig = arr == null ? "" : arr.optString(2, "");
+        if (!sig.equals(lastSig)) {
+            // 用户改了任务的配色方案（增删/换顺序）后，轮换进度必须回到第一套；
+            // 否则旧的「下一套下标」会让第一次触发直接落到第二套。
+            idx = 0;
+            lastBucket = -1L;
+            try {
+                st.put(String.valueOf(t.id),
+                        new org.json.JSONArray().put(0).put(-1L).put(sig));
+                writeSchemeState(ctx, st);
+            } catch (Throwable ignored) {
+            }
+        }
         if (lastBucket == bucket) {
             // 同一个「分钟窗口」内重复触发（如 SystemUI 在窗口里重启后重新评估）：
-            // 沿用已写入的颜色，不跳下一套。
-            return list != null ? list[0] : null;
+            // 沿用本窗口已经应用的那一套，不跳下一套。
+            int applied = ((idx - 1) % n + n) % n;
+            return schemeAt(t, list, applied);
         }
         idx = ((idx % n) + n) % n;
         try {
             st.put(String.valueOf(t.id),
-                    new org.json.JSONArray().put((idx + 1) % n).put(bucket));
+                    new org.json.JSONArray().put((idx + 1) % n).put(bucket).put(sig));
             writeSchemeState(ctx, st);
         } catch (Throwable ignored) {
         }
+        return schemeAt(t, list, idx);
+    }
+
+    /** 任务方案签名：方案增删/换顺序/改色都会变，用于重置轮换进度。 */
+    private static String schemeSignature(io.github.kelebao.colorosclockseconds.ClockTask t) {
+        try {
+            org.json.JSONArray out = new org.json.JSONArray();
+            if (t.schemeList != null) {
+                for (io.github.kelebao.colorosclockseconds.ClockTask.Scheme s : t.schemeList) {
+                    org.json.JSONArray one = new org.json.JSONArray();
+                    one.put(s.gradient ? 1 : 0);
+                    one.put(s.light ? 1 : 0);
+                    one.put(s.dir);
+                    one.put(s.gradStart);
+                    one.put(s.gradEnd);
+                    one.put(s.name == null ? "" : s.name);
+                    if (s.colors != null) {
+                        org.json.JSONArray colors = new org.json.JSONArray();
+                        for (int c : s.colors) {
+                            colors.put(c);
+                        }
+                        one.put(colors);
+                    }
+                    out.put(one);
+                }
+            } else if (t.schemes != null) {
+                for (int[] colors : t.schemes) {
+                    org.json.JSONArray one = new org.json.JSONArray();
+                    for (int c : colors) {
+                        one.put(c);
+                    }
+                    out.put(one);
+                }
+            }
+            return out.toString();
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    /** 取第 idx 套方案；schemeList 缺失时用旧的两端色方案兜底。 */
+    private static io.github.kelebao.colorosclockseconds.ClockTask.Scheme schemeAt(
+            io.github.kelebao.colorosclockseconds.ClockTask t,
+            io.github.kelebao.colorosclockseconds.ClockTask.Scheme[] list, int idx) {
         if (list != null) {
             return list[idx];
         }
