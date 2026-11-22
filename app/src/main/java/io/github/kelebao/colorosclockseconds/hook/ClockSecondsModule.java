@@ -6893,7 +6893,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 } finally {
                     Handler h = sStatusIconHandler;
                     if (h != null) {
-                        h.postDelayed(this, 1000L);
+                        h.postDelayed(this, 400L);
                     }
                 }
             }
@@ -6997,7 +6997,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             STATUS_ICON_HOOKED_CLASSES.add(c);
         }
         try {
-            XposedBridge.hookAllMethods(c, "onDraw", STATUS_ICON_DRAW_CALLBACK);
+            XposedBridge.hookAllMethods(c, "draw", STATUS_ICON_DRAW_CALLBACK);
         } catch (Throwable t) {
             XposedBridge.log(LOG_PREFIX + "status-icon class hook failed: " + c.getName() + " -> " + t);
         }
@@ -7009,7 +7009,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         sStatusIconDrawHooked = true;
         try {
-            XposedBridge.hookAllMethods(View.class, "onDraw", STATUS_ICON_DRAW_CALLBACK);
+            XposedBridge.hookAllMethods(View.class, "draw", STATUS_ICON_DRAW_CALLBACK);
         } catch (Throwable t) {
             XposedBridge.log(LOG_PREFIX + "status-icon draw hook failed: " + t);
         }
@@ -7263,22 +7263,33 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             tv.setTextColor(color);
         }
+        STATUS_ICON_TINTED.add(v);
         return (v instanceof ImageView) || (v instanceof TextView);
     }
 
     /** 关闭时清掉绘制色表、共享色带和历史上可能残留的持久 tint（兼容旧包升级）。 */
     private static void restoreStatusIconTints(Context ctx) {
-        for (View v : new java.util.ArrayList<View>(STATUS_ICON_TINTED)) {
-            if (v instanceof ImageView) {
-                ImageView iv = (ImageView) v;
-                iv.setImageTintList(null);
-                iv.setColorFilter(null);
-            } else if (v instanceof TextView) {
+        java.util.ArrayList<View> dirty = new java.util.ArrayList<View>();
+        dirty.addAll(STATUS_ICON_DRAW_COLORS.keySet());
+        dirty.addAll(STATUS_ICON_ORIG_TEXT_COLORS.keySet());
+        dirty.addAll(STATUS_ICON_TINTED);
+        for (View v : new java.util.ArrayList<View>(STATUS_ICON_ORIG_TEXT_COLORS.keySet())) {
+            if (v instanceof TextView) {
                 Integer orig = STATUS_ICON_ORIG_TEXT_COLORS.get(v);
                 if (orig != null) {
                     ((TextView) v).setTextColor(orig);
                 }
             }
+        }
+        for (View v : new java.util.ArrayList<View>(STATUS_ICON_TINTED)) {
+            if (v instanceof ImageView) {
+                ImageView iv = (ImageView) v;
+                iv.setImageTintList(null);
+                iv.setColorFilter(null);
+            }
+        }
+        for (View v : dirty) {
+            try { v.invalidate(); } catch (Throwable ignored) { }
         }
         STATUS_ICON_ORIG_TEXT_COLORS.clear();
         STATUS_ICON_GRAD_STOPS = null;
