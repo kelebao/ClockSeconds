@@ -229,4 +229,7 @@
     <string name="widget_off_hint">请在 Clock Seconds 设置中打开「桌面时间组件」</string>
     <string name="settings_desktop_widget_add">重新添加组件</string>
     <string name="settings_desktop_widget_add_hint">未弹出添加框？请长按桌面空白处 → 小组件 → 时间显秒</string>
+    <!-- vc401：状态栏图标整排渐变开关 -->
+    <string name="settings_status_icon_gradient_title">状态栏图标跟随时间颜色</string>
+    <string name="settings_status_icon_gradient_desc">开启后，状态栏右侧图标按从左到右整排跟随时间颜色渐变；图标增减时自动重排。</string>
 </resources>

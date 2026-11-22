@@ -8,8 +8,14 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.res.ColorStateList;
 import android.content.res.Resources;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PorterDuffColorFilter;
+import android.graphics.PorterDuff;
 import android.graphics.Rect;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
@@ -31,6 +37,7 @@ import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -228,6 +235,26 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile TextView sClockView;
     private static final android.graphics.Rect sClockRect = new android.graphics.Rect();
     private static final Object sClockRectLock = new Object();
+
+    // ===== vc401：状态栏右侧图标整排渐变 =====
+    /** 设置页开关的模块侧缓存（默认关闭；广播 / 首次 reload 时同步）。 */
+    private static volatile boolean sStatusIconGradientOn;
+    /** 采集到的状态栏右侧叶子控件（ImageView / TextView），弱引用避免持有系统 View。 */
+    private static final WeakIdentitySet<View> STATUS_ICON_VIEWS = new WeakIdentitySet<View>();
+    /** 本轮已成功上色的控件，诊断里区分「抓到了但没上色」。 */
+    private static final WeakIdentitySet<View> STATUS_ICON_TINTED = new WeakIdentitySet<View>();
+    private static final WeakHashMap<View, Integer> STATUS_ICON_DRAW_COLORS = new WeakHashMap<View, Integer>();
+    private static final Paint STATUS_ICON_LAYER_PAINT = new Paint();
+    private static boolean sStatusIconDrawHooked;
+    private static int sStatusIconDrawHitCount;
+    private static final WeakHashMap<View, ColorStateList> ORIG_STATUS_TEXT_COLORS =
+            new WeakHashMap<View, ColorStateList>();
+    private static final WeakHashMap<View, ColorStateList> ORIG_STATUS_IMAGE_TINTS =
+            new WeakHashMap<View, ColorStateList>();
+    private static final WeakHashMap<View, ColorFilter> ORIG_STATUS_COLOR_FILTERS =
+            new WeakHashMap<View, ColorFilter>();
+    private static Handler sStatusIconHandler;
+    private static Runnable sStatusIconTicker;
     // 诊断用：记录最近一次按下的坐标、时间与命中结论（供「运行诊断」一次性输出，无需逐条翻 logcat）。
     private static float sLastTouchX = -1, sLastTouchY = -1;
     private static long sLastTouchTime = 0L;
@@ -594,6 +621,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
         // ColorOS 17 适配：系统自带状态栏显秒，但 5 分钟后会自动关闭；挂 hook 去掉该限制。
         installNativeSecondsHooks(lpparam.classLoader);
+
+        // vc401：状态栏图标整排渐变——1s 兜底扫描 + 广播即时刷新，不绑定固定图标名。
+        installStatusIconDrawHook();
+        installStatusIconTicker();
 
         // DEBUG 抓凶探针：若有模块不走 setText 而是直接对时钟文本 removeSpan 洗色，
         // PROBE setText 看不到它。hook SpannableStringBuilder.removeSpan，仅当移除的是
@@ -2336,6 +2367,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         + "若仍没有，说明面板时钟还没被识别，请看【通知栏时间体检】里的候选。";
             } else if (sQsClockOn && !qsLive && qsUnrecognized && !qsLost) {
                 verdict = "看到疑似通知栏时间，但没按通知栏规则识别：请看候选的资源名/类名，补进识别规则即可。";
+            }
+            if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                root.put("statusIconCheck", statusIconDiagnosticJson());
             }
             root.put("colorLossCheck", colorLossJson());
             root.put("verdict", verdict);
@@ -4192,6 +4226,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             sGradientDir = ClockSecondsConfig.getGradientDirection(ctx.getContentResolver());
             // 通知栏时钟开关同样缓存：面板每次 setText 都要判断，不能在那里打 binder。
             sQsClockOn = ClockSecondsConfig.isQsClockEnabled(ctx.getContentResolver());
+            sStatusIconGradientOn = ClockSecondsConfig.isStatusIconGradientEnabled(ctx.getContentResolver());
             // vc373：小时颜色总开关同批缓存，掉色判定用（渲染路径零 binder）。
             sHourColorOn = ClockSecondsConfig.isHourColorEnabled(ctx.getContentResolver());
             // 明暗自适应（issue #11）：开关与浅色副键同批读取，渲染路径零 binder。
@@ -6220,6 +6255,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         filter.addAction(ClockSecondsConfig.ACTION_SWITCH_THEME);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_MARK);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_QS_CLOCK);
+                filter.addAction(ClockSecondsConfig.ACTION_SET_STATUS_ICON_GRADIENT);
         filter.addAction(ClockSecondsConfig.ACTION_SET_TASKS);
         filter.addAction(ClockSecondsConfig.ACTION_SET_TOAST_TEXT);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_GESTURE);
@@ -6412,6 +6448,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 } else {
                                     reloadDigitColors(ctx);
                                     refreshClockNow();
+                                }
+                            } else if (ClockSecondsConfig.ACTION_SET_STATUS_ICON_GRADIENT.equals(action)) {
+                                // vc401：状态栏图标整排渐变开关——开时立即采集并重涂，关时恢复系统原色。
+                                boolean iconOn = intent.getIntExtra(
+                                        ClockSecondsConfig.EXTRA_ENABLED, 0) == 1;
+                                ClockSecondsConfig.setStatusIconGradientEnabled(cr, iconOn);
+                                sStatusIconGradientOn = iconOn;
+                                if (iconOn) {
+                                    applyStatusIconGradient(ctx);
+                                } else {
+                                    restoreStatusIconTints(ctx);
                                 }
                             } else if (ClockSecondsConfig.ACTION_SET_MARK.equals(action)) {
                                 // 时间后缀（周几 / 时段）：开关、模式、7 档文案一次广播全量覆盖。
@@ -6812,5 +6859,315 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         } catch (Throwable ignored) {
             // 重绘失败不影响系统时钟自身的刷新
         }
+    }
+
+
+    // ==================================================================
+    // vc401：状态栏右侧图标整排渐变
+    // ==================================================================
+
+    /** 模块注入 SystemUI 后启动 1s 兜底扫描；只采同一窗口（时钟 root）下的叶子控件。 */
+    private static void installStatusIconTicker() {
+        if (sStatusIconTicker != null) {
+            return;
+        }
+        sStatusIconHandler = new Handler(Looper.getMainLooper());
+        sStatusIconTicker = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (sStatusIconGradientOn && !sSelfDisabled) {
+                        applyStatusIconGradientFromClock();
+                    }
+                } catch (Throwable t) {
+                    XposedBridge.log(LOG_PREFIX + "status-icon tick failed: " + t);
+                } finally {
+                    Handler h = sStatusIconHandler;
+                    if (h != null) {
+                        h.postDelayed(this, 1000L);
+                    }
+                }
+            }
+        };
+        sStatusIconHandler.postDelayed(sStatusIconTicker, 1500L);
+    }
+
+    /** 在 View.draw 外包一层 SRC_IN 颜色滤镜：ColorOS 的状态栏图标会在系统侧反复重设 tint，
+     *  只靠 setImageTintList 会被下一帧覆盖，必须在真正绘制时上色。 */
+    private static void installStatusIconDrawHook() {
+        if (sStatusIconDrawHooked) {
+            return;
+        }
+        sStatusIconDrawHooked = true;
+        try {
+            XposedBridge.hookAllMethods(View.class, "draw", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!sStatusIconGradientOn || !(param.thisObject instanceof View)
+                                || param.args.length == 0 || !(param.args[0] instanceof Canvas)) {
+                            return;
+                        }
+                        View v = (View) param.thisObject;
+                        Integer color = STATUS_ICON_DRAW_COLORS.get(v);
+                        if (color == null) {
+                            return;
+                        }
+                        Canvas canvas = (Canvas) param.args[0];
+                        sStatusIconDrawHitCount++;
+                        STATUS_ICON_LAYER_PAINT.setColorFilter(
+                                new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+                        int save = canvas.saveLayer(null, STATUS_ICON_LAYER_PAINT);
+                        param.setObjectExtra("sic_layer", save);
+                    } catch (Throwable ignored) {
+                        // 单次绘制失败不影响系统界面
+                    }
+                }
+
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        Object save = param.getObjectExtra("sic_layer");
+                        if (save instanceof Integer && param.args.length > 0
+                                && param.args[0] instanceof Canvas) {
+                            ((Canvas) param.args[0]).restoreToCount((Integer) save);
+                        }
+                    } catch (Throwable ignored) {
+                        // 恢复失败也不影响系统界面
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            XposedBridge.log(LOG_PREFIX + "status-icon draw hook failed: " + t);
+        }
+    }
+
+    private static void applyStatusIconGradientFromClock() {
+        TextView clock = sClockView;
+        if (clock == null || !clock.isAttachedToWindow()) {
+            return;
+        }
+        applyStatusIconGradient(clock.getContext());
+    }
+
+    /** 采集 + 上色；广播开启和每秒兜底共用。 */
+    private static void applyStatusIconGradient(Context ctx) {
+        TextView clock = sClockView;
+        if (clock == null || !clock.isAttachedToWindow()) {
+            return;
+        }
+        View root = clock.getRootView();
+        STATUS_ICON_VIEWS.clear();
+        if (!(root instanceof ViewGroup)) {
+            return;
+        }
+        collectStatusIcons((ViewGroup) root);
+        List<View> icons = statusIconList();
+        if (icons.size() < 2) {
+            return;
+        }
+        int[] loc = new int[2];
+        int rowLeft = Integer.MAX_VALUE, rowRight = Integer.MIN_VALUE;
+        for (View v : icons) {
+            v.getLocationOnScreen(loc);
+            rowLeft = Math.min(rowLeft, loc[0]);
+            rowRight = Math.max(rowRight, loc[0] + v.getWidth());
+        }
+        if (rowRight <= rowLeft) {
+            return;
+        }
+
+        int[] colors = digitColors(clock);
+        int sysText = ClockSecondsConfig.getSystemTextColor(
+                ctx.getContentResolver(), Color.WHITE);
+        int start, end;
+        if (sGradientOn) {
+            int rawStart = gradientRawStart(colors, sysText, clock);
+            int rawEnd = gradientRawEnd(colors, sysText, clock);
+            int[] stops = gradientStops(rawStart, rawEnd, sysText, clock);
+            start = gradientEdgeColor(stops[0], sysText);
+            end = gradientEdgeColor(stops[stops.length - 1], sysText);
+        } else {
+            int c = effectiveSlotColor(0, colors[0], sysText, clock);
+            start = end = gradientEdgeColor(c, sysText);
+        }
+
+        STATUS_ICON_TINTED.clear();
+        STATUS_ICON_DRAW_COLORS.clear();
+        for (View v : icons) {
+            v.getLocationOnScreen(loc);
+            int centerX = loc[0] + v.getWidth() / 2;
+            float t = (centerX - rowLeft) / (float) (rowRight - rowLeft);
+            if (t < 0f) t = 0f;
+            if (t > 1f) t = 1f;
+            int color = lerpColor(start, end, t);
+            STATUS_ICON_DRAW_COLORS.put(v, color);
+            if (tintStatusIcon(v, color)) {
+                STATUS_ICON_TINTED.add(v);
+            }
+        }
+    }
+
+    /** 递归收集状态栏时钟同一 root 下的右侧可见叶子；不按图标名硬编码。 */
+    private static void collectStatusIcons(ViewGroup group) {
+        int n = group.getChildCount();
+        for (int i = 0; i < n; i++) {
+            View child = group.getChildAt(i);
+            if (child == null || child == sClockView) {
+                continue;
+            }
+            if (isStatusIconCandidate(child)) {
+                STATUS_ICON_VIEWS.add(child);
+            } else if (child instanceof ViewGroup) {
+                collectStatusIcons((ViewGroup) child);
+            }
+        }
+    }
+
+    private static boolean isStatusIconCandidate(View v) {
+        if (v == null || v == sClockView || !v.isAttachedToWindow()
+                || v.getVisibility() != View.VISIBLE) {
+            return false;
+        }
+        boolean supported = (v instanceof ImageView) || (v instanceof TextView);
+        if (!supported) {
+            return false;
+        }
+        int w = v.getWidth(), h = v.getHeight();
+        if (w < 8 || h < 8 || w > 320 || h > 180) {
+            return false;
+        }
+        int[] loc = new int[2];
+        v.getLocationOnScreen(loc);
+        if (loc[1] < -8 || loc[1] > 220) {
+            return false;
+        }
+        int screenW = v.getResources().getDisplayMetrics().widthPixels;
+        // 只取右侧系统图标区；0.55 可排除中间的 hotspot/通知图标胶囊。
+        if (loc[0] < screenW * 0.55f) {
+            return false;
+        }
+        if (v instanceof TextView) {
+            CharSequence text = ((TextView) v).getText();
+            if (TextUtils.isEmpty(text) || looksLikeClockText(text) || isDateLikeText(text)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<View> statusIconList() {
+        List<View> list = new ArrayList<View>();
+        int[] loc = new int[2];
+        for (View v : STATUS_ICON_VIEWS) {
+            if (v == null || !v.isAttachedToWindow() || v.getVisibility() != View.VISIBLE) {
+                continue;
+            }
+            v.getLocationOnScreen(loc);
+            // 元素被移出状态栏（通知面板展开 / 图标撤掉）时不再参与。
+            if (loc[1] < -8 || loc[1] > 220) {
+                continue;
+            }
+            list.add(v);
+        }
+        Collections.sort(list, (a, b) -> {
+            int[] la = new int[2], lb = new int[2];
+            a.getLocationOnScreen(la);
+            b.getLocationOnScreen(lb);
+            return Integer.compare(la[0], lb[0]);
+        });
+        return list;
+    }
+
+    /** 绘制层负责整排过渡；ImageView 额外保留持久 tint，保证电池等自绘图标也能跟随。 */
+    private static boolean tintStatusIcon(View v, int color) {
+        if (v instanceof ImageView) {
+            ImageView iv = (ImageView) v;
+            iv.setImageTintList(ColorStateList.valueOf(color));
+            iv.setColorFilter(color, PorterDuff.Mode.SRC_IN);
+            return true;
+        }
+        return v instanceof TextView;
+    }
+
+    /** 关闭时重新采集当前图标并清掉持久 tint + 绘制色表，恢复系统原色。 */
+    private static void restoreStatusIconTints(Context ctx) {
+        TextView clock = sClockView;
+        if (clock != null && clock.getRootView() instanceof ViewGroup) {
+            STATUS_ICON_VIEWS.clear();
+            collectStatusIcons((ViewGroup) clock.getRootView());
+            for (View v : STATUS_ICON_VIEWS) {
+                if (v instanceof ImageView) {
+                    ImageView iv = (ImageView) v;
+                    iv.setImageTintList(null);
+                    iv.setColorFilter(null);
+                }
+            }
+        }
+        STATUS_ICON_TINTED.clear();
+        STATUS_ICON_DRAW_COLORS.clear();
+    }
+
+    private static String statusIconResName(View v) {
+        try {
+            int id = v.getId();
+            if (id != View.NO_ID) {
+                return v.getResources().getResourceEntryName(id);
+            }
+        } catch (Throwable ignored) {
+        }
+        return "?";
+    }
+
+    /** 测试包诊断：元素类名 / 资源名 / 坐标 / 类型 / 采样 t / 是否成功上色。 */
+    private static org.json.JSONObject statusIconDiagnosticJson() {
+        org.json.JSONObject o = new org.json.JSONObject();
+        // 诊断时立刻按当前可见图标重采一次，避免只包含进程启动瞬间的旧快照。
+        if (sStatusIconGradientOn) {
+            applyStatusIconGradientFromClock();
+        }
+        List<View> icons = statusIconList();
+        try {
+            o.put("switch", sStatusIconGradientOn);
+        o.put("drawHooked", sStatusIconDrawHooked);
+        o.put("drawMapped", STATUS_ICON_DRAW_COLORS.size());
+        o.put("drawHit", sStatusIconDrawHitCount);
+            o.put("captured", icons.size());
+            org.json.JSONArray arr = new org.json.JSONArray();
+            int[] loc = new int[2];
+            int rowLeft = Integer.MAX_VALUE, rowRight = Integer.MIN_VALUE;
+            for (View v : icons) {
+                v.getLocationOnScreen(loc);
+                rowLeft = Math.min(rowLeft, loc[0]);
+                rowRight = Math.max(rowRight, loc[0] + v.getWidth());
+            }
+            for (View v : icons) {
+                org.json.JSONObject item = new org.json.JSONObject();
+                v.getLocationOnScreen(loc);
+                float t = rowRight > rowLeft
+                        ? ((loc[0] + v.getWidth() / 2f) - rowLeft) / (float) (rowRight - rowLeft)
+                        : 0f;
+                item.put("res", statusIconResName(v));
+                item.put("cls", v.getClass().getName());
+                item.put("x", loc[0]);
+                item.put("y", loc[1]);
+                item.put("w", v.getWidth());
+                item.put("h", v.getHeight());
+                item.put("type", v instanceof ImageView ? "image"
+                        : (v instanceof TextView ? "text" : "custom"));
+                item.put("t", Math.round(Math.max(0f, Math.min(1f, t)) * 100f) / 100f);
+                item.put("tinted", STATUS_ICON_TINTED.contains(v));
+                item.put("text", v instanceof TextView
+                        ? String.valueOf(((TextView) v).getText()) : "");
+                arr.put(item);
+            }
+            o.put("items", arr);
+        } catch (Throwable t) {
+            try {
+                o.put("error", String.valueOf(t));
+            } catch (Throwable ignored) {
+            }
+        }
+        return o;
     }
 }

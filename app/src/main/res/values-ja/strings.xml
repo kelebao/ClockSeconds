@@ -228,4 +228,7 @@
     <string name="widget_off_hint">ClockSeconds 設定で「ホーム画面の時計ウィジェット」をオンにしてください</string>
     <string name="settings_desktop_widget_add">ウィジェットを再追加</string>
     <string name="settings_desktop_widget_add_hint">No add dialog? Long-press an empty spot on the home screen, then choose Widgets and ClockSeconds Time.</string>
+    <!-- vc401：状态栏图标整排渐变开关 -->
+    <string name="settings_status_icon_gradient_title">Tint status bar icons</string>
+    <string name="settings_status_icon_gradient_desc">When on, right-side status bar icons follow the clock color as one left-to-right row; icons are re-ordered automatically.</string>
 </resources>

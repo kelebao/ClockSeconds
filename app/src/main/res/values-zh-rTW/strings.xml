@@ -228,4 +228,7 @@
     <string name="widget_off_hint">請在 Clock Seconds 設定中開啟「桌面時間元件」</string>
     <string name="settings_desktop_widget_add">重新加入小工具</string>
     <string name="settings_desktop_widget_add_hint">未彈出新增框？請長按桌面空白處 → 小工具 → 時間顯秒</string>
+    <!-- vc401：状态栏图标整排渐变开关 -->
+    <string name="settings_status_icon_gradient_title">狀態欄圖標跟隨時間顏色</string>
+    <string name="settings_status_icon_gradient_desc">開啟後，狀態欄右側圖標從左到右整排跟隨時間顏色漸變；圖標增減時自動重排。</string>
 </resources>

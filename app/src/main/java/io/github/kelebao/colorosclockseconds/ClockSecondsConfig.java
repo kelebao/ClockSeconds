@@ -226,6 +226,10 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     public static final String ACTION_SET_QS_CLOCK =
             "io.github.kelebao.colorosclockseconds.action.SET_QS_CLOCK";
 
+    /** vc401：设置页 → SystemUI 写入「状态栏图标跟随时间颜色」开关（{@link #EXTRA_ENABLED}）。 */
+    public static final String ACTION_SET_STATUS_ICON_GRADIENT =
+            "io.github.kelebao.colorosclockseconds.action.SET_STATUS_ICON_GRADIENT";
+
     /** 设置页 → SystemUI 写入「时间后缀」配置（周几 / 时段），
      *  附带 {@link #EXTRA_ENABLED}、{@link #EXTRA_MODE} 与 {@link #EXTRA_MARK_PERIODS}。 */
     public static final String ACTION_SET_MARK =
@@ -842,6 +846,40 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         }
         try {
             Settings.Secure.putInt(resolver, QS_CLOCK_ENABLED_KEY, enabled ? 1 : 0);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    // ==================================================================
+    // 状态栏图标整排渐变（vc401，默认关闭）
+    // ==================================================================
+
+    /**
+     * 状态栏右侧图标是否跟随时间颜色：默认关闭。
+     *
+     * <p>开启后不是把每个图标内部画成渐变，而是按当前可见元素从左到右排在同一条时间色渐变上，
+     * 每个元素取自身中心点对应的纯色；闹钟、网速文字、Wi-Fi、信号、电池增减时自动重排。</p>
+     */
+    public static final String STATUS_ICON_GRADIENT_KEY =
+            "coloros_clock_seconds_status_icon_gradient";
+
+    /** 状态栏图标整排渐变是否开启（默认关闭）。 */
+    public static boolean isStatusIconGradientEnabled(ContentResolver resolver) {
+        try {
+            return resolver != null
+                    && Settings.Secure.getInt(resolver, STATUS_ICON_GRADIENT_KEY, 0) == 1;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 写入「状态栏图标跟随时间颜色」开关。 */
+    public static void setStatusIconGradientEnabled(ContentResolver resolver, boolean enabled) {
+        if (resolver == null) {
+            return;
+        }
+        try {
+            Settings.Secure.putInt(resolver, STATUS_ICON_GRADIENT_KEY, enabled ? 1 : 0);
         } catch (Throwable ignored) {
         }
     }

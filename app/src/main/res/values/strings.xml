@@ -228,4 +228,7 @@ Source code of this module: MIT © kelebao</string>
     <string name="widget_off_hint">Enable “Desktop time widget” in Clock Seconds settings</string>
     <string name="settings_desktop_widget_add">Add widget again</string>
     <string name="settings_desktop_widget_add_hint">No add dialog? Long-press an empty spot on the home screen, then choose Widgets and ClockSeconds Time.</string>
+    <!-- vc401：状态栏图标整排渐变开关 -->
+    <string name="settings_status_icon_gradient_title">状态栏图标跟随时间颜色</string>
+    <string name="settings_status_icon_gradient_desc">开启后，状态栏右侧图标按从左到右整排跟随时间颜色渐变；图标增减时自动重排。</string>
 </resources>

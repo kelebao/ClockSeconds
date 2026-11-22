@@ -1888,6 +1888,8 @@ public final class ModuleSettingsActivity extends Activity {
         card.setPadding(dp(18), dp(16), dp(18), dp(12));
         buildQsClockSection(card);
         card.addView(dashedDivider());
+        buildStatusIconGradientSection(card);
+        card.addView(dashedDivider());
         buildDesktopWidgetSection(card);
         card.addView(dashedDivider());
         buildMarkSection(card);
@@ -2043,6 +2045,52 @@ public final class ModuleSettingsActivity extends Activity {
         Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_QS_CLOCK)
                 .putExtra(ClockSecondsConfig.EXTRA_ENABLED, on ? 1 : 0);
         applyConfig(ClockSecondsConfig.QS_CLOCK_ENABLED_KEY, on ? 1 : 0, intent, ok -> {
+            if (!ok) {
+                toastWriteFailed();
+            }
+        });
+    }
+
+    /** vc401：状态栏右侧图标整排跟随时间颜色，默认关闭；点标题或描述也能切换。 */
+    private void buildStatusIconGradientSection(LinearLayout card) {
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.settings_status_icon_gradient_title);
+        title.setTextSize(15f);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setTextColor(text());
+        titleRow.addView(title);
+
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+        titleRow.addView(spacer);
+
+        Switch sw = new Switch(this);
+        sw.setChecked(ClockSecondsConfig.isStatusIconGradientEnabled(getContentResolver()));
+        styleSwitch(sw);
+        sw.setOnCheckedChangeListener((button, checked) -> applyStatusIconGradientConfig(checked));
+        titleRow.addView(sw);
+        card.addView(titleRow);
+
+        TextView desc = new TextView(this);
+        desc.setText(R.string.settings_status_icon_gradient_desc);
+        desc.setTextSize(11f);
+        desc.setTextColor(text2());
+        desc.setPadding(0, dp(6), 0, 0);
+        card.addView(desc);
+
+        titleRow.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+        desc.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+    }
+
+    /** 写入「状态栏图标跟随时间颜色」开关（SystemUI 持 WRITE_SECURE_SETTINGS 代写）。 */
+    private void applyStatusIconGradientConfig(boolean on) {
+        Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_STATUS_ICON_GRADIENT)
+                .putExtra(ClockSecondsConfig.EXTRA_ENABLED, on ? 1 : 0);
+        applyConfig(ClockSecondsConfig.STATUS_ICON_GRADIENT_KEY, on ? 1 : 0, intent, ok -> {
             if (!ok) {
                 toastWriteFailed();
             }
@@ -4588,6 +4636,36 @@ public final class ModuleSettingsActivity extends Activity {
                     }
                     if (sQsUnrecognizedCandidate(d)) {
                         sb.append("  提示：候选里有未识别的时间控件，请回传 res/cls 补规则。\n");
+                    }
+                }
+                sb.append("\n");
+            }
+
+            // vc401：状态栏右侧图标体检——列出实际抓到的元素、位置、是否成功上色。
+            org.json.JSONObject iconCheck = d.optJSONObject("statusIconCheck");
+            if (iconCheck != null) {
+                sb.append("【状态栏图标体检】\n");
+                sb.append("开关：").append(iconCheck.optBoolean("switch", false) ? "开" : "关")
+                        .append("，抓到 ").append(iconCheck.optInt("captured", 0)).append(" 个元素\n");
+                org.json.JSONArray iconArr = iconCheck.optJSONArray("items");
+                if (iconArr == null || iconArr.length() == 0) {
+                    sb.append("未抓到右侧图标；请确认状态栏时钟已被模块识别。\n");
+                } else {
+                    for (int ii = 0; ii < iconArr.length(); ii++) {
+                        org.json.JSONObject it = iconArr.optJSONObject(ii);
+                        if (it == null) {
+                            continue;
+                        }
+                        sb.append("· ").append(it.optString("res", "?"))
+                                .append(" / ").append(it.optString("cls", "?"))
+                                .append(" @").append(it.optInt("x", 0)).append(",")
+                                .append(it.optInt("y", 0))
+                                .append(" ").append(it.optInt("w", 0)).append("x")
+                                .append(it.optInt("h", 0))
+                                .append("，").append(it.optString("type", "?"))
+                                .append("，t=").append(it.optDouble("t", 0d))
+                                .append("，上色=").append(it.optBoolean("tinted", false) ? "是" : "否")
+                                .append("\n");
                     }
                 }
                 sb.append("\n");
