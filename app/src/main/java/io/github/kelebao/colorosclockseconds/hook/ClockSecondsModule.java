@@ -7167,50 +7167,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         STATUS_ICON_GRAD_W, STATUS_ICON_GRAD_H);
                 Bitmap tinted = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
                 Canvas tc = new Canvas(tinted);
-                boolean keepDetail = isBatteryIcon(v);
-                if (keepDetail) {
-                    // vc433: the battery body, percentage digits and charging bolt are painted
-                    // inside ONE View. The old MULTIPLY left an opaque light-mode green body and a
-                    // black bolt (black x gradient = black). Sample the same shared row gradient
-                    // band used by all other icons at every pixel, then modulate it with the
-                    // original brightness: the body follows the row gradient, digits stay readable,
-                    // and the near-black bolt becomes a darker shade of the same row colour.
-                    int[] srcPx = new int[w * h];
-                    int[] dstPx = new int[w * h];
-                    icon.getPixels(srcPx, 0, w, 0, 0, w, h);
-                    Bitmap band = STATUS_ICON_GRAD_BAND;
-                    boolean boltHit = false;
-                    int boltColour = 0;
-                    for (int by = 0; by < h; by++) {
-                        for (int bx = 0; bx < w; bx++) {
-                            int i = by * w + bx;
-                            int a = (srcPx[i] >>> 24) & 0xff;
-                            if (a < 24) { dstPx[i] = 0; continue; }
-                            int r = (srcPx[i] >> 16) & 0xff;
-                            int g = (srcPx[i] >> 8) & 0xff;
-                            int bl = srcPx[i] & 0xff;
-                            float lum = (0.299f * r + 0.587f * g + 0.114f * bl) / 255f;
-                            float k = 0.48f + 0.52f * lum;
-                            int col = 0;
-                            if (band != null && !band.isRecycled()
-                                    && STATUS_ICON_GRAD_W > 0 && STATUS_ICON_GRAD_H > 0) {
-                                int sx = loc[0] + bx - STATUS_ICON_GRAD_LEFT;
-                                int sy = loc[1] + by - STATUS_ICON_GRAD_TOP;
-                                if (sx >= 0 && sy >= 0 && sx < band.getWidth() && sy < band.getHeight()) {
-                                    col = band.getPixel(sx, sy);
-                                }
-                            }
-                            if (col == 0) col = mappedColor;
-                            int rr = Math.min(255, Math.round(((col >> 16) & 0xff) * k));
-                            int gg = Math.min(255, Math.round(((col >> 8) & 0xff) * k));
-                            int bb = Math.min(255, Math.round((col & 0xff) * k));
-                            dstPx[i] = (a << 24) | (rr << 16) | (gg << 8) | bb;
-                            if ((r < 85 && g < 85 && bl < 85) || k < 0.62f) { boltHit = true; boltColour = col; }
-                        }
-                    }
-                    tinted.setPixels(dstPx, 0, w, 0, 0, w, h);
-                    if (boltHit) STATUS_ICON_BOLT_COLORS.put(v, boltColour);
-                } else if (sh != null) {
+                if (sh != null) {
                     Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
                     fill.setShader(sh);
                     tc.drawRect(0f, 0f, (float) w, (float) h, fill);
