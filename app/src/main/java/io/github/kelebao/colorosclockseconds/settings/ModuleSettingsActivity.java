@@ -4168,7 +4168,9 @@ public final class ModuleSettingsActivity extends Activity {
             String model = safeFileName(Build.MODEL);
             String version = safeFileName(BuildConfig.VERSION_NAME);
             String time = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.getDefault()).format(new Date());
-            String name = "ClockSeconds-" + model + "-" + version + "-" + time + ".txt";
+            // vc430: ClockSeconds-<机型>-vc<versionCode>-<模块版本>-<时间>.txt
+            String name = "ClockSeconds-" + model + "-vc" + BuildConfig.VERSION_CODE
+                    + "-" + version + "-" + time + ".txt";
             ContentValues values = new ContentValues();
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
             values.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
