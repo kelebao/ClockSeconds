@@ -7,6 +7,7 @@ import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -29,10 +30,12 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.provider.MediaStore;
 import android.text.SpannableStringBuilder;
 import android.text.TextPaint;
 import android.text.Spanned;
@@ -73,6 +76,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -337,6 +343,8 @@ public final class ModuleSettingsActivity extends Activity {
     private boolean mDiagPending;
     /** 最近一次诊断的原始 JSON，供「复制诊断结果」一键回传。 */
     private String mDiagJson = "";
+    /** 诊断文件保存后的本地路径，显示在按钮下方。 */
+    private TextView mDiagPathView;
     /** vc361：延迟发诊断广播，留出时间让用户下拉通知栏后再取样。 */
     private Runnable mDiagSendRunnable;
     /** 诊断超时兜底：模块未就绪时避免一直停在「诊断中…」。 */
@@ -4120,30 +4128,73 @@ public final class ModuleSettingsActivity extends Activity {
         mDiagView.setText("点「运行诊断」查看结果。");
         card.addView(mDiagView);
 
-        // 一键复制：用户把诊断结果粘贴到反馈里即可，不必抓 logcat / root。
-        TextView copyBtn = pillButton("复制诊断结果");
+        // 诊断结果直接保存到手机「下载/ClockSeconds」，并显示路径，方便用户找到文件回传。
+        TextView saveBtn = pillButton("下载诊断结果");
         LinearLayout.LayoutParams cpLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cpLp.topMargin = dp(8);
-        copyBtn.setLayoutParams(cpLp);
-        copyBtn.setOnClickListener(v -> {
-            if (mDiagJson.isEmpty()) {
-                Toast.makeText(this, "请先点「运行诊断」", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            try {
-                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                cm.setPrimaryClip(ClipData.newPlainText("ClockSeconds 诊断", mDiagJson));
-                Toast.makeText(this, "诊断结果已复制，可直接粘贴发给我", Toast.LENGTH_SHORT).show();
-            } catch (Throwable t) {
-                Toast.makeText(this, "复制失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
-            }
-        });
-        copyBtn.setClipToOutline(true);
-        mPressTilt.register(copyBtn, 0xFFFFFFFF);
-        card.addView(copyBtn);
+        saveBtn.setLayoutParams(cpLp);
+        saveBtn.setOnClickListener(v -> saveDiagnosticToDownloads());
+        saveBtn.setClipToOutline(true);
+        mPressTilt.register(saveBtn, 0xFFFFFFFF);
+        card.addView(saveBtn);
+
+        mDiagPathView = new TextView(this);
+        mDiagPathView.setTextSize(11f);
+        mDiagPathView.setTextColor(text2());
+        mDiagPathView.setPadding(dp(8), dp(2), dp(8), dp(6));
+        mDiagPathView.setText("诊断文件保存位置：尚未保存");
+        card.addView(mDiagPathView);
 
         root.addView(card);
+    }
+
+    /** vc429：把诊断 JSON 保存到公共 Download/ClockSeconds，文件名=机型+模块版本+时间。 */
+    private static String safeFileName(String s) {
+        if (s == null) return "";
+        StringBuilder b = new StringBuilder();
+        for (char c : s.toCharArray()) {
+            b.append(Character.isLetterOrDigit(c) || c == '-' || c == '_' || c == '.' ? c : '_');
+        }
+        return b.toString();
+    }
+
+    private void saveDiagnosticToDownloads() {
+        if (mDiagJson.isEmpty()) {
+            Toast.makeText(this, "请先点「运行诊断」", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            String model = safeFileName(Build.MODEL);
+            String version = safeFileName(BuildConfig.VERSION_NAME);
+            String time = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.getDefault()).format(new Date());
+            String name = "ClockSeconds-" + model + "-" + version + "-" + time + ".txt";
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+            values.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH,
+                    Environment.DIRECTORY_DOWNLOADS + "/ClockSeconds");
+            values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            ContentResolver cr = getContentResolver();
+            Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) throw new IllegalStateException("无法创建下载文件");
+            OutputStream os = cr.openOutputStream(uri);
+            if (os == null) throw new IllegalStateException("无法写入下载文件");
+            try {
+                os.write(mDiagJson.getBytes("UTF-8"));
+                os.flush();
+            } finally {
+                os.close();
+            }
+            values.clear();
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            cr.update(uri, values, null, null);
+            String path = "内部存储/" + Environment.DIRECTORY_DOWNLOADS + "/ClockSeconds/" + name;
+            if (mDiagPathView != null) mDiagPathView.setText("诊断文件：" + path);
+            Toast.makeText(this, "已保存到下载目录", Toast.LENGTH_SHORT).show();
+        } catch (Throwable t) {
+            Toast.makeText(this, "保存失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
+        }
     }
 
     // ==================================================================
@@ -4706,10 +4757,17 @@ public final class ModuleSettingsActivity extends Activity {
                                 .append(" ").append(it.optInt("w", 0)).append("x")
                                 .append(it.optInt("h", 0))
                                 .append("，").append(it.optString("type", "?"))
+                                .append(it.optBoolean("battery", false) ? "，电池" : "")
                                 .append("，t=").append(it.optDouble("t", 0d))
                                 .append("，上色=").append(it.optBoolean("tinted", false) ? "是" : "否")
                                 .append("\n");
                     }
+                }
+                JSONObject bat = iconCheck.optJSONObject("batteryCheck");
+                if (bat != null) {
+                    sb.append("电池图标：识别 ").append(bat.optInt("count", 0)).append(" 个，已上色 ")
+                            .append(bat.optInt("tinted", 0)).append(" 个；")
+                            .append(bat.optString("hint", "")).append("\n");
                 }
                 sb.append("\n");
             }

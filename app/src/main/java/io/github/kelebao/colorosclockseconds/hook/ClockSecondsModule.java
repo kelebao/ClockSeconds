@@ -7077,13 +7077,27 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      *  replaces body and digits with one color, so the number disappears. Keep the
      *  original luminance and multiply the row gradient over it instead. */
     private static boolean isBatteryIcon(View v) {
+        if (v == null) return false;
         try {
-            String rn = v.getResources().getResourceEntryName(v.getId()).toLowerCase(Locale.ROOT);
-            if (rn.contains("battery")) return true;
-            return v.getClass().getName().toLowerCase(Locale.ROOT).contains("battery");
+            String rn = statusIconResName(v).toLowerCase(Locale.ROOT);
+            if (rn.contains("battery") || rn.contains("batt") || rn.contains("charge")) return true;
         } catch (Throwable ignored) {
-            return false;
         }
+        try {
+            String cn = v.getClass().getName().toLowerCase(Locale.ROOT);
+            if (cn.contains("battery") || cn.contains("batterymeter")
+                    || cn.contains("batteryview") || cn.contains("charge")) return true;
+        } catch (Throwable ignored) {
+        }
+        try {
+            CharSequence cd = v.getContentDescription();
+            if (cd != null) {
+                String d = cd.toString().toLowerCase(Locale.ROOT);
+                if (d.contains("battery") || d.contains("电量") || d.contains("充电")) return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private static void handleStatusIconDraw(XC_MethodHook.MethodHookParam param) {
@@ -7760,6 +7774,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 item.put("h", v.getHeight());
                 item.put("type", v instanceof ImageView ? "image"
                         : (v instanceof TextView ? "text" : "custom"));
+                item.put("battery", isBatteryIcon(v));
                 item.put("t", Math.round(Math.max(0f, Math.min(1f, t)) * 100f) / 100f);
                 item.put("tinted", STATUS_ICON_TINTED.contains(v));
                 Integer sampled = STATUS_ICON_DRAW_COLORS.get(v);
@@ -7772,6 +7787,31 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             for (View vv : icons) {
                 if (STATUS_ICON_TINTED.contains(vv)) tintedN++;
             }
+            org.json.JSONObject batteryCheck = new org.json.JSONObject();
+            int batCount = 0, batTinted = 0;
+            org.json.JSONArray batArr = new org.json.JSONArray();
+            for (int bi = 0; bi < icons.size(); bi++) {
+                View bv = icons.get(bi);
+                if (!isBatteryIcon(bv)) continue;
+                batCount++;
+                boolean bt = STATUS_ICON_TINTED.contains(bv);
+                if (bt) batTinted++;
+                org.json.JSONObject bo = new org.json.JSONObject();
+                bo.put("res", statusIconResName(bv));
+                bo.put("cls", bv.getClass().getName());
+                bo.put("tinted", bt);
+                Integer bc = STATUS_ICON_DRAW_COLORS.get(bv);
+                bo.put("color", bc == null ? "" : String.format(java.util.Locale.US, "#%08X", bc.intValue()));
+                batArr.put(bo);
+            }
+            batteryCheck.put("found", batCount > 0);
+            batteryCheck.put("count", batCount);
+            batteryCheck.put("tinted", batTinted);
+            batteryCheck.put("hint", batCount == 0
+                    ? "未识别到电池图标：请回传 res/cls 补规则"
+                    : (batTinted == batCount ? "电池图标已建立颜色映射" : "电池图标未全部上色"));
+            batteryCheck.put("items", batArr);
+            o.put("batteryCheck", batteryCheck);
             String vd, vh;
             if (!sStatusIconGradientOn) { vd = "off"; vh = "「状态栏图标跟随时间颜色」开关未打开"; }
             else if (icons.isEmpty()) { vd = "no-icons"; vh = "未抓到右侧图标：该机型图标可能不在右侧容器，或状态栏时钟未被识别"; }
