@@ -1,0 +1,67 @@
+# ClockSeconds 出包规范（debug / release 双版本）
+
+适用范围：从 2026-11-23 起，ClockSeconds 每次构建交付都按本规范执行。此文档自包含，不依赖其它模板或外部说明。
+
+## 1. 每次出包必须同时产出两套
+
+每次版本交付必须同时生成并登记 4 个 APK：
+
+| 用途 | 变体 | 包名/applicationId | 固定识别 | 诊断功能 |
+|---|---|---|---|---|
+| debug / 测试抓 bug | API102 / modern | `io.github.kelebao.colorosclockseconds.modern` | versionName 带 `-test.clockprobe` | 全部开启 |
+| debug / 测试抓 bug | legacy | `io.github.kelebao.colorosclockseconds` | versionName 带 `-test.clockprobe` | 全部开启 |
+| release / 正式精简 | API102 / modern | `io.github.kelebao.colorosclockseconds.modern` | versionName 不带 `-test.clockprobe` | 全部关闭 |
+| release / 正式精简 | legacy | `io.github.kelebao.colorosclockseconds` | versionName 不带 `-test.clockprobe` | 全部关闭 |
+
+推荐命名示例（`<vc>` 为 versionCode，`<代号>` 为该版功能代号）：
+
+- `ClockSeconds-vc<vc>-<代号>-test-api102.apk`
+- `ClockSeconds-vc<vc>-<代号>-test-legacy.apk`
+- `ClockSeconds-vc<vc>-<代号>-api102.apk`
+- `ClockSeconds-vc<vc>-<代号>-legacy.apk`
+
+两套包必须基于同一个 versionCode 和同一个基础 versionName；debug 只多 `-test.clockprobe` 后缀。交付时两套都要 present / 说明，不能只给 release 或只给 debug。
+
+## 2. debug / test 包的硬性规则
+
+debug/test 包是给用户或测试人员复现、抓日志、回传诊断用的包，必须满足：
+
+1. `BuildConfig.ENABLE_DIAGNOSTICS = true`（debug buildType 已配置）。
+2. versionName 必须带 `-test.clockprobe`，用户和我在真机上看到这个后缀就能确认是调试包。
+3. 所有诊断、探测、自检、抓 bug 功能只放这里，包括但不限于：
+   - 「诊断与工具」卡片、运行诊断、复制诊断结果；
+   - 时钟探测 / 通知栏时间体检 / QS 诊断；
+   - 状态栏图标体检（元素列表、上色判定、建议）；
+   - 桌面组件自检（刷新心跳、tickCount、服务存活、冻结判定）；
+   - `widgetCheck` 并入诊断 JSON；
+   - 掉色事件记录明细；
+   - 任何后续新增的调试面板、自检字段和抓日志能力。
+4. debug/test 包可以比 release 大，这是预期行为（未混淆、未裁剪、诊断代码完整）。
+5. debug 包沿用与 release 相同的正式签名配置（从 `.secrets/keystore.properties` 注入），否则无法覆盖用户已安装的正式签名包。
+
+## 3. release / 正式包的硬性规则
+
+release 包是面向普通用户的精简包，必须满足：
+
+1. `BuildConfig.ENABLE_DIAGNOSTICS = false`（release buildType 已配置）。
+2. R8 / 代码裁剪 / 资源压缩开启。
+3. versionName 不带 `-test.clockprobe`。
+4. 不显示、不写入、不携带调试诊断能力：运行诊断、复制诊断、时钟探测卡、状态栏图标体检明细、桌面组件自检明细、掉色事件明细、`widgetCheck` 心跳键等，必须从 DEX / 字符串/ UI 中裁掉。
+5. 功能修复本身可以保留（例如组件看门狗、图标刷新修复），但用于抓 bug 的 UI、JSON 字段、日志/计数写盘必须只在 debug 生效。
+6. release 包应明显小于 debug/test 包；这是正常现象，不是漏打功能。
+
+## 4. 构建与验证清单
+
+每次出包按以下顺序验证：
+
+1. 同一版本同时跑 `assembleDebug` 和 `assembleRelease`，两 flavor 都要出包（modern + legacy）。
+2. `testLegacyDebugUnitTest` 与 `check_i18n.py` 必须通过。
+3. 用 `aapt2 dump badging` 核对 debug 包 versionName 带 `-test.clockprobe`，release 包不带。
+4. 真机核对：debug 包能看到「诊断与工具」和更新后的自检字段；release 包看不到诊断/探测卡。
+5. DEX/字符串抽查：debug 包含 `RUN_DIAGNOSTIC` / `buildDiagnostic` / `widgetCheck` / 心跳键；release 这些字符串应为 0 或已被裁剪。
+6. present / 交付时明确标注：哪个是 debug/test（抓 bug 用），哪个是 release（正式精简用）。
+7. 打 git tag、发 GitHub Release、更新 Xposed-Modules-Repo 仍必须先取得用户明确确认；本规范不授权发版。
+
+## 5. 既往问题复盘
+
+vc425 曾把 release 包误称作“测试包”交付：release 包只有 709 KB / 705 KB，因为没有诊断代码；debug/test 包约 1.1 MB，带完整诊断和自检。以后不再这样混用命名：带 `-test.clockprobe` 的才是调试/测试包。
