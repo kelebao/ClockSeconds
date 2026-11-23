@@ -4459,6 +4459,11 @@ public final class ModuleSettingsActivity extends Activity {
         try {
             JSONObject d = new JSONObject(json);
             mDiagJson = json;
+            try {
+                JSONObject merged = new JSONObject(json);
+                merged.put("widgetCheck", io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.healthJson(this));
+                mDiagJson = merged.toString();
+            } catch (Throwable ignored) {}
             StringBuilder sb = new StringBuilder();
             String doneTime = new java.text.SimpleDateFormat("HH:mm:ss",
                     java.util.Locale.getDefault()).format(new java.util.Date());
@@ -4470,6 +4475,15 @@ public final class ModuleSettingsActivity extends Activity {
                     .append(d.optString("brand", "?")).append(" ").append(d.optString("model", "?"))
                     .append(" / Android ").append(d.optInt("sdk", 0)).append("\n");
             sb.append("系统：").append(d.optString("display", "?")).append("\n");
+            try {
+                JSONObject wj = new JSONObject(mDiagJson).optJSONObject("widgetCheck");
+                if (wj != null) {
+                    sb.append("桌面组件：开关").append(wj.optBoolean("enabled", false) ? "开" : "关")
+                            .append("，数量 ").append(wj.optInt("widgets", 0))
+                            .append("，上次刷新 ").append(wj.optLong("lastTickAgo", -1)).append(" 秒前")
+                            .append("，判定 ").append(wj.optString("verdict", "?")).append("\n");
+                }
+            } catch (Throwable ignored) {}
             sb.append("小米系=").append(d.optBoolean("xiaomi", false) ? "是" : "否")
                     .append("，OPlus系=").append(d.optBoolean("oplus", false) ? "是" : "否")
                     .append("，自定义识别名=").append(d.optString("customRule", "无")).append("\n");
@@ -4676,40 +4690,6 @@ public final class ModuleSettingsActivity extends Activity {
             // 冒号对齐体检（vc347）：换机型/字体时冒号可能偏高或偏低，这里直接给出字号与抬升量，
             // vc373：掉色事件记录。快照式体检抓不到沉浸全屏/锁屏/下拉面板里的瞬时掉色，
             // 这里显示最近 50 条「掉色 → 恢复」事件（测试包有明细，正式包只有计数）。
-            // vc423 widget self-check
-            try {
-                org.json.JSONObject wh = io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.healthJson(this);
-                sb.append("\u3010\u684c\u9762\u7ec4\u4ef6\u81ea\u68c0\u3011\n");
-                sb.append("\u5f00\u5173\uff1a").append(wh.optBoolean("enabled", false) ? "\u5f00" : "\u5173")
-                        .append("\uff0c\u684c\u9762\u7ec4\u4ef6\u6570\uff1a").append(wh.optInt("widgets", 0)).append("\n");
-                long ago = wh.optLong("lastTickAgo", -1);
-                if (ago >= 0) {
-                    sb.append("\u4e0a\u6b21\u5237\u65b0\uff1a").append(ago).append(" \u79d2\u524d\uff08")
-                            .append(wh.optString("lastTickHms", "")).append("\uff09\uff0c\u7d2f\u8ba1 ")
-                            .append(wh.optLong("tickCount", 0)).append(" \u6b21\n");
-                } else {
-                    sb.append("\u4e0a\u6b21\u5237\u65b0\uff1a\u4ece\u672a\n");
-                }
-                long aliveAgo = wh.optLong("aliveAgo", -1);
-                sb.append("\u5237\u65b0\u670d\u52a1\uff1a").append(aliveAgo >= 0 && aliveAgo <= 15 ? "\u8fd0\u884c\u4e2d" : "\u672a\u5728\u8fd0\u884c")
-                        .append("\uff1b\u5c4f\u5e55\uff1a").append(wh.optBoolean("screenOn", true) ? "\u4eae" : "\u706d")
-                        .append("\uff1b\u7cbe\u786e\u95f9\u949f\uff1a").append(wh.optBoolean("exactAlarm", true) ? "\u5df2\u6388\u6743" : "\u672a\u6388\u6743")
-                        .append("\uff1b\u7535\u6c60\u4f18\u5316\u767d\u540d\u5355\uff1a").append(wh.optBoolean("ignoreBattery", false) ? "\u5df2\u52a0\u5165" : "\u672a\u52a0\u5165")
-                        .append("\n");
-                String wv = wh.optString("verdict", "");
-                sb.append("\u5224\u5b9a\uff1a");
-                if ("ok".equals(wv)) sb.append("\u6b63\u5e38 \u2713");
-                else if ("disabled".equals(wv)) sb.append("\u7ec4\u4ef6\u5f00\u5173\u672a\u6253\u5f00");
-                else if ("no-widget".equals(wv)) sb.append("\u684c\u9762\u8fd8\u6ca1\u6709\u6dfb\u52a0\u7ec4\u4ef6");
-                else if ("screen-off".equals(wv)) sb.append("\u5c4f\u5e55\u7184\u706d\uff0c\u6682\u505c\u5237\u65b0\uff08\u6b63\u5e38\uff09");
-                else if ("no-exact-alarm".equals(wv)) sb.append("\u26a0 \u672a\u6388\u4e88\u7cbe\u786e\u95f9\u949f\u6743\u9650");
-                else sb.append("\u26a0 \u5237\u65b0\u5df2\u505c\u6b62\uff08\u53ef\u80fd\u88ab\u7cfb\u7edf\u51bb\u7ed3\uff09");
-                sb.append("\n");
-                String wh2 = wh.optString("hint", "");
-                if (!wh2.isEmpty()) sb.append("\u5efa\u8bae\uff1a").append(wh2).append("\n");
-                sb.append("\n");
-            } catch (Throwable ignored) {
-            }
             JSONObject loss = d.optJSONObject("colorLossCheck");
             if (loss != null) {
                 sb.append("【掉色记录】\n");
