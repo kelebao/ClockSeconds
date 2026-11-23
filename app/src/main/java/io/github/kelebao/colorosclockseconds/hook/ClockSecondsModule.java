@@ -258,8 +258,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile Bitmap STATUS_ICON_GRAD_BAND;
     private static boolean sStatusIconDrawHooked;
     private static int sStatusIconDrawHitCount;
-    /** vc428: status bar background is light, so the battery glyph is black. */
-    private static volatile boolean sStatusIconLightBg;
     private static final WeakHashMap<View, ColorStateList> ORIG_STATUS_TEXT_COLORS =
             new WeakHashMap<View, ColorStateList>();
     private static final WeakHashMap<View, ColorStateList> ORIG_STATUS_IMAGE_TINTS =
@@ -7165,24 +7163,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     } else {
                         tint.setColor(mappedColor);
                     }
-                    if (sStatusIconLightBg) {
-                        // vc428: light background => the battery body is black; MULTIPLY would
-                        // leave it black. Colour a masked copy, then SCREEN it over the original
-                        // so the body takes the row colour while white digits stay white.
-                        Bitmap colored = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                        Canvas cc = new Canvas(colored);
-                        cc.drawRect(0f, 0f, (float) w, (float) h, tint);
-                        Paint alphaMask = new Paint(Paint.ANTI_ALIAS_FLAG);
-                        alphaMask.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.DST_IN));
-                        cc.drawBitmap(icon, 0f, 0f, alphaMask);
-                        Paint screen = new Paint(Paint.ANTI_ALIAS_FLAG);
-                        screen.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.SCREEN));
-                        tc.drawBitmap(colored, 0f, 0f, screen);
-                        colored.recycle();
-                    } else {
-                        tint.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.MULTIPLY));
-                        tc.drawRect(0f, 0f, (float) w, (float) h, tint);
-                    }
+                    tint.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.MULTIPLY));
+                    tc.drawRect(0f, 0f, (float) w, (float) h, tint);
                 } else if (sh != null) {
                     Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
                     fill.setShader(sh);
@@ -7407,7 +7389,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         int[] colors = digitColors(clock);
         int sysText = ClockSecondsConfig.getSystemTextColor(
                 ctx.getContentResolver(), Color.WHITE);
-        sStatusIconLightBg = Color.luminance(sysText) < 0.5f;
         int[] stops;
         int start, end;
         if (sGradientOn) {
