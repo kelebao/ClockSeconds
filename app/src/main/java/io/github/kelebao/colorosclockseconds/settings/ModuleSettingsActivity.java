@@ -4771,6 +4771,17 @@ public final class ModuleSettingsActivity extends Activity {
                             .append(bat.optInt("tinted", 0)).append(" 个；")
                             .append(bat.optString("hint", "")).append("\n");
                 }
+                    sb.append("充电闪电：识别 ").append(bat.optInt("bolt", 0)).append(" 个；")
+                            .append(bat.optString("boltHint", "")).append("\n");
+                    org.json.JSONArray batItems = bat.optJSONArray("items");
+                    if (batItems != null) {
+                        for (int bi = 0; bi < batItems.length(); bi++) {
+                            JSONObject bo = batItems.optJSONObject(bi);
+                            if (bo == null || !bo.optBoolean("bolt", false)) continue;
+                            sb.append("  · ").append(bo.optString("res", "?"))
+                                    .append(" 闪电颜色 ").append(bo.optString("boltColor", "")).append("\n");
+                        }
+                    }
                 sb.append("\n");
             }
 

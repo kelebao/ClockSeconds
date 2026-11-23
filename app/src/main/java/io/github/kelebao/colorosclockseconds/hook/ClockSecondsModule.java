@@ -245,6 +245,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** 本轮已成功上色的控件，诊断里区分「抓到了但没上色」。 */
     private static final WeakIdentitySet<View> STATUS_ICON_TINTED = new WeakIdentitySet<View>();
     private static final WeakHashMap<View, Integer> STATUS_ICON_DRAW_COLORS = new WeakHashMap<View, Integer>();
+    /** vc433: charging bolt is painted as near-black pixels inside the battery View.
+     *  Remember the row colour applied there so the diagnostic can prove the bolt is tinted. */
+    private static final WeakHashMap<View, Integer> STATUS_ICON_BOLT_COLORS = new WeakHashMap<View, Integer>();
     private static final Paint STATUS_ICON_LAYER_PAINT = new Paint();
     private static final WeakHashMap<View, Integer> STATUS_ICON_ORIG_TEXT_COLORS = new WeakHashMap<View, Integer>();
     /** vc403：整排共享的色带配置；绘制层按各 View 的 canvas 偏移重建 shader，图标内部也是同一条渐变。 */
@@ -7166,19 +7169,47 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 Canvas tc = new Canvas(tinted);
                 boolean keepDetail = isBatteryIcon(v);
                 if (keepDetail) {
-                    // vc422: battery body / digits / bolt share one View. Keep the original
-                    // pixels (so the number stays readable) and MULTIPLY the row gradient over
-                    // them, tinting the whole battery with the row colour while preserving the
-                    // original light/dark detail of the percentage digits.
-                    tc.drawBitmap(icon, 0f, 0f, null);
-                    Paint tint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    if (sh != null) {
-                        tint.setShader(sh);
-                    } else {
-                        tint.setColor(mappedColor);
+                    // vc433: the battery body, percentage digits and charging bolt are painted
+                    // inside ONE View. The old MULTIPLY left an opaque light-mode green body and a
+                    // black bolt (black x gradient = black). Sample the same shared row gradient
+                    // band used by all other icons at every pixel, then modulate it with the
+                    // original brightness: the body follows the row gradient, digits stay readable,
+                    // and the near-black bolt becomes a darker shade of the same row colour.
+                    int[] srcPx = new int[w * h];
+                    int[] dstPx = new int[w * h];
+                    icon.getPixels(srcPx, 0, w, 0, 0, w, h);
+                    Bitmap band = STATUS_ICON_GRAD_BAND;
+                    boolean boltHit = false;
+                    int boltColour = 0;
+                    for (int by = 0; by < h; by++) {
+                        for (int bx = 0; bx < w; bx++) {
+                            int i = by * w + bx;
+                            int a = (srcPx[i] >>> 24) & 0xff;
+                            if (a < 24) { dstPx[i] = 0; continue; }
+                            int r = (srcPx[i] >> 16) & 0xff;
+                            int g = (srcPx[i] >> 8) & 0xff;
+                            int bl = srcPx[i] & 0xff;
+                            float lum = (0.299f * r + 0.587f * g + 0.114f * bl) / 255f;
+                            float k = 0.48f + 0.52f * lum;
+                            int col = 0;
+                            if (band != null && !band.isRecycled()
+                                    && STATUS_ICON_GRAD_W > 0 && STATUS_ICON_GRAD_H > 0) {
+                                int sx = loc[0] + bx - STATUS_ICON_GRAD_LEFT;
+                                int sy = loc[1] + by - STATUS_ICON_GRAD_TOP;
+                                if (sx >= 0 && sy >= 0 && sx < band.getWidth() && sy < band.getHeight()) {
+                                    col = band.getPixel(sx, sy);
+                                }
+                            }
+                            if (col == 0) col = mappedColor;
+                            int rr = Math.min(255, Math.round(((col >> 16) & 0xff) * k));
+                            int gg = Math.min(255, Math.round(((col >> 8) & 0xff) * k));
+                            int bb = Math.min(255, Math.round((col & 0xff) * k));
+                            dstPx[i] = (a << 24) | (rr << 16) | (gg << 8) | bb;
+                            if ((r < 85 && g < 85 && bl < 85) || k < 0.62f) { boltHit = true; boltColour = col; }
+                        }
                     }
-                    tint.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.MULTIPLY));
-                    tc.drawRect(0f, 0f, (float) w, (float) h, tint);
+                    tinted.setPixels(dstPx, 0, w, 0, 0, w, h);
+                    if (boltHit) STATUS_ICON_BOLT_COLORS.put(v, boltColour);
                 } else if (sh != null) {
                     Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
                     fill.setShader(sh);
@@ -7457,6 +7488,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         STATUS_ICON_GRAD_BAND = bandBmp;
         STATUS_ICON_TINTED.clear();
         STATUS_ICON_DRAW_COLORS.clear();
+        STATUS_ICON_BOLT_COLORS.clear();
         StringBuilder sig = new StringBuilder();
         try {
             for (View v : icons) {
@@ -7721,6 +7753,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         STATUS_ICON_PENDING.clear();
         STATUS_ICON_TINTED.clear();
         STATUS_ICON_DRAW_COLORS.clear();
+        STATUS_ICON_BOLT_COLORS.clear();
         sStatusIconLastSignature = null;
     }
 
@@ -7775,6 +7808,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 item.put("type", v instanceof ImageView ? "image"
                         : (v instanceof TextView ? "text" : "custom"));
                 item.put("battery", isBatteryIcon(v));
+                Integer bolt = STATUS_ICON_BOLT_COLORS.get(v);
+                item.put("bolt", bolt != null);
+                if (bolt != null) item.put("boltColor", String.format(java.util.Locale.US, "#%08X", bolt.intValue()));
                 item.put("t", Math.round(Math.max(0f, Math.min(1f, t)) * 100f) / 100f);
                 item.put("tinted", STATUS_ICON_TINTED.contains(v));
                 Integer sampled = STATUS_ICON_DRAW_COLORS.get(v);
@@ -7788,7 +7824,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 if (STATUS_ICON_TINTED.contains(vv)) tintedN++;
             }
             org.json.JSONObject batteryCheck = new org.json.JSONObject();
-            int batCount = 0, batTinted = 0;
+            int batCount = 0, batTinted = 0, batBolt = 0;
             org.json.JSONArray batArr = new org.json.JSONArray();
             for (int bi = 0; bi < icons.size(); bi++) {
                 View bv = icons.get(bi);
@@ -7800,6 +7836,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 bo.put("res", statusIconResName(bv));
                 bo.put("cls", bv.getClass().getName());
                 bo.put("tinted", bt);
+                Integer bcol = STATUS_ICON_BOLT_COLORS.get(bv);
+                String bres = statusIconResName(bv);
+                boolean chargeByRes = bres != null && (bres.toLowerCase(java.util.Locale.ROOT).contains("charge")
+                        || bres.toLowerCase(java.util.Locale.ROOT).contains("bolt"));
+                if (bcol == null && chargeByRes) {
+                    Integer mappedBolt = STATUS_ICON_DRAW_COLORS.get(bv);
+                    if (mappedBolt != null) bcol = mappedBolt;
+                }
+                bo.put("bolt", bcol != null);
+                bo.put("boltColor", bcol == null ? "" : String.format(java.util.Locale.US, "#%08X", bcol.intValue()));
+                if (bcol != null) batBolt++;
                 Integer bc = STATUS_ICON_DRAW_COLORS.get(bv);
                 bo.put("color", bc == null ? "" : String.format(java.util.Locale.US, "#%08X", bc.intValue()));
                 batArr.put(bo);
@@ -7807,9 +7854,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             batteryCheck.put("found", batCount > 0);
             batteryCheck.put("count", batCount);
             batteryCheck.put("tinted", batTinted);
+            batteryCheck.put("bolt", batBolt);
             batteryCheck.put("hint", batCount == 0
                     ? "未识别到电池图标：请回传 res/cls 补规则"
                     : (batTinted == batCount ? "电池图标已建立颜色映射" : "电池图标未全部上色"));
+            batteryCheck.put("boltHint", batBolt > 0
+                    ? "充电闪电已跟随整排渐变上色" : "未检测到充电闪电像素（可能未在充电）");
             batteryCheck.put("items", batArr);
             o.put("batteryCheck", batteryCheck);
             String vd, vh;
