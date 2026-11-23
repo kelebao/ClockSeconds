@@ -7166,17 +7166,25 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 Canvas tc = new Canvas(tinted);
                 boolean keepDetail = isBatteryIcon(v);
                 if (keepDetail) {
-                    // vc422: battery body / digits / bolt share one View. Keep the original
-                    // pixels (so the number stays readable) and MULTIPLY the row gradient over
-                    // them, tinting the whole battery with the row colour while preserving the
-                    // original light/dark detail of the percentage digits.
-                    tc.drawBitmap(icon, 0f, 0f, null);
+                    // vc432: battery body / digits / bolt share one View. Plain MULTIPLY over
+                    // the original pixels only darkens per channel, so a saturated system
+                    // battery (light mode green fill) keeps its green hue instead of taking the
+                    // row colour. Desaturate the original first (luminance only), then MULTIPLY
+                    // the row gradient: hue comes from the row, brightness/contrast still come
+                    // from the original pixels so the percentage digits and bolt stay visible.
+                    Paint gray = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    gray.setColorFilter(new android.graphics.ColorMatrixColorFilter(
+                            new android.graphics.ColorMatrix(new float[]{
+                                    0.299f, 0.587f, 0.114f, 0f, 0f,
+                                    0.299f, 0.587f, 0.114f, 0f, 0f,
+                                    0.299f, 0.587f, 0.114f, 0f, 0f,
+                                    0f, 0f, 0f, 1f, 0f
+                            })));
+                    tc.drawBitmap(icon, 0f, 0f, gray);
+                    // vc432: a battery is a solid block, so a diagonal row shader would split it
+                    // into two colour wedges. Use the single row colour sampled at its centre.
                     Paint tint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    if (sh != null) {
-                        tint.setShader(sh);
-                    } else {
-                        tint.setColor(mappedColor);
-                    }
+                    tint.setColor(mappedColor);
                     tint.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.MULTIPLY));
                     tc.drawRect(0f, 0f, (float) w, (float) h, tint);
                 } else if (sh != null) {
