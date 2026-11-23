@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 434
-        versionName = "1.3.7-battrow"
+        versionCode = 435
+        versionName = "1.3.8-weatherwidget"
     }
 
     signingConfigs {

@@ -1,0 +1,226 @@
+package io.github.kelebao.colorosclockseconds.settings;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.Window;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.RemoteViews;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+import io.github.kelebao.colorosclockseconds.R;
+import io.github.kelebao.colorosclockseconds.widget.WeatherClockWidgetProvider;
+import io.github.kelebao.colorosclockseconds.widget.WeatherFetcher;
+
+/** vc435：天气组件的定位授权 / 预览页。只有系统定位，没有城市手选。 */
+public class WeatherWidgetActivity extends Activity {
+    private static final int REQ_LOCATION = 4301;
+    private static final long LOCATE_TIMEOUT_MS = 10_000L;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private TextView statusView;
+    private FrameLayout cardHolder;
+    private LocationManager locationManager;
+    private LocationListener activeListener;
+    private final Runnable locateTimeout = () -> {
+        stopLocationUpdates();
+        statusView.setText(R.string.weather_widget_failed);
+        redrawPreview();
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        setContentView(R.layout.activity_weather_widget);
+        statusView = findViewById(R.id.weather_preview_status);
+        cardHolder = findViewById(R.id.weather_preview_card_holder);
+        Button locate = findViewById(R.id.weather_preview_locate);
+        Button refresh = findViewById(R.id.weather_preview_refresh);
+        locate.setOnClickListener(v -> requestLocation());
+        refresh.setOnClickListener(v -> {
+            if (!WeatherFetcher.hasLocation(this)) {
+                requestLocation();
+                return;
+            }
+            statusView.setText(R.string.weather_widget_locating);
+            WeatherFetcher.fetchIfNeeded(this, true, this::redrawPreview);
+        });
+        locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        redrawPreview();
+        if (getIntent() != null
+                && getIntent().getBooleanExtra(WeatherClockWidgetProvider.EXTRA_REQUEST_LOCATION, false)) {
+            requestLocation();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacks(locateTimeout);
+        stopLocationUpdates();
+        super.onDestroy();
+    }
+
+    private boolean hasPermission() {
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void requestLocation() {
+        if (!hasPermission()) {
+            requestPermissions(new String[]{
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+            }, REQ_LOCATION);
+            return;
+        }
+        locateNow();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQ_LOCATION) return;
+        if (hasPermission()) {
+            locateNow();
+        } else {
+            Toast.makeText(this, R.string.weather_widget_failed, Toast.LENGTH_SHORT).show();
+            statusView.setText(R.string.weather_widget_failed);
+        }
+    }
+
+    private void locateNow() {
+        if (locationManager == null || !hasPermission()) {
+            statusView.setText(R.string.weather_widget_failed);
+            return;
+        }
+        statusView.setText(R.string.weather_widget_locating);
+        Location best = null;
+        for (String provider : new String[]{
+                LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER}) {
+            try {
+                Location candidate = locationManager.getLastKnownLocation(provider);
+                if (candidate != null && (best == null
+                        || candidate.getTime() > best.getTime())) best = candidate;
+            } catch (Throwable ignored) {
+            }
+        }
+        if (best != null) {
+            onLocated(best);
+            return;
+        }
+        stopLocationUpdates();
+        activeListener = new LocationListener() {
+            @Override public void onLocationChanged(Location location) { onLocated(location); }
+            @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
+            @Override public void onProviderEnabled(String provider) {}
+            @Override public void onProviderDisabled(String provider) {}
+        };
+        try {
+            String provider = locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+                    ? LocationManager.NETWORK_PROVIDER : LocationManager.GPS_PROVIDER;
+            locationManager.requestSingleUpdate(provider, activeListener, Looper.getMainLooper());
+            handler.removeCallbacks(locateTimeout);
+            handler.postDelayed(locateTimeout, LOCATE_TIMEOUT_MS);
+        } catch (Throwable t) {
+            stopLocationUpdates();
+            statusView.setText(R.string.weather_widget_failed);
+        }
+    }
+
+    private void stopLocationUpdates() {
+        handler.removeCallbacks(locateTimeout);
+        if (locationManager != null && activeListener != null) {
+            try { locationManager.removeUpdates(activeListener); } catch (Throwable ignored) {}
+            activeListener = null;
+        }
+    }
+
+    private void onLocated(Location location) {
+        if (location == null) return;
+        stopLocationUpdates();
+        WeatherFetcher.prefs(this).edit()
+                .putString(WeatherFetcher.KEY_LAT, String.valueOf(location.getLatitude()))
+                .putString(WeatherFetcher.KEY_LON, String.valueOf(location.getLongitude()))
+                .putLong(WeatherFetcher.KEY_LOCATED_AT, System.currentTimeMillis())
+                .apply();
+        statusView.setText(R.string.weather_widget_locating);
+        WeatherFetcher.fetchIfNeeded(this, true, this::redrawPreview);
+        WeatherClockWidgetProvider.refreshAll(this);
+    }
+
+    /** 用组件自己的 RemoteViews 渲染同一张卡片，预览与实际桌面效果同源。 */
+    private void redrawPreview() {
+        if (isFinishing() || cardHolder == null) return;
+        int widthPx = cardHolder.getWidth();
+        if (widthPx <= 0) {
+            widthPx = getResources().getDisplayMetrics().widthPixels
+                    - Math.round(40 * getResources().getDisplayMetrics().density);
+        }
+        float density = getResources().getDisplayMetrics().density;
+        int heightPx = Math.round(widthPx * 0.47f);
+        try {
+            RemoteViews views = WeatherClockWidgetProvider.buildViews(this,
+                    Math.round(widthPx / density), Math.round(heightPx / density));
+            View card = views.apply(this, new FrameLayout(this));
+            int wSpec = View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY);
+            int hSpec = View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY);
+            card.measure(wSpec, hSpec);
+            card.layout(0, 0, card.getMeasuredWidth(), card.getMeasuredHeight());
+            Bitmap bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888);
+            card.draw(new Canvas(bitmap));
+            ImageView image = new ImageView(this);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            image.setImageBitmap(bitmap);
+            image.setLayoutParams(new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            cardHolder.removeAllViews();
+            cardHolder.addView(image);
+        } catch (Throwable ignored) {
+            // 预览失败不影响定位与组件刷新；状态文字仍会显示。
+        }
+        updateStatus();
+    }
+
+    private void updateStatus() {
+        if (statusView == null) return;
+        if (!WeatherFetcher.hasLocation(this)) {
+            statusView.setText(R.string.weather_widget_get_location);
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        long locatedAt = WeatherFetcher.prefs(this).getLong(WeatherFetcher.KEY_LOCATED_AT, 0L);
+        if (locatedAt > 0) {
+            sb.append(getString(R.string.weather_widget_updated,
+                    new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date(locatedAt))));
+        }
+        String error = WeatherFetcher.error(this);
+        if (error != null && error.length() > 0) {
+            if (sb.length() > 0) sb.append("\n");
+            sb.append(getString(R.string.weather_widget_failed)).append(": ").append(error);
+        }
+        statusView.setText(sb.length() > 0 ? sb.toString()
+                : getString(R.string.weather_widget_locating));
+    }
+}

@@ -363,14 +363,14 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     }
 
     /** 渲染参数：渐变端点与方向严格照模块侧解析，避免组件与状态栏各算一套。 */
-    private static final class Look {
+    static final class Look {
         boolean gradient;
         int[] stops;
         int dir;
         int[] mono;
     }
 
-    private static Look buildLook(Context context) {
+    static Look buildLook(Context context) {
         Look look = new Look();
         android.content.ContentResolver cr = context.getContentResolver();
         int sysText = ClockSecondsConfig.getSystemTextColor(cr, DEFAULT_TEXT);

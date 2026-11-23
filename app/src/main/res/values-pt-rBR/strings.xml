@@ -226,4 +226,15 @@ Código-fonte deste módulo: MIT © kelebao</string>
     <!-- vc401：状态栏图标整排渐变开关 -->
     <string name="settings_status_icon_gradient_title">Tint status bar icons</string>
     <string name="settings_status_icon_gradient_desc">When on, right-side status bar icons follow the clock color as one left-to-right row; icons are re-ordered automatically.</string>
+    <string name="weather_widget_label">Weather Clock</string>
+    <string name="weather_widget_desc">Weather clock synced with the status bar gradient</string>
+    <string name="weather_widget_get_location">Get location →</string>
+    <string name="weather_widget_locating">Locating…</string>
+    <string name="weather_widget_failed">Weather unavailable, tap to retry</string>
+    <string name="weather_widget_today">Today</string>
+    <string name="weather_widget_next24">Next 24 hours</string>
+    <string name="weather_widget_pm25">Current weather · PM2.5 μg/m³</string>
+    <string name="weather_widget_updated">Updated %1$s</string>
+    <string name="weather_preview_title">Weather widget preview</string>
+    <string name="weather_preview_refresh">Refresh weather</string>
 </resources>

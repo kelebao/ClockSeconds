@@ -16,6 +16,10 @@
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- vc435：天气组件需要运行时定位（系统定位，无城市手选） -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
     <!-- 安全加固（F1）：SystemUI 内注册的配置接收器要求发送方持有本 signature 级权限。
          设置页 / 磁贴与本模块同签名，天然持有；其它已安装 App 无此签名 → 无法广播代写
          Secure/Global（开关显秒、改识别名、改小时色、置 AUTO_TIME）。 -->
@@ -55,6 +59,12 @@
             android:name=".settings.AdvancedSettingsActivity"
             android:exported="false"
             android:label="@string/settings_advanced_title" />
+
+        <!-- vc435：天气组件定位授权 / 卡片预览页（无 intent-filter，仅由组件和桌面入口显式调用） -->
+        <activity
+            android:name=".settings.WeatherWidgetActivity"
+            android:exported="true"
+            android:label="@string/weather_widget_label" />
 
         <!-- 下拉通知栏磁贴：一键切换状态栏显秒。图标/文案来自应用资源。 -->
         <service
@@ -98,6 +108,22 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/desktop_clock_widget_info" />
+        </receiver>
+
+        <!-- 桌面天气组件（04 状态栏渐变联动 · 虚线版）：默认可用，用户从桌面组件选择器添加 -->
+        <receiver
+            android:name=".widget.WeatherClockWidgetProvider"
+            android:exported="false"
+            android:label="@string/weather_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.USER_UNLOCKED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/weather_clock_widget_info" />
         </receiver>
 
         <service

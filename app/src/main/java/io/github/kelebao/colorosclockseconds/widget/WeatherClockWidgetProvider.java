@@ -1,0 +1,472 @@
+package io.github.kelebao.colorosclockseconds.widget;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.DashPathEffect;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.os.Build;
+import android.os.Bundle;
+import android.text.TextPaint;
+import android.util.TypedValue;
+import android.view.View;
+import android.widget.RemoteViews;
+import android.widget.TextView;
+
+import io.github.kelebao.colorosclockseconds.GradientTextSpan;
+import io.github.kelebao.colorosclockseconds.R;
+import io.github.kelebao.colorosclockseconds.settings.WeatherWidgetActivity;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
+
+/**
+ * vc435：04「状态栏渐变联动 · 虚线版」天气时钟组件。
+ *
+ * 时间/日期位图走状态栏同一套 {@code DesktopClockWidgetProvider.buildLook} + GradientTextSpan；
+ * 没有 ViewFlipper、没有整行动画（Nubia 整行被顶飞的根因）。虚线用 DashPathEffect 画到位图，
+ * 右侧 24 小时曲线同样画到位图，RemoteViews 只负责安放。
+ */
+public class WeatherClockWidgetProvider extends AppWidgetProvider {
+    public static final String ACTION_TICK =
+            "io.github.kelebao.colorosclockseconds.widget.WEATHER_TICK";
+    public static final String ACTION_WEATHER_FETCH =
+            "io.github.kelebao.colorosclockseconds.widget.WEATHER_FETCH";
+    public static final String EXTRA_REQUEST_LOCATION =
+            "io.github.kelebao.colorosclockseconds.widget.EXTRA_REQUEST_LOCATION";
+
+    private static final int RC_TICK = 2101;
+    private static final int RC_FETCH = 2102;
+    private static final int RC_OPEN = 2103;
+    private static final long FETCH_INTERVAL_MS = 30L * 60L * 1000L;
+
+    private static final String[] LUNAR_MONTHS = {
+            "正", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"
+    };
+    private static final String[] LUNAR_DAYS = {
+            "初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十",
+            "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十",
+            "廿一", "廿二", "廿三", "廿四", "廿五", "廿六", "廿七", "廿八", "廿九", "三十"
+    };
+
+    private static ComponentName component(Context context) {
+        return new ComponentName(context, WeatherClockWidgetProvider.class);
+    }
+
+    private static int[] ids(Context context) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        return manager == null ? new int[0] : manager.getAppWidgetIds(component(context));
+    }
+
+    /** 组件被 Launcher 添加、尺寸变化、系统广播或闹钟到点，都走同一条渲染路径。 */
+    @Override
+    public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
+        for (int id : appWidgetIds) updateOne(context, manager, id, null);
+        scheduleTick(context);
+        scheduleFetch(context);
+    }
+
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager,
+                                          int appWidgetId, Bundle newOptions) {
+        updateOne(context, manager, appWidgetId, newOptions);
+    }
+
+    @Override
+    public void onEnabled(Context context) {
+        super.onEnabled(context);
+        WeatherFetcher.fetchIfNeeded(context, false);
+        scheduleFetch(context);
+    }
+
+    @Override
+    public void onDisabled(Context context) {
+        cancelTick(context);
+        cancelFetch(context);
+        super.onDisabled(context);
+    }
+
+    @Override
+    public void onDeleted(Context context, int[] appWidgetIds) {
+        super.onDeleted(context, appWidgetIds);
+        if (ids(context).length == 0) {
+            cancelTick(context);
+            cancelFetch(context);
+        }
+    }
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        String action = intent == null ? null : intent.getAction();
+        if (ACTION_TICK.equals(action)) {
+            refreshAll(context);
+            scheduleTick(context);
+        } else if (ACTION_WEATHER_FETCH.equals(action)) {
+            WeatherFetcher.fetchIfNeeded(context, false);
+            scheduleFetch(context);
+        } else if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
+                || Intent.ACTION_BOOT_COMPLETED.equals(action)
+                || Intent.ACTION_USER_UNLOCKED.equals(action)) {
+            refreshAll(context);
+            WeatherFetcher.fetchIfNeeded(context, false);
+            scheduleFetch(context);
+        }
+        super.onReceive(context, intent);
+    }
+
+    /** 抓取成功 / 定位保存后由外部调用：重绘当前所有天气组件。 */
+    public static void refreshAll(Context context) {
+        if (context == null) return;
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        if (manager == null) return;
+        int[] all = ids(context);
+        for (int id : all) updateOne(context, manager, id, null);
+        if (all.length > 0) {
+            scheduleTick(context);
+        } else {
+            cancelTick(context);
+            cancelFetch(context);
+        }
+    }
+
+    // ---------------- 闹钟：秒针 RTC 自续，天气 RTC_WAKEUP 30 分钟 ----------------
+
+    private static PendingIntent tickPending(Context context) {
+        Intent i = new Intent(context, WeatherClockWidgetProvider.class).setAction(ACTION_TICK);
+        return PendingIntent.getBroadcast(context, RC_TICK, i, flags());
+    }
+
+    private static int flags() {
+        int f = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) f |= PendingIntent.FLAG_IMMUTABLE;
+        return f;
+    }
+
+    private static void scheduleTick(Context context) {
+        if (ids(context).length == 0) return;
+        AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarms == null) return;
+        long now = System.currentTimeMillis();
+        long at = now + io.github.kelebao.colorosclockseconds.ClockSecondsConfig.delayToNextSecond(now);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarms.canScheduleExactAlarms()) {
+                alarms.set(AlarmManager.RTC, at, tickPending(context));
+            } else {
+                alarms.setExact(AlarmManager.RTC, at, tickPending(context));
+            }
+        } catch (SecurityException ignored) {
+            alarms.set(AlarmManager.RTC, at, tickPending(context));
+        }
+    }
+
+    private static void cancelTick(Context context) {
+        AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarms != null) alarms.cancel(tickPending(context));
+    }
+
+    private static PendingIntent fetchPending(Context context) {
+        Intent i = new Intent(context, WeatherClockWidgetProvider.class).setAction(ACTION_WEATHER_FETCH);
+        return PendingIntent.getBroadcast(context, RC_FETCH, i, flags());
+    }
+
+    private static void scheduleFetch(Context context) {
+        AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarms == null) return;
+        long at = System.currentTimeMillis() + FETCH_INTERVAL_MS;
+        alarms.setInexactRepeating(AlarmManager.RTC_WAKEUP, at, FETCH_INTERVAL_MS, fetchPending(context));
+    }
+
+    private static void cancelFetch(Context context) {
+        AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarms != null) alarms.cancel(fetchPending(context));
+    }
+
+    // ---------------- 渲染 ----------------
+
+    private static void updateOne(Context context, AppWidgetManager manager, int id, Bundle options) {
+        try {
+            int[] size = sizeDp(manager, id, options);
+            RemoteViews views = buildViews(context, size[0], size[1]);
+            manager.updateAppWidget(id, views);
+        } catch (Throwable ignored) {
+            // 单个组件渲染失败不能拖垮其余组件；下一秒 tick 会重试。
+        }
+    }
+
+    public static RemoteViews buildViews(Context context, int widthDp, int heightDp) {
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_weather_clock);
+        Intent open = new Intent(context, WeatherWidgetActivity.class);
+        views.setOnClickPendingIntent(R.id.widget_weather_root,
+                PendingIntent.getActivity(context, RC_OPEN, open, flags()));
+        Intent locate = new Intent(context, WeatherWidgetActivity.class)
+                .putExtra(EXTRA_REQUEST_LOCATION, true);
+        views.setOnClickPendingIntent(R.id.widget_weather_hint,
+                PendingIntent.getActivity(context, RC_OPEN + 1, locate, flags()));
+
+        float density = context.getResources().getDisplayMetrics().density;
+        float scale = Math.max(0.75f, Math.min(1.45f, widthDp / 320f));
+        DesktopClockWidgetProvider.Look look = DesktopClockWidgetProvider.buildLook(context);
+
+        long now = System.currentTimeMillis();
+        Date date = new Date(now);
+        String monthText = new SimpleDateFormat("yyyy年M月", Locale.getDefault()).format(date);
+        String hms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(date);
+        String dayText = new SimpleDateFormat("d", Locale.US).format(date);
+        String weekday = new SimpleDateFormat("EEE", Locale.getDefault()).format(date);
+        String lunar = lunarText(now);
+
+        int innerWpx = Math.max(120, Math.round((widthDp - 34f) * density));
+        int innerHpx = Math.max(80, Math.round((heightDp - 28f) * density));
+        float monthSize = 13f * scale * density;
+        float daySize = 40f * scale * density;
+        float timeSize = 22f * scale * density;
+        views.setImageViewBitmap(R.id.widget_weather_month,
+                textBitmap(context, monthText, monthSize, look, innerWpx));
+        views.setImageViewBitmap(R.id.widget_weather_day,
+                textBitmap(context, dayText, daySize, look, Math.round(innerWpx * 0.62f)));
+        views.setImageViewBitmap(R.id.widget_weather_time,
+                textBitmap(context, hms, timeSize, look, innerWpx));
+        views.setTextViewText(R.id.widget_weather_weekday, weekday);
+        views.setTextViewText(R.id.widget_weather_lunar, lunar);
+        views.setTextViewTextSize(R.id.widget_weather_weekday, TypedValue.COMPLEX_UNIT_SP, 12f * scale);
+        views.setTextViewTextSize(R.id.widget_weather_lunar, TypedValue.COMPLEX_UNIT_SP, 11f * scale);
+        views.setImageViewBitmap(R.id.widget_weather_divider, dashedDivider(density, innerHpx));
+
+        JSONObject cache = WeatherFetcher.cache(context);
+        boolean located = WeatherFetcher.hasLocation(context);
+        if (cache == null) {
+            views.setViewVisibility(R.id.widget_weather_body, View.GONE);
+            views.setViewVisibility(R.id.widget_weather_hint, View.VISIBLE);
+            views.setTextViewText(R.id.widget_weather_hint, context.getString(
+                    located ? R.string.weather_widget_failed : R.string.weather_widget_get_location));
+            views.setTextViewTextSize(R.id.widget_weather_hint,
+                    TypedValue.COMPLEX_UNIT_SP, 12f * scale);
+            return views;
+        }
+        views.setViewVisibility(R.id.widget_weather_body, View.VISIBLE);
+        views.setViewVisibility(R.id.widget_weather_hint, View.GONE);
+
+        double temp = cache.optDouble("temp", Double.NaN);
+        int humidity = cache.optInt("humidity", -1);
+        int code = cache.optInt("code", -1);
+        double pm25 = cache.optDouble("pm25", -1);
+        views.setTextViewText(R.id.widget_weather_temp,
+                Double.isNaN(temp) ? "--°" : Math.round(temp) + "°");
+        views.setTextViewText(R.id.widget_weather_humidity,
+                humidity >= 0 ? humidity + "%" : "");
+        String condition = WeatherFetcher.conditionLabel(code);
+        if (pm25 >= 0) condition += " · PM2.5 " + Math.round(pm25);
+        views.setTextViewText(R.id.widget_weather_cond, condition);
+        views.setTextViewTextSize(R.id.widget_weather_temp, TypedValue.COMPLEX_UNIT_SP, 18f * scale);
+        views.setTextViewTextSize(R.id.widget_weather_cond, TypedValue.COMPLEX_UNIT_SP, 9f * scale);
+        views.setTextViewTextSize(R.id.widget_weather_humidity, TypedValue.COMPLEX_UNIT_SP, 11f * scale);
+
+        double lo = cache.optDouble("lo", Double.NaN);
+        double hi = cache.optDouble("hi", Double.NaN);
+        views.setTextViewText(R.id.widget_weather_range,
+                Double.isNaN(lo) || Double.isNaN(hi) ? "--°"
+                        : Math.round(lo) + "–" + Math.round(hi) + "°");
+        long fetchedAt = cache.optLong("fetchedAt", 0L);
+        views.setTextViewText(R.id.widget_weather_updated, context.getString(
+                R.string.weather_widget_updated,
+                new SimpleDateFormat("HH:mm", Locale.US).format(new Date(fetchedAt))));
+        views.setTextViewTextSize(R.id.widget_weather_range, TypedValue.COMPLEX_UNIT_SP, 10f * scale);
+        views.setTextViewTextSize(R.id.widget_weather_updated, TypedValue.COMPLEX_UNIT_SP, 8f * scale);
+
+        int iconPx = Math.max(16, Math.round(18f * density * scale));
+        views.setImageViewBitmap(R.id.widget_weather_icon, weatherIcon(code, iconPx, density));
+        int chartW = Math.max(60, Math.round((widthDp * 0.43f) * density));
+        int chartH = Math.max(24, Math.round(26f * density));
+        Bitmap chart = chartBitmap(cache.optJSONArray("hourly"), chartW, chartH, density);
+        views.setImageViewBitmap(R.id.widget_weather_chart, chart);
+        return views;
+    }
+
+    private static int[] sizeDp(AppWidgetManager manager, int id, Bundle provided) {
+        Bundle o = provided != null ? provided : manager.getAppWidgetOptions(id);
+        int w = 320, h = 150;
+        if (o != null) {
+            w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, w);
+            h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, h);
+        }
+        return new int[]{Math.max(240, w), Math.max(110, h)};
+    }
+
+    /** 与状态栏同色带；深紫卡片上过暗的颜色提亮，保证在目标视口可读。 */
+    private static int readable(int color) {
+        int r = Color.red(color), g = Color.green(color), b = Color.blue(color);
+        float lum = (0.299f * r + 0.587f * g + 0.114f * b) / 255f;
+        if (lum >= 0.55f) return color;
+        float k = (0.75f - lum) / (1f - lum);
+        return Color.rgb(
+                Math.round(r + (255 - r) * k),
+                Math.round(g + (255 - g) * k),
+                Math.round(b + (255 - b) * k));
+    }
+
+    private static Bitmap textBitmap(Context context, String text, float sizePx,
+                                     DesktopClockWidgetProvider.Look look, int maxWidthPx) {
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        paint.setTextSize(sizePx);
+        paint.setTextAlign(Paint.Align.LEFT);
+        if (maxWidthPx > 0) {
+            float natural = paint.measureText(text);
+            if (natural > maxWidthPx) paint.setTextSize(sizePx * maxWidthPx / natural);
+        }
+        if (look.gradient && look.stops != null && look.stops.length >= 2) {
+            TextView dummy = new TextView(context);
+            int[] stops = new int[look.stops.length];
+            for (int i = 0; i < stops.length; i++) stops[i] = readable(look.stops[i]);
+            TextPaint tp = new TextPaint(paint);
+            new GradientTextSpan(dummy, text, stops, 0f, look.dir).updateDrawState(tp);
+            Shader shader = tp.getShader();
+            if (shader != null) paint.setShader(shader);
+            else paint.setColor(readable(look.mono != null && look.mono.length > 0
+                    ? look.mono[0] : Color.WHITE));
+        } else {
+            paint.setColor(readable(look.mono != null && look.mono.length > 0
+                    ? look.mono[0] : Color.WHITE));
+        }
+        Paint.FontMetrics fm = paint.getFontMetrics();
+        int w = Math.max(2, (int) Math.ceil(paint.measureText(text)) + 8);
+        int h = Math.max(2, (int) Math.ceil(fm.descent - fm.ascent) + 6);
+        Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        new Canvas(bitmap).drawText(text, 4f, -fm.ascent + 3f, paint);
+        return bitmap;
+    }
+
+    private static Bitmap dashedDivider(float density, int heightPx) {
+        int h = Math.max(16, heightPx);
+        int w = Math.max(2, Math.round(3f * density));
+        Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(0x6BFFFFFF);
+        paint.setStrokeWidth(Math.max(1f, 1.2f * density));
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setPathEffect(new DashPathEffect(
+                new float[]{4f * density, 4f * density}, 0f));
+        canvas.drawLine(w / 2f, 1f, w / 2f, h - 1f, paint);
+        return bitmap;
+    }
+
+    private static Bitmap weatherIcon(int code, int size, float density) {
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bitmap);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float cx = size * 0.46f, cy = size * 0.5f, r = size * 0.17f;
+        boolean rain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82);
+        boolean snow = code >= 71 && code <= 77;
+        boolean storm = code >= 95 && code <= 99;
+        boolean cloud = code == 2 || code == 3 || code == 45 || code == 48 || rain || snow || storm;
+        if (!cloud) {
+            p.setColor(0xFFFFD23F);
+            p.setStyle(Paint.Style.FILL);
+            c.drawCircle(cx, cy, r, p);
+            p.setStrokeWidth(Math.max(1f, density * 1.3f));
+            p.setStyle(Paint.Style.STROKE);
+            for (int i = 0; i < 8; i++) {
+                double a = i * Math.PI / 4;
+                float x1 = cx + (float) (Math.cos(a) * r * 1.35);
+                float y1 = cy + (float) (Math.sin(a) * r * 1.35);
+                float x2 = cx + (float) (Math.cos(a) * r * 1.85);
+                float y2 = cy + (float) (Math.sin(a) * r * 1.85);
+                c.drawLine(x1, y1, x2, y2, p);
+            }
+            return bitmap;
+        }
+        p.setColor(0xFFDCD6F5);
+        p.setStyle(Paint.Style.FILL);
+        c.drawCircle(size * 0.36f, size * 0.56f, size * 0.17f, p);
+        c.drawCircle(size * 0.58f, size * 0.48f, size * 0.22f, p);
+        c.drawCircle(size * 0.76f, size * 0.58f, size * 0.15f, p);
+        c.drawRect(size * 0.33f, size * 0.55f, size * 0.76f, size * 0.73f, p);
+        if (rain || snow || storm) {
+            p.setStrokeWidth(Math.max(1.5f, density * 1.8f));
+            p.setStrokeCap(Paint.Cap.ROUND);
+            if (rain) p.setColor(0xFF7FD3FF);
+            else if (snow) p.setColor(0xFFFFFFFF);
+            else p.setColor(0xFFFFD23F);
+            for (int i = 0; i < 3; i++) {
+                float x = size * (0.36f + 0.16f * i);
+                c.drawLine(x, size * 0.78f, x - size * 0.04f, size * 0.90f, p);
+            }
+        }
+        return bitmap;
+    }
+
+    private static Bitmap chartBitmap(JSONArray hourly, int w, int h, float density) {
+        Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bitmap);
+        if (hourly == null || hourly.length() < 2) return bitmap;
+        int n = hourly.length();
+        float[] v = new float[n];
+        float lo = Float.MAX_VALUE, hi = -Float.MAX_VALUE;
+        for (int i = 0; i < n; i++) {
+            v[i] = (float) hourly.optDouble(i, 0.0);
+            if (v[i] < lo) lo = v[i];
+            if (v[i] > hi) hi = v[i];
+        }
+        if (hi - lo < 1f) hi = lo + 1f;
+        float pad = h * 0.14f;
+        float usable = h - pad * 2f;
+        float[] xs = new float[n], ys = new float[n];
+        for (int i = 0; i < n; i++) {
+            xs[i] = (w - 2f) * i / (n - 1) + 1f;
+            ys[i] = pad + (hi - v[i]) / (hi - lo) * usable;
+        }
+        Path area = new Path();
+        area.moveTo(xs[0], h);
+        area.lineTo(xs[0], ys[0]);
+        for (int i = 1; i < n; i++) area.lineTo(xs[i], ys[i]);
+        area.lineTo(xs[n - 1], h);
+        area.close();
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setStyle(Paint.Style.FILL);
+        fill.setShader(new LinearGradient(0f, 0f, 0f, h, 0x663CE6A8, 0x003CE6A8, Shader.TileMode.CLAMP));
+        c.drawPath(area, fill);
+        Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        line.setColor(0xFF3CE6A8);
+        line.setStyle(Paint.Style.STROKE);
+        line.setStrokeWidth(Math.max(1.5f, 2f * density));
+        line.setStrokeCap(Paint.Cap.ROUND);
+        line.setStrokeJoin(Paint.Join.ROUND);
+        Path path = new Path();
+        path.moveTo(xs[0], ys[0]);
+        for (int i = 1; i < n; i++) path.lineTo(xs[i], ys[i]);
+        c.drawPath(path, line);
+        return bitmap;
+    }
+
+    /** ICU 农历；没有结果时返回空串，不让组件因地区库差异崩溃。 */
+    private static String lunarText(long now) {
+        try {
+            android.icu.util.ChineseCalendar cal = new android.icu.util.ChineseCalendar();
+            cal.setTimeInMillis(now);
+            int month = cal.get(android.icu.util.ChineseCalendar.MONTH);
+            int day = cal.get(android.icu.util.ChineseCalendar.DAY_OF_MONTH);
+            boolean leap = cal.get(android.icu.util.ChineseCalendar.IS_LEAP_MONTH) != 0;
+            if (month < 0 || month > 11 || day < 1 || day > 30) return "";
+            return (leap ? "闰" : "") + LUNAR_MONTHS[month] + "月" + LUNAR_DAYS[day - 1];
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+}

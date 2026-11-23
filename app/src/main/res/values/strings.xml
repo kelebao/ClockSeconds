@@ -226,4 +226,15 @@ Source code of this module: MIT © kelebao</string>
     <!-- vc401：状态栏图标整排渐变开关 -->
     <string name="settings_status_icon_gradient_title">状态栏图标跟随时间颜色</string>
     <string name="settings_status_icon_gradient_desc">开启后，状态栏右侧图标按从左到右整排跟随时间颜色渐变；图标增减时自动重排。</string>
+    <string name="weather_widget_label">天气时钟</string>
+    <string name="weather_widget_desc">状态栏渐变联动的天气时钟组件</string>
+    <string name="weather_widget_get_location">获取定位 →</string>
+    <string name="weather_widget_locating">定位中…</string>
+    <string name="weather_widget_failed">天气暂不可用，点击重试</string>
+    <string name="weather_widget_today">今日天气</string>
+    <string name="weather_widget_next24">未来 24 小时</string>
+    <string name="weather_widget_pm25">当前天气 · PM2.5 μg/m³</string>
+    <string name="weather_widget_updated">更新于 %1$s</string>
+    <string name="weather_preview_title">天气组件预览</string>
+    <string name="weather_preview_refresh">刷新天气</string>
 </resources>
