@@ -63,6 +63,13 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     private static final String KEY_SERVICE_ALIVE_AT = "widget_service_alive_at";
     private static final String KEY_DISPLAY_AT = "widget_display_at";
     private static final String KEY_DISPLAY_HMS = "widget_display_hms";
+    // vc427: 服务存活/重启/累计 tick，用来区分“服务真的停了”和“只是本轮诊断刚好补刷”。
+    static final String KEY_TICK_COUNT_TOTAL = "widget_tick_count_total";
+    static final String KEY_TICK_COUNT_SESSION = "widget_tick_count_session";
+    static final String KEY_SERVICE_STARTED_AT = "widget_service_started_at";
+    static final String KEY_SERVICE_RESTARTS = "widget_service_restart_count";
+    private static final String KEY_DIAG_PREV_AT = "widget_diag_prev_at";
+    private static final String KEY_DIAG_PREV_TOTAL = "widget_diag_prev_total";
     private static final String ACTION_WATCHDOG =
             "io.github.kelebao.colorosclockseconds.widget.WATCHDOG";
     private static final int WATCHDOG_REQUEST_CODE = 1003;
@@ -254,11 +261,12 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         if (io.github.kelebao.colorosclockseconds.BuildConfig.ENABLE_DIAGNOSTICS && ids.length > 0) {
             SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             long now = System.currentTimeMillis();
+            // vc427: 这里只记“最后一次 tick 时间”，累计次数由服务 beatHeart 维护，
+            // 避免服务被杀后 refreshTime 的旧计数把“服务早已停”伪装成“还在增长”。
             sp.edit()
                     .putLong(KEY_LAST_TICK_AT, now)
                     .putString(KEY_LAST_TICK_HMS,
                             new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(now)))
-                    .putLong(KEY_TICK_COUNT, sp.getLong(KEY_TICK_COUNT, 0) + 1)
                     .apply();
         }
     }
@@ -612,12 +620,24 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             long now = System.currentTimeMillis();
             long lastTick = sp.getLong(KEY_LAST_TICK_AT, 0);
             long aliveAt = sp.getLong(KEY_SERVICE_ALIVE_AT, 0);
-            long tickCount = sp.getLong(KEY_TICK_COUNT, 0);
+            long startedAt = sp.getLong(KEY_SERVICE_STARTED_AT, 0);
+            long restarts = sp.getLong(KEY_SERVICE_RESTARTS, 0);
+            // vc427: 累计计数不随服务重启清零；旧键只作首次升级后的起点。
+            long tickTotal = sp.getLong(KEY_TICK_COUNT_TOTAL, sp.getLong(KEY_TICK_COUNT, 0));
+            long tickSession = sp.getLong(KEY_TICK_COUNT_SESSION, 0);
             long displayAt = sp.getLong(KEY_DISPLAY_AT, 0);
             String displayHms = sp.getString(KEY_DISPLAY_HMS, "");
             long lastTickAgo = lastTick > 0 ? (now - lastTick) / 1000 : -1;
             long aliveAgo = aliveAt > 0 ? (now - aliveAt) / 1000 : -1;
+            long startedAgo = startedAt > 0 ? (now - startedAt) / 1000 : -1;
+            long serviceUptimeSec = startedAt > 0 ? (now - startedAt) / 1000 : -1;
             long displayAgo = displayAt > 0 ? (now - displayAt) / 1000 : -1;
+            // 两次诊断之间累计 tick 是否还在增长：这是“服务是否真的停了”的直接证据。
+            long prevAt = sp.getLong(KEY_DIAG_PREV_AT, 0);
+            long prevTotal = sp.getLong(KEY_DIAG_PREV_TOTAL, -1);
+            long diagPrevAgo = prevAt > 0 ? (now - prevAt) / 1000 : -1;
+            long tickDelta = -1;
+            if (prevAt > 0 && prevTotal >= 0) tickDelta = tickTotal - prevTotal;
             int nowSec = hmsSeconds(new SimpleDateFormat("HHmmss", Locale.US).format(new Date(now)));
             int dispSec = hmsSeconds(displayHms);
             int displayLagSec = -1;
@@ -641,25 +661,39 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             String verdict, hint;
             if (!enabled) { verdict = "disabled"; hint = "组件开关未打开"; }
             else if (widgets == 0) { verdict = "no-widget"; hint = "开关已开，但桌面还没有添加组件"; }
-            else if (screenOn && displayLagSec > 5) { verdict = "display-stale"; hint = "刷新服务在跑，但桌面显示的还是旧时间；请删除组件后重新添加"; }
-            else if (lastTickAgo >= 0 && lastTickAgo <= 5 && aliveAgo >= 0 && aliveAgo <= 15) { verdict = "ok"; hint = "刷新正常"; }
             else if (!screenOn) { verdict = "screen-off"; hint = "屏幕熄灭时不刷新属正常省电行为"; }
+            else if (lastTickAgo < 0) { verdict = "no-tick"; hint = "还没有收到刷新 tick：点一次「运行诊断」后等 5 秒，再点一次看累计 tick 是否增长"; }
+            else if (lastTickAgo > 10) { verdict = "frozen"; hint = "刷新服务已 " + lastTickAgo + " 秒没有 tick：后台可能被系统冻结/杀掉；请把本应用加入电池白名单/允许后台活动，再重启一次组件开关"; }
+            else if (aliveAgo > 10) { verdict = "service-stale"; hint = "服务心跳已 " + aliveAgo + " 秒没更新：刷新线程可能卡住，请重启组件开关"; }
+            else if (diagPrevAgo >= 15 && tickDelta == 0) { verdict = "tick-not-growing"; hint = "两次诊断之间累计 tick 没有增长：服务显示“活着”但实际已停止刷新；请回传这份诊断"; }
+            else if (serviceUptimeSec >= 0 && serviceUptimeSec < 20 && restarts > 1) { verdict = "just-restarted"; hint = "刷新服务最近刚重启（累计重启 " + restarts + " 次）：后台可能反复被系统回收，请允许后台活动"; }
             else if (!exact) { verdict = "no-exact-alarm"; hint = "未授予精确闹钟权限，秒刷新会被系统延迟；请在系统设置里允许本应用「闹钟和提醒」"; }
-            else { verdict = "frozen"; hint = "刷新已停止：后台可能被系统冻结，请把本应用加入「电池优化白名单/允许后台活动」"; }
+            else { verdict = "ok"; hint = "刷新正常：累计 tick 在增长，最后一次 tick 在 10 秒内"; }
             o.put("enabled", enabled);
             o.put("widgets", widgets);
             o.put("lastTickAgo", lastTickAgo);
             o.put("lastTickHms", sp.getString(KEY_LAST_TICK_HMS, ""));
+            o.put("startedAgo", startedAgo);
+            o.put("serviceUptimeSec", serviceUptimeSec);
+            o.put("serviceRestarts", restarts);
+            o.put("tickSession", tickSession);
+            o.put("tickTotal", tickTotal);
+            o.put("diagPrevAgo", diagPrevAgo);
+            o.put("tickDelta", tickDelta);
+            o.put("tickGrew", tickDelta > 0);
             o.put("displayAgo", displayAgo);
             o.put("displayHms", displayHms);
             o.put("displayLagSec", displayLagSec);
             o.put("aliveAgo", aliveAgo);
-            o.put("tickCount", tickCount);
             o.put("exactAlarm", exact);
             o.put("ignoreBattery", ignoring);
             o.put("screenOn", screenOn);
             o.put("verdict", verdict);
             o.put("hint", hint);
+            o.put("displayNote", "displayHms/displayLagSec 只代表模块最后一次提交给 AppWidgetManager 的时间，不代表 Launcher 实际显示；桌面时间不动请截屏对照");
+            // 保存本次采样，供下一次诊断对比 tick 是否继续增长。
+            sp.edit().putLong(KEY_DIAG_PREV_AT, now)
+                    .putLong(KEY_DIAG_PREV_TOTAL, tickTotal).apply();
         } catch (Throwable t) {
             try { o.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
         }

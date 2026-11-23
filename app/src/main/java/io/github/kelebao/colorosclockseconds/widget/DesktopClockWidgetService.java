@@ -23,15 +23,25 @@ public class DesktopClockWidgetService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private android.content.BroadcastReceiver screenReceiver;
     private int tickCount = 0;
+    private long serviceStartedAt = 0;
 
-    /** vc423: 记一次心跳，供设置页自检判断服务是否还活着。 */
+    /**
+     * vc427: 心跳分三部分记录——本次会话 tick、跨重启累计 tick、服务启动时间。
+     * 旧实现 tickCount 每次服务重建都会从 0 开始，诊断看到的数字无法区分
+     * “服务刚启动”与“服务一直正常”，容易把停摆误判成正常。
+     */
     private void beatHeart() {
         if (!io.github.kelebao.colorosclockseconds.BuildConfig.ENABLE_DIAGNOSTICS) return;
         tickCount++;
-        getSharedPreferences(DesktopClockWidgetProvider.PREFS_NAME, MODE_PRIVATE)
-                .edit()
+        android.content.SharedPreferences sp =
+                getSharedPreferences(DesktopClockWidgetProvider.PREFS_NAME, MODE_PRIVATE);
+        long total = sp.getLong(DesktopClockWidgetProvider.KEY_TICK_COUNT_TOTAL,
+                sp.getLong("widget_tick_count", 0)) + 1;
+        sp.edit()
                 .putLong("widget_service_alive_at", System.currentTimeMillis())
-                .putLong("widget_tick_count", tickCount)
+                .putLong(DesktopClockWidgetProvider.KEY_TICK_COUNT_SESSION, tickCount)
+                .putLong(DesktopClockWidgetProvider.KEY_TICK_COUNT_TOTAL, total)
+                .putLong(DesktopClockWidgetProvider.KEY_SERVICE_STARTED_AT, serviceStartedAt)
                 .apply();
     }
     private final Runnable ticker = new Runnable() {
@@ -50,6 +60,15 @@ public class DesktopClockWidgetService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        serviceStartedAt = System.currentTimeMillis();
+        // vc427: 记录本次服务实例启动时间与累计重启次数，供诊断区分“持续运行”和“反复被回收”。
+        android.content.SharedPreferences sp =
+                getSharedPreferences(DesktopClockWidgetProvider.PREFS_NAME, MODE_PRIVATE);
+        long restarts = sp.getLong(DesktopClockWidgetProvider.KEY_SERVICE_RESTARTS, 0) + 1;
+        sp.edit()
+                .putLong(DesktopClockWidgetProvider.KEY_SERVICE_STARTED_AT, serviceStartedAt)
+                .putLong(DesktopClockWidgetProvider.KEY_SERVICE_RESTARTS, restarts)
+                .apply();
         createChannel();
         startForeground(NOTIFICATION_ID, notification());
         // vc423: 屏幕点亮/解锁时立刻补一次刷新，避免息屏期间暂停后时间停住。

@@ -4480,11 +4480,35 @@ public final class ModuleSettingsActivity extends Activity {
                 if (wj != null) {
                     sb.append("桌面组件：开关").append(wj.optBoolean("enabled", false) ? "开" : "关")
                             .append("，数量 ").append(wj.optInt("widgets", 0))
-                            .append("，上次刷新 ").append(wj.optLong("lastTickAgo", -1)).append(" 秒前")
-                            .append("，判定 ").append(wj.optString("verdict", "?"));
+                            .append("，判定 ").append(wj.optString("verdict", "?")).append("\n");
+                    long startedAgo = wj.optLong("startedAgo", -1);
+                    long uptime = wj.optLong("serviceUptimeSec", -1);
+                    long restarts = wj.optLong("serviceRestarts", 0);
+                    sb.append("  服务：");
+                    if (startedAgo >= 0) sb.append("启动 ").append(startedAgo).append(" 秒前，");
+                    if (uptime >= 0) sb.append("已运行 ").append(uptime).append(" 秒，");
+                    sb.append("累计重启 ").append(restarts).append(" 次\n");
+                    long session = wj.optLong("tickSession", 0);
+                    long total = wj.optLong("tickTotal", 0);
+                    sb.append("  刷新：上次 tick ").append(wj.optLong("lastTickAgo", -1)).append(" 秒前")
+                            .append("，本次会话 ").append(session).append(" 次")
+                            .append("，累计 ").append(total).append(" 次\n");
+                    long prevAgo = wj.optLong("diagPrevAgo", -1);
+                    long delta = wj.optLong("tickDelta", -1);
+                    if (prevAgo >= 0 && delta >= 0) {
+                        sb.append("  增长：距上次诊断 ").append(prevAgo).append(" 秒，累计 tick ")
+                                .append(delta > 0 ? "增加 " + delta + " 次" : "没有增长（⚠ 服务可能已停）")
+                                .append("\n");
+                    } else {
+                        sb.append("  增长：首次采样；过 15 秒再点一次「运行诊断」，看累计 tick 是否继续增加\n");
+                    }
+                    sb.append("  提示：").append(wj.optString("hint", "")).append("\n");
                     int lag = wj.optInt("displayLagSec", -1);
-                    if (lag >= 0) sb.append("，显示时间滞后 ").append(lag).append(" 秒");
-                    sb.append("\n");
+                    if (lag >= 0) {
+                        sb.append("  提交时间：").append(wj.optString("displayHms", "?"))
+                                .append("，滞后 ").append(lag).append(" 秒")
+                                .append("（只代表模块已提交给系统，不代表桌面实际显示；桌面不动请截屏对照）\n");
+                    }
                 }
             } catch (Throwable ignored) {}
             sb.append("小米系=").append(d.optBoolean("xiaomi", false) ? "是" : "否")
