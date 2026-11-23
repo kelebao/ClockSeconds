@@ -61,6 +61,8 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     private static final String KEY_LAST_TICK_HMS = "widget_last_tick_hms";
     private static final String KEY_TICK_COUNT = "widget_tick_count";
     private static final String KEY_SERVICE_ALIVE_AT = "widget_service_alive_at";
+    private static final String KEY_DISPLAY_AT = "widget_display_at";
+    private static final String KEY_DISPLAY_HMS = "widget_display_hms";
     private static final String ACTION_WATCHDOG =
             "io.github.kelebao.colorosclockseconds.widget.WATCHDOG";
     private static final int WATCHDOG_REQUEST_CODE = 1003;
@@ -282,8 +284,14 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             manager.updateAppWidget(id, views);
             return;
         }
-        applyTime(context, views, manager, id, options);
+        String shownHms = applyTime(context, views, manager, id, options);
         manager.updateAppWidget(id, views);
+        // vc426: display heartbeat is written only after RemoteViews were submitted.
+        if (io.github.kelebao.colorosclockseconds.BuildConfig.ENABLE_DIAGNOSTICS) {
+            SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            sp.edit().putLong(KEY_DISPLAY_AT, System.currentTimeMillis())
+                    .putString(KEY_DISPLAY_HMS, shownHms).apply();
+        }
     }
 
     /**
@@ -294,7 +302,7 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
      * 不能挂自定义 shader，所以这里用同一套 GradientTextSpan 把整串渲染到位图，再按字符裁开，
      * 每颗数字 ImageView 拿自己的那一小块——方向 / 波浪切割 / 低多边形等特效与状态栏一致。
      */
-    private static void applyTime(Context context, RemoteViews views, AppWidgetManager manager, int id, Bundle options) {
+    private static String applyTime(Context context, RemoteViews views, AppWidgetManager manager, int id, Bundle options) {
         // vc396: 与状态栏时钟严格同秒——状态栏用系统时间，网络时间偏移只作用于浮窗预览；
         // 组件若再叠加偏移会出现「组件慢一秒」（本机实测 net_offset=-691ms）。
         long now = System.currentTimeMillis();
@@ -343,6 +351,7 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         views.setImageViewBitmap(R.id.widget_date, renderDateBitmap(context,
                 new SimpleDateFormat("M月d日 EEEE", Locale.getDefault()).format(new Date(now)), look,
                 box.availablePx));
+        return hms;
     }
 
     /** 渲染参数：渐变端点与方向严格照模块侧解析，避免组件与状态栏各算一套。 */
@@ -583,6 +592,16 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         return box;
     }
 
+    private static int hmsSeconds(String s) {
+        try {
+            if (s == null || s.length() != 6) return -1;
+            int d = Integer.parseInt(s);
+            return (d / 10000) * 3600 + ((d / 100) % 100) * 60 + (d % 100);
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
     /** vc423: 桌面组件自检——给设置页诊断用。 */
     public static org.json.JSONObject healthJson(Context context) {
         org.json.JSONObject o = new org.json.JSONObject();
@@ -594,8 +613,18 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             long lastTick = sp.getLong(KEY_LAST_TICK_AT, 0);
             long aliveAt = sp.getLong(KEY_SERVICE_ALIVE_AT, 0);
             long tickCount = sp.getLong(KEY_TICK_COUNT, 0);
+            long displayAt = sp.getLong(KEY_DISPLAY_AT, 0);
+            String displayHms = sp.getString(KEY_DISPLAY_HMS, "");
             long lastTickAgo = lastTick > 0 ? (now - lastTick) / 1000 : -1;
             long aliveAgo = aliveAt > 0 ? (now - aliveAt) / 1000 : -1;
+            long displayAgo = displayAt > 0 ? (now - displayAt) / 1000 : -1;
+            int nowSec = hmsSeconds(new SimpleDateFormat("HHmmss", Locale.US).format(new Date(now)));
+            int dispSec = hmsSeconds(displayHms);
+            int displayLagSec = -1;
+            if (nowSec >= 0 && dispSec >= 0) {
+                displayLagSec = nowSec - dispSec;
+                if (displayLagSec < 0) displayLagSec += 86400;
+            }
             boolean exact = true;
             try {
                 AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
@@ -612,6 +641,7 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             String verdict, hint;
             if (!enabled) { verdict = "disabled"; hint = "组件开关未打开"; }
             else if (widgets == 0) { verdict = "no-widget"; hint = "开关已开，但桌面还没有添加组件"; }
+            else if (screenOn && displayLagSec > 5) { verdict = "display-stale"; hint = "刷新服务在跑，但桌面显示的还是旧时间；请删除组件后重新添加"; }
             else if (lastTickAgo >= 0 && lastTickAgo <= 5 && aliveAgo >= 0 && aliveAgo <= 15) { verdict = "ok"; hint = "刷新正常"; }
             else if (!screenOn) { verdict = "screen-off"; hint = "屏幕熄灭时不刷新属正常省电行为"; }
             else if (!exact) { verdict = "no-exact-alarm"; hint = "未授予精确闹钟权限，秒刷新会被系统延迟；请在系统设置里允许本应用「闹钟和提醒」"; }
@@ -620,6 +650,9 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             o.put("widgets", widgets);
             o.put("lastTickAgo", lastTickAgo);
             o.put("lastTickHms", sp.getString(KEY_LAST_TICK_HMS, ""));
+            o.put("displayAgo", displayAgo);
+            o.put("displayHms", displayHms);
+            o.put("displayLagSec", displayLagSec);
             o.put("aliveAgo", aliveAgo);
             o.put("tickCount", tickCount);
             o.put("exactAlarm", exact);

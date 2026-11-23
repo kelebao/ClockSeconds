@@ -290,6 +290,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final java.util.WeakHashMap<TextView, Long> LOSS_AT = new java.util.WeakHashMap<TextView, Long>();
     private static final java.util.WeakHashMap<TextView, Long> LOSS_PENDING = new java.util.WeakHashMap<TextView, Long>();
     private static int sLossCount, sRecoverCount;
+    // vc426: distinguish instant self-heal from a real visible color loss.
+    private static int sSelfHealed, sTrueLosses, sUnresolvedLosses;
+    private static long sMaxLossGapMs;
     private static long sLastLossAt, sLastRecoverAt;
     private static String sLastLossKey = "", sLastLossText = "";
     /** 同一时钟 800ms 内只记一次掉色，避免 onDraw 每帧刷爆缓冲。 */
@@ -4528,8 +4531,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 return;
             }
             long now = System.currentTimeMillis();
+            long gapMs = now - lostAt;
             synchronized (LOSS_LOCK) {
                 sRecoverCount++;
+                if (gapMs <= 200L) sSelfHealed++; else sTrueLosses++;
+                if (gapMs > sMaxLossGapMs) sMaxLossGapMs = gapMs;
                 sLastRecoverAt = now;
                 if (!BuildConfig.ENABLE_DIAGNOSTICS) {
                     return;
@@ -4556,8 +4562,25 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("gradientOn", sGradientOn);
             o.put("needsColor", needsColorCached());
             synchronized (LOSS_LOCK) {
+                long nowCheck = System.currentTimeMillis();
+                int unresolved = 0;
+                for (Long at : LOSS_PENDING.values()) {
+                    if (at != null && nowCheck - at > 1000L) unresolved++;
+                }
+                sUnresolvedLosses = unresolved;
                 o.put("losses", sLossCount);
                 o.put("recovers", sRecoverCount);
+                o.put("selfHealed", sSelfHealed);
+                o.put("trueLosses", sTrueLosses);
+                o.put("unresolvedLosses", sUnresolvedLosses);
+                o.put("maxLossGapMs", sMaxLossGapMs);
+                if (sTrueLosses > 0 || unresolved > 0) {
+                    o.put("verdict", "has-real-loss");
+                    o.put("hint", "存在真实掉色（超过 200ms 未自愈）");
+                } else {
+                    o.put("verdict", "self-healed");
+                    o.put("hint", "系统重写文本后已立即补回颜色，视觉无掉色");
+                }
                 o.put("lastLossAt", sLastLossAt);
                 o.put("lastRecoverAt", sLastRecoverAt);
                 o.put("lastLossKey", sLastLossKey);

@@ -4481,7 +4481,10 @@ public final class ModuleSettingsActivity extends Activity {
                     sb.append("桌面组件：开关").append(wj.optBoolean("enabled", false) ? "开" : "关")
                             .append("，数量 ").append(wj.optInt("widgets", 0))
                             .append("，上次刷新 ").append(wj.optLong("lastTickAgo", -1)).append(" 秒前")
-                            .append("，判定 ").append(wj.optString("verdict", "?")).append("\n");
+                            .append("，判定 ").append(wj.optString("verdict", "?"));
+                    int lag = wj.optInt("displayLagSec", -1);
+                    if (lag >= 0) sb.append("，显示时间滞后 ").append(lag).append(" 秒");
+                    sb.append("\n");
                 }
             } catch (Throwable ignored) {}
             sb.append("小米系=").append(d.optBoolean("xiaomi", false) ? "是" : "否")
