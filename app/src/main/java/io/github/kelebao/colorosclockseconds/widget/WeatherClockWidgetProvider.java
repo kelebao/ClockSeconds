@@ -65,6 +65,15 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     private static final long FETCH_INTERVAL_MS = 60L * 60L * 1000L;
     /** vc440: 防止前台服务与 1 秒闹钟在同一秒重复提交 RemoteViews。 */
     private static volatile long sLastFullRefreshAt = 0L;
+    /** vc441: 非时间元素按分钟缓存，避免每秒重绘整卡；最多保留 12 张。 */
+    private static final Object sBitsLock = new Object();
+    private static final java.util.LinkedHashMap<String, Bitmap> sBits =
+            new java.util.LinkedHashMap<String, Bitmap>(8, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(
+                        java.util.Map.Entry<String, Bitmap> eldest) {
+                    return size() > 12;
+                }
+            };
     /** vc436：秒针交给前台服务，AlarmManager 只做 15 分钟看门狗。 */
     private static final long WATCHDOG_INTERVAL_MS = 15L * 60L * 1000L;
 
@@ -182,6 +191,10 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     public void onReceive(Context context, Intent intent) {
         String action = intent == null ? null : intent.getAction();
         if (ACTION_FAST_TICK.equals(action)) {
+            if (!screenOn(context)) {
+                cancelFastTick(context);
+                return;
+            }
             if (!hasWidgets(context)) {
                 cancelFastTick(context);
                 return;
@@ -295,8 +308,25 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         return PendingIntent.getBroadcast(context, RC_FAST_TICK, i, flags());
     }
 
-    /** vc439: FGS 在 ColorOS 后台常被拒，1 秒 AlarmManager 兜底保证天气组件秒数不冻结。 */
+    /**
+     * vc439: FGS 在 ColorOS 后台常被拒，1 秒 AlarmManager 兜底保证天气组件秒数不冻结。
+     * vc441: 息屏撤掉 1 秒兜底闹钟，亮屏再挂回；Doze 下系统仍可进一步节流。
+     */
+    private static boolean screenOn(Context context) {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager)
+                    context.getSystemService(Context.POWER_SERVICE);
+            return pm == null || pm.isInteractive();
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
     private static void scheduleFastTick(Context context) {
+        if (!screenOn(context)) {
+            cancelFastTick(context);
+            return;
+        }
         if (ids(context).length == 0) return;
         AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarms == null) return;
@@ -392,6 +422,12 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
 
         long now = System.currentTimeMillis();
         Date date = new Date(now);
+        JSONObject cache = WeatherFetcher.cache(context);
+        int cachedCode = cache == null ? -999 : cache.optInt("code", -1);
+        long cachedAt = cache == null ? 0L : cache.optLong("fetchedAt", 0L);
+        String bitsKey = widthDp + "x" + heightDp + "|"
+                + new SimpleDateFormat("yyyyMMddHHmm", Locale.US).format(date)
+                + "|" + cachedCode + "|" + cachedAt;
         String monthText = new SimpleDateFormat("yyyy年M月", Locale.getDefault()).format(date);
         String hms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(date);
         String dayText = new SimpleDateFormat("d", Locale.US).format(date);
@@ -403,10 +439,14 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         float monthSize = 15f * scale * density;
         float daySize = 48f * scale * density;
         float timeSize = 26f * scale * density;
-        views.setImageViewBitmap(R.id.widget_weather_month,
+        Bitmap monthBmp = cachedBit(bitsKey + "|month");
+        if (monthBmp == null) monthBmp = putBit(bitsKey + "|month",
                 textBitmap(context, monthText, monthSize, look, innerWpx));
-        views.setImageViewBitmap(R.id.widget_weather_day,
+        views.setImageViewBitmap(R.id.widget_weather_month, monthBmp);
+        Bitmap dayBmp = cachedBit(bitsKey + "|day");
+        if (dayBmp == null) dayBmp = putBit(bitsKey + "|day",
                 textBitmap(context, dayText, daySize, look, Math.round(innerWpx * 0.68f)));
+        views.setImageViewBitmap(R.id.widget_weather_day, dayBmp);
         views.setImageViewBitmap(R.id.widget_weather_time,
                 timeBitmapOverride != null ? timeBitmapOverride
                         : textBitmap(context, hms, timeSize, look, innerWpx));
@@ -421,9 +461,10 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         }
         views.setTextViewTextSize(R.id.widget_weather_weekday, TypedValue.COMPLEX_UNIT_SP, 13f * scale);
         views.setTextViewTextSize(R.id.widget_weather_lunar, TypedValue.COMPLEX_UNIT_SP, 12f * scale);
-        views.setImageViewBitmap(R.id.widget_weather_divider, dashedDivider(density, innerHpx));
+        Bitmap divBmp = cachedBit(bitsKey + "|divider");
+        if (divBmp == null) divBmp = putBit(bitsKey + "|divider", dashedDivider(density, innerHpx));
+        views.setImageViewBitmap(R.id.widget_weather_divider, divBmp);
 
-        JSONObject cache = WeatherFetcher.cache(context);
         boolean located = WeatherFetcher.hasLocation(context);
         if (cache == null) {
             views.setViewVisibility(R.id.widget_weather_body, View.GONE);
@@ -472,12 +513,25 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         views.setTextViewTextSize(R.id.widget_weather_updated, TypedValue.COMPLEX_UNIT_SP, 7.5f * scale);
 
         int iconPx = Math.max(16, Math.round(18f * density * scale));
-        views.setImageViewBitmap(R.id.widget_weather_icon, weatherIcon(code, iconPx, density));
+        Bitmap iconBmp = cachedBit(bitsKey + "|icon");
+        if (iconBmp == null) iconBmp = putBit(bitsKey + "|icon", weatherIcon(code, iconPx, density));
+        views.setImageViewBitmap(R.id.widget_weather_icon, iconBmp);
         int chartW = Math.max(60, Math.round((widthDp * 0.43f) * density));
         int chartH = Math.max(24, Math.round(26f * density));
-        Bitmap chart = chartBitmap(cache.optJSONArray("hourly"), chartW, chartH, density);
+        Bitmap chart = cachedBit(bitsKey + "|chart");
+        if (chart == null) chart = putBit(bitsKey + "|chart",
+                chartBitmap(cache.optJSONArray("hourly"), chartW, chartH, density));
         views.setImageViewBitmap(R.id.widget_weather_chart, chart);
         return views;
+    }
+
+    private static Bitmap cachedBit(String key) {
+        synchronized (sBitsLock) { return sBits.get(key); }
+    }
+
+    private static Bitmap putBit(String key, Bitmap bitmap) {
+        synchronized (sBitsLock) { sBits.put(key, bitmap); }
+        return bitmap;
     }
 
     private static int[] sizeDp(AppWidgetManager manager, int id, Bundle provided) {
