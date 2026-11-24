@@ -144,8 +144,24 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    /** vc443: 屏灭时停掉 1 秒闹钟，只留低频看门狗；亮屏广播会立即恢复秒刷新。 */
+    private static boolean screenOn(Context context) {
+        try {
+            android.os.PowerManager pm =
+                    (android.os.PowerManager) context.getSystemService(Context.POWER_SERVICE);
+            return pm == null || pm.isInteractive();
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
     /** 用 AlarmManager 直接唤醒本接收器刷新组件，避免后台启动前台服务被 ROM 限制。 */
     private static void scheduleTick(Context context) {
+        if (!screenOn(context)) {
+            cancelTick(context);
+            scheduleWatchdog(context);
+            return;
+        }
         AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarms == null) return;
         long now = System.currentTimeMillis();
@@ -220,14 +236,25 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             }
             if (simpleActive) {
                 refreshTime(context);
-                scheduleTick(context);
+                if (screenOn(context)) scheduleTick(context);
             }
             startRefresh(context);
-            scheduleWatchdog(context);
-        } else if (ACTION_TICK.equals(action)) {
+            if (!screenOn(context)) scheduleWatchdog(context);
+        } else if (Intent.ACTION_SCREEN_ON.equals(action)
+                || Intent.ACTION_USER_PRESENT.equals(action)) {
+            // vc443: 亮屏立刻补一帧并重新挂上 1 秒闹钟，不必等看门狗。
             if (isEnabled(context) && hasWidgets(context)) {
                 refreshTime(context);
                 scheduleTick(context);
+            }
+            if (WeatherClockWidgetProvider.hasWidgets(context)) {
+                WeatherClockWidgetProvider.refreshTime(context);
+            }
+        } else if (ACTION_TICK.equals(action)) {
+            if (isEnabled(context) && hasWidgets(context)) {
+                refreshTime(context);
+                if (screenOn(context)) scheduleTick(context);
+                else scheduleWatchdog(context);
             } else {
                 cancelTick(context);
                 cancelWatchdog(context);

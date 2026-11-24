@@ -44,8 +44,24 @@ public class DesktopClockWidgetService extends Service {
                 .putLong(DesktopClockWidgetProvider.KEY_SERVICE_STARTED_AT, serviceStartedAt)
                 .apply();
     }
+    private boolean screenOn() {
+        try {
+            android.os.PowerManager pm =
+                    (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+            return pm == null || pm.isInteractive();
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
+            // vc443: 息屏时不继续每秒唤醒；亮屏广播会重新挂上 ticker。
+            if (!screenOn()) {
+                beatHeart();
+                handler.postDelayed(this, 60_000L);
+                return;
+            }
             boolean simpleActive = DesktopClockWidgetProvider.isEnabled(DesktopClockWidgetService.this)
                     && DesktopClockWidgetProvider.hasWidgets(DesktopClockWidgetService.this);
             boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(DesktopClockWidgetService.this);
@@ -112,7 +128,8 @@ public class DesktopClockWidgetService extends Service {
         }
         // vc437 回归修复：组件被移除后套餐可能已停掉 ticker；再次添加时重新挂上秒刷新。
         handler.removeCallbacks(ticker);
-        handler.post(ticker);
+        if (screenOn()) handler.post(ticker);
+        else handler.postDelayed(ticker, 60_000L);
         return START_STICKY;
     }
 
