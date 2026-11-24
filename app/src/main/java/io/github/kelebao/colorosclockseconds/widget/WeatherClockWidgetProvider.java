@@ -48,6 +48,9 @@ import java.util.Map;
 public class WeatherClockWidgetProvider extends AppWidgetProvider {
     public static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.WEATHER_TICK";
+    /** vc439: 1 秒闹钟兜底。前台服务在部分 ROM 后台被拒，天气组件秒数改由自己的闹钟驱动。 */
+    public static final String ACTION_FAST_TICK =
+            "io.github.kelebao.colorosclockseconds.widget.WEATHER_FAST_TICK";
     public static final String ACTION_WEATHER_FETCH =
             "io.github.kelebao.colorosclockseconds.widget.WEATHER_FETCH";
     public static final String EXTRA_REQUEST_LOCATION =
@@ -57,6 +60,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
 
     private static final int RC_TICK = 2101;
     private static final int RC_FETCH = 2102;
+    private static final int RC_FAST_TICK = 2107;
     private static final int RC_OPEN = 2103;
     private static final long FETCH_INTERVAL_MS = 60L * 60L * 1000L;
     /** vc436：秒针交给前台服务，AlarmManager 只做 15 分钟看门狗。 */
@@ -123,8 +127,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
         for (int id : appWidgetIds) updateOne(context, manager, id, null);
         if (hasWidgets(context)) {
-            ensureService(context);
             nudgeRefresh(context);
+            scheduleFastTick(context);
             scheduleWatchdog(context);
             scheduleFetch(context);
         } else {
@@ -144,8 +148,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         super.onEnabled(context);
         if (!hasWidgets(context)) return;
         WeatherFetcher.fetchIfNeeded(context, false);
-        ensureService(context);
         nudgeRefresh(context);
+        scheduleFastTick(context);
         scheduleWatchdog(context);
         scheduleFetch(context);
     }
@@ -153,15 +157,9 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     @Override
     public void onDisabled(Context context) {
         cancelWatchdog(context);
+        cancelFastTick(context);
         cancelFetch(context);
-        // vc437 回归修复：天气组件移除时，桌面上可能还有数字组件，服务不能一起停。
-        if (!hasWidgets(context)) {
-            if (DesktopClockWidgetProvider.hasWidgets(context)) {
-                DesktopClockWidgetProvider.sync(context);
-            } else {
-                stopService(context);
-            }
-        }
+        // vc439: 天气组件秒数走自己的 1 秒闹钟，不依赖前台服务；这里不再停公共组件服务。
         super.onDisabled(context);
     }
 
@@ -169,29 +167,32 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     public void onDeleted(Context context, int[] appWidgetIds) {
         super.onDeleted(context, appWidgetIds);
         if (ids(context).length == 0) {
+            // vc439: 天气组件秒数走自己的 1 秒闹钟，移除时只清自己的闹钟，不动数字组件服务。
             cancelWatchdog(context);
+            cancelFastTick(context);
             cancelFetch(context);
-            // vc437 回归修复：只移除天气组件时保留数字组件的秒刷新服务。
-            if (DesktopClockWidgetProvider.hasWidgets(context)) {
-                DesktopClockWidgetProvider.sync(context);
-            } else {
-                stopService(context);
-            }
         }
     }
 
     @Override
     public void onReceive(Context context, Intent intent) {
         String action = intent == null ? null : intent.getAction();
-        if (ACTION_TICK.equals(action)) {
+        if (ACTION_FAST_TICK.equals(action)) {
+            if (!hasWidgets(context)) {
+                cancelFastTick(context);
+                return;
+            }
+            refreshTime(context);
+            scheduleFastTick(context);
+        } else if (ACTION_TICK.equals(action)) {
             if (!hasWidgets(context)) {
                 cancelWatchdog(context);
                 cancelFetch(context);
                 return;
             }
             refreshAll(context);
-            ensureService(context);
             nudgeRefresh(context);
+            scheduleFastTick(context);
             scheduleWatchdog(context);
         } else if (ACTION_WEATHER_FETCH.equals(action)) {
             if (!hasWidgets(context)) {
@@ -203,7 +204,6 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
             scheduleFetch(context);
         } else if (ACTION_PINNED.equals(action)) {
             refreshAll(context);
-            ensureService(context);
             scheduleWatchdog(context);
             scheduleFetch(context);
         } else if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
@@ -212,7 +212,6 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
             if (!hasWidgets(context)) return;
             refreshAll(context);
             WeatherFetcher.fetchIfNeeded(context, false);
-            ensureService(context);
             scheduleWatchdog(context);
             scheduleFetch(context);
         }
@@ -276,10 +275,37 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     private static void nudgeRefresh(final Context context) {
         try {
             final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
-            h.postDelayed(new Runnable() { public void run() { refreshAll(context); ensureService(context); } }, 700L);
-            h.postDelayed(new Runnable() { public void run() { refreshAll(context); ensureService(context); } }, 2200L);
+            h.postDelayed(new Runnable() { public void run() { refreshAll(context); } }, 700L);
+            h.postDelayed(new Runnable() { public void run() { refreshAll(context); } }, 2200L);
         } catch (Throwable ignored) {
         }
+    }
+
+    private static PendingIntent fastTickPending(Context context) {
+        Intent i = new Intent(context, WeatherClockWidgetProvider.class).setAction(ACTION_FAST_TICK);
+        return PendingIntent.getBroadcast(context, RC_FAST_TICK, i, flags());
+    }
+
+    /** vc439: FGS 在 ColorOS 后台常被拒，1 秒 AlarmManager 兜底保证天气组件秒数不冻结。 */
+    private static void scheduleFastTick(Context context) {
+        if (ids(context).length == 0) return;
+        AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarms == null) return;
+        long at = System.currentTimeMillis() + 1000L;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarms.canScheduleExactAlarms()) {
+                alarms.set(AlarmManager.RTC, at, fastTickPending(context));
+            } else {
+                alarms.setExact(AlarmManager.RTC, at, fastTickPending(context));
+            }
+        } catch (SecurityException ignored) {
+            alarms.set(AlarmManager.RTC, at, fastTickPending(context));
+        }
+    }
+
+    private static void cancelFastTick(Context context) {
+        AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarms != null) alarms.cancel(fastTickPending(context));
     }
 
     private static PendingIntent watchdogPending(Context context) {
