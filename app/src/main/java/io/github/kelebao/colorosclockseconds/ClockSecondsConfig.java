@@ -751,24 +751,50 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
     /**
      * 状态栏配色规则（**唯一实现**，模块与设置页共用，两边不要各写一份）。
      *
-     * <p>系统文字是深色 = 背景偏亮，此时把亮度过高的颜色各通道 ×0.42 压暗（保持色相），
-     * 免得白/黄在浅色壁纸上「消失」；背景偏暗则原样输出。</p>
+     * <p>U-20261124 方案B：WCAG 对比度校正。背景深浅由系统文字色反推（深字=浅底、浅字=深底），
+     * 浅底近似纯白、深底近似纯黑；颜色与该背景对比度不足 3:1 时，沿原色相向黑（浅底）/白（深底）
+     * 逐步靠近到达标。颜色会变，但保证在撞色页面上看得清——纯计算、零额外线程/唤醒。</p>
      */
     public static int adaptColorForBackground(int color, int systemTextColor) {
         final boolean lightBackground = Color.luminance(systemTextColor) < 0.5f;
-        if (!lightBackground) {
-            return color;
+        final float bgL = lightBackground ? 1.0f : 0.0f; // 浅底≈白(1.0)、深底≈黑(0.0)
+        final float minContrast = 3.0f;                  // 状态栏大字标准
+        int c = color;
+        for (int i = 0; i < 40; i++) {
+            final float l = relativeLuminance(c);
+            final float contrast = (Math.max(bgL, l) + 0.05f) / (Math.min(bgL, l) + 0.05f);
+            if (contrast >= minContrast) {
+                break;
+            }
+            int r = Color.red(c), g = Color.green(c), b = Color.blue(c);
+            if (lightBackground) {
+                r = (int) (r * 0.92f);
+                g = (int) (g * 0.92f);
+                b = (int) (b * 0.92f);
+            } else {
+                r = (int) (r + (255 - r) * 0.10f);
+                g = (int) (g + (255 - g) * 0.10f);
+                b = (int) (b + (255 - b) * 0.10f);
+            }
+            final int next = Color.argb(Color.alpha(color), r, g, b);
+            if (next == c) {
+                break;
+            }
+            c = next;
         }
-        // 阈值 0.85（vc241 由 0.55 提高）：只有「接近纯白」的颜色才真的会在浅色壁纸上消失，
-        // 琥珀/黄/lime 这些视觉亮度 0.6~0.8 的鲜艳色在浅底上依然清楚 —— 它们一被压暗，
-        // 状态栏就会画出一坨深棕，和设置页预览对不上（用户反馈「个别颜色有色差」）。
-        if (Color.luminance(color) <= 0.85f) {
-            return color;
-        }
-        return Color.rgb(
-                (int) (Color.red(color) * 0.42f),
-                (int) (Color.green(color) * 0.42f),
-                (int) (Color.blue(color) * 0.42f));
+        return c;
+    }
+
+    /** WCAG 相对亮度（sRGB 线性化，0..1）。 */
+    private static float relativeLuminance(int color) {
+        return 0.2126f * wcagChannel(Color.red(color))
+                + 0.7152f * wcagChannel(Color.green(color))
+                + 0.0722f * wcagChannel(Color.blue(color));
+    }
+
+    private static float wcagChannel(int v) {
+        final float c = v / 255f;
+        return c <= 0.03928f ? c / 12.92f : (float) Math.pow((c + 0.055) / 1.055, 2.4);
     }
 
     /** 渐变是否启用（默认关闭）。 */
