@@ -4755,6 +4755,7 @@ public final class ModuleSettingsActivity extends Activity {
                                 .append(it.optInt("h", 0))
                                 .append("，").append(it.optString("type", "?"))
                                 .append(it.optBoolean("battery", false) ? "，电池" : "")
+                                .append(it.optBoolean("notification", false) ? "，通知" : "")
                                 .append("，t=").append(it.optDouble("t", 0d))
                                 .append("，上色=").append(it.optBoolean("tinted", false) ? "是" : "否")
                                 .append("\n");

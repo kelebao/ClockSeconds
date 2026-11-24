@@ -272,6 +272,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile boolean sStatusIconTickerScheduled;
     private static volatile boolean sStatusIconRefreshScheduled;
     private static int sStatusIconNewHits;
+    /** vc445: notification icons (user app content) rejected by the blacklist. */
+    private static int sStatusIconNotifBlocked;
+    /** vc445: notification icons that were tinted by the previous build (diagnostic). */
+    private static volatile int sStatusIconNotifTinted;
     // vc417: views newly created by SystemUI (charging/alarm/battery) that were not
     // returned by the normal leaf scan; force them into the next gradient pass.
     private static final java.util.Set<View> STATUS_ICON_PENDING =
@@ -7113,6 +7117,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     return;
                 }
                 View v = (View) param.thisObject;
+                if (isNotificationIcon(v)) {
+                    // vc445: user app notification icons must keep their original art.
+                    if (STATUS_ICON_DRAW_COLORS.remove(v) != null
+                            || STATUS_ICON_TINTED.contains(v)) {
+                        sStatusIconNotifTinted++;
+                        STATUS_ICON_TINTED.remove(v);
+                    }
+                    return;
+                }
                 Integer mappedColor = STATUS_ICON_DRAW_COLORS.get(v);
                 if (mappedColor == null) {
                     // vc416: status bar recreates some icons (charging / alarm / battery)
@@ -7189,8 +7202,29 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /** vc416: a new status icon View appeared. Request one coalesced refresh in 200ms. */
+    /** vc445: user app notification icons must never join the system-icon row gradient. */
+    private static boolean isNotificationIcon(View v) {
+        if (v == null) return false;
+        for (Class<?> c = v.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            String n = c.getName();
+            if (n.equals("com.android.systemui.statusbar.StatusBarIconView")
+                    || n.endsWith(".StatusBarIconView")) {
+                return true;
+            }
+            String simple = c.getSimpleName();
+            if (simple.contains("Notification") || simple.contains("NotificationIcon")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static void noteNewStatusIcon(View v) {
         try {
+            if (isNotificationIcon(v)) {
+                sStatusIconNotifBlocked++;
+                return;
+            }
             if (v == null || v == sClockView || !v.isAttachedToWindow()
                     || v.getVisibility() != View.VISIBLE) {
                 return;
@@ -7367,6 +7401,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
         }
         List<View> icons = statusIconList();
+        // vc445: notification icons are user app content; never count them as row members.
+        int notifBlocked = 0;
+        for (View nv : new ArrayList<View>(icons)) {
+            if (isNotificationIcon(nv)) notifBlocked++;
+        }
+        sStatusIconNotifBlocked = notifBlocked;
+        if (notifBlocked > 0) {
+            List<View> filtered = new ArrayList<View>();
+            for (View fv : icons) {
+                if (!isNotificationIcon(fv)) filtered.add(fv);
+            }
+            icons = filtered;
+        }
         if (icons.size() < 2) {
             return;
         }
@@ -7576,6 +7623,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (!supported) {
             return false;
         }
+        if (isNotificationIcon(v)) {
+            // vc445: notification icons belong to user apps; keep their original art.
+            sStatusIconNotifBlocked++;
+            return false;
+        }
         int w = v.getWidth(), h = v.getHeight();
         if (w < 8 || h < 8 || w > 120 || h > 80) {
             return false;
@@ -7712,6 +7764,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         STATUS_ICON_DRAW_COLORS.clear();
         STATUS_ICON_BOLT_COLORS.clear();
         sStatusIconLastSignature = null;
+        sStatusIconNotifTinted = 0;
     }
 
     private static String statusIconResName(View v) {
@@ -7742,6 +7795,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         o.put("drawMapped", STATUS_ICON_DRAW_COLORS.size());
         o.put("drawHit", sStatusIconDrawHitCount);
             o.put("captured", icons.size());
+            o.put("notifBlocked", sStatusIconNotifBlocked);
             org.json.JSONArray arr = new org.json.JSONArray();
             int[] loc = new int[2];
             int rowLeft = Integer.MAX_VALUE, rowRight = Integer.MIN_VALUE;
@@ -7765,6 +7819,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 item.put("type", v instanceof ImageView ? "image"
                         : (v instanceof TextView ? "text" : "custom"));
                 item.put("battery", isBatteryIcon(v));
+                item.put("notification", isNotificationIcon(v));
                 Integer bolt = STATUS_ICON_BOLT_COLORS.get(v);
                 item.put("bolt", bolt != null);
                 if (bolt != null) item.put("boltColor", String.format(java.util.Locale.US, "#%08X", bolt.intValue()));
@@ -7826,6 +7881,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             else if (STATUS_ICON_DRAW_COLORS.isEmpty()) { vd = "not-mapped"; vh = "抓到图标但未建立颜色映射"; }
             else if (sStatusIconDrawHitCount == 0) { vd = "hook-not-hit"; vh = "钩子未命中：该机型图标可能不用 View.draw 绘制，需要补规则"; }
             else if (tintedN == 0) { vd = "not-tinted"; vh = "有绘制命中但没有任何元素被判定已上色"; }
+            else if (sStatusIconNotifTinted > 0) {
+                vd = "misfire";
+                vh = "上一版本误伤了 " + sStatusIconNotifTinted + " 个通知图标，本版本已排除；请观察是否恢复";
+            }
             else { vd = "ok"; vh = "图标已上色"; }
             o.put("tintedCount", tintedN);
             o.put("verdict", vd);
