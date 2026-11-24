@@ -382,7 +382,7 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         float digitSp = digitTextSize(manager, id, options);
         Look look = buildLook(context);
         WidgetBox box = widgetBox(manager, id, options);
-        Glyphs glyphs = renderGlyphs(context, hms, digitSp, look, box.digitW, box.colonW);
+        Glyphs glyphs = getGlyphs(context, hms, digitSp, look, box);
 
         SharedPreferences state = context.getSharedPreferences("clock_seconds_widget_" + id, Context.MODE_PRIVATE);
         String last = state.getString(KEY_LAST_HMS, null);
@@ -419,9 +419,8 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             views.setImageViewBitmap(c == 0 ? R.id.widget_colon1 : R.id.widget_colon2, glyphs.colons[c]);
         }
         state.edit().putString(KEY_LAST_HMS, hms).putString(KEY_FLIP_IDXS, nextIdxs.toString()).apply();
-        views.setImageViewBitmap(R.id.widget_date, renderDateBitmap(context,
-                new SimpleDateFormat("M月d日 EEEE", Locale.getDefault()).format(new Date(now)), look,
-                box.availablePx));
+        String dateText = new SimpleDateFormat("M月d日 EEEE", Locale.getDefault()).format(new Date(now));
+        views.setImageViewBitmap(R.id.widget_date, getDateBitmap(context, dateText, look, box.availablePx));
         return hms;
     }
 
@@ -491,6 +490,117 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     private static final class Glyphs {
         Bitmap[] digits = new Bitmap[6];
         Bitmap[] colons = new Bitmap[2];
+    }
+
+    /** vc444: 同一套颜色/尺寸下，位置×字符的字形是固定的，预渲染一次后整秒只做查表。 */
+    private static final class GlyphTable {
+        String sig;
+        Bitmap[][] digits = new Bitmap[10][6];
+        Bitmap[] colons = new Bitmap[2];
+    }
+    private static final java.util.LinkedHashMap<String, GlyphTable> sGlyphCache =
+            new java.util.LinkedHashMap<String, GlyphTable>(8, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(
+                        java.util.Map.Entry<String, GlyphTable> eldest) { return size() > 4; }
+            };
+    private static String sDateSig = null;
+    private static String sDateText = null;
+    private static Bitmap sDateBitmap = null;
+
+    private static String lookSig(float digitSp, Look look, WidgetBox box, float density) {
+        StringBuilder b = new StringBuilder();
+        b.append(look.gradient ? "g" : "m").append('|').append(digitSp).append('|')
+                .append(box.digitW).append('|').append(box.colonW).append('|').append(density);
+        if (look.gradient) b.append('|').append(look.dir).append('|')
+                .append(java.util.Arrays.toString(look.stops));
+        else b.append('|').append(java.util.Arrays.toString(look.mono));
+        return b.toString();
+    }
+
+    private static Glyphs getGlyphs(Context context, String hms, float digitSp,
+                                    Look look, WidgetBox box) {
+        float density = context.getResources().getDisplayMetrics().density;
+        String sig = lookSig(digitSp, look, box, density);
+        GlyphTable table = sGlyphCache.get(sig);
+        if (table == null) {
+            table = buildGlyphTable(context, digitSp, look, box, density, sig);
+            sGlyphCache.put(sig, table);
+        }
+        if (table != null) {
+            Glyphs out = new Glyphs();
+            for (int i = 0; i < 6; i++) {
+                int d = hms.charAt(i) - '0';
+                out.digits[i] = (d >= 0 && d < 10 && table.digits[d][i] != null)
+                        ? table.digits[d][i] : solid(DEFAULT_TEXT, hms.charAt(i), 0f, 60, new Paint(Paint.ANTI_ALIAS_FLAG), box.digitW);
+            }
+            out.colons[0] = table.colons[0];
+            out.colons[1] = table.colons[1];
+            if (out.colons[0] != null && out.colons[1] != null) return out;
+        }
+        return renderGlyphs(context, hms, digitSp, look, box.digitW, box.colonW);
+    }
+
+    /** 渐变：用一份 shader 渲染 10 张 “dd:dd:dd”，按位置裁出 10×6 字形；单色：直接 solid。 */
+    private static GlyphTable buildGlyphTable(Context context, float digitSp, Look look,
+                                              WidgetBox box, float density, String sig) {
+        GlyphTable t = new GlyphTable();
+        t.sig = sig;
+        try {
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            paint.setTextSize(Math.max(10f, digitSp * density));
+            paint.setTextAlign(Paint.Align.LEFT);
+            float natural = 0f;
+            for (char d : "0123456789".toCharArray()) natural = Math.max(natural, paint.measureText(String.valueOf(d)));
+            float scaleX = natural > 0f ? box.digitW * 0.90f / natural : 1f;
+            paint.setTextScaleX(Math.max(1f, Math.min(1.9f, scaleX)));
+            FontMetrics fm = paint.getFontMetrics();
+            float baseline = -fm.ascent;
+            int h = (int) Math.ceil(fm.descent - fm.ascent) + 6;
+            int[] digitIdx = {0, 1, 3, 4, 6, 7};
+            if (look.gradient) {
+                TextView dummy = new TextView(context);
+                TextPaint tp = new TextPaint(paint);
+                new GradientTextSpan(dummy, "00:00:00", look.stops, 0f, look.dir).updateDrawState(tp);
+                Shader shader = tp.getShader();
+                if (shader == null) return null;
+                paint.setShader(shader);
+                for (int d = 0; d < 10; d++) {
+                    String text = "" + d + d + ":" + d + d + ":" + d + d;
+                    int w = (int) Math.ceil(paint.measureText(text)) + 8;
+                    Bitmap full = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                    Canvas cv = new Canvas(full);
+                    cv.drawText(text, 4f, baseline + 3f, paint);
+                    float[] widths = new float[text.length()];
+                    for (int i = 0; i < text.length(); i++) widths[i] = paint.measureText(text, i, i + 1);
+                    for (int i = 0; i < 6; i++)
+                        t.digits[d][i] = fitWidth(crop(full, widths, digitIdx[i]), box.digitW, h);
+                    if (d == 0) {
+                        t.colons[0] = fitWidth(crop(full, widths, 2), box.colonW, h);
+                        t.colons[1] = fitWidth(crop(full, widths, 5), box.colonW, h);
+                    }
+                }
+            } else {
+                for (int d = 0; d < 10; d++) {
+                    char ch = (char) ('0' + d);
+                    for (int i = 0; i < 6; i++)
+                        t.digits[d][i] = solid(look.mono[i], ch, baseline, h, paint, box.digitW);
+                }
+                t.colons[0] = solid(COLON_TEXT, ':', baseline, h, paint, box.colonW);
+                t.colons[1] = t.colons[0];
+            }
+            return t;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Bitmap getDateBitmap(Context context, String date, Look look, float maxWidthPx) {
+        String sig = lookSig(0f, look, new WidgetBox(), 0f) + "|" + date + "|" + maxWidthPx;
+        if (sig.equals(sDateSig) && date.equals(sDateText) && sDateBitmap != null) return sDateBitmap;
+        Bitmap b = renderDateBitmap(context, date, look, maxWidthPx);
+        sDateSig = sig; sDateText = date; sDateBitmap = b;
+        return b;
     }
 
     private static Glyphs renderGlyphs(Context context, String hms, float digitSp, Look look,
