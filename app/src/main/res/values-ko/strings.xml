@@ -239,6 +239,6 @@
     <string name="weather_preview_refresh">Refresh weather</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
     <string name="settings_widget_preview">Preview</string>
-    <string name="settings_clock_bold_title">Bold status bar clock</string>
-    <string name="settings_clock_bold_desc">When on, the status bar time (not the weekday / period suffix) is shown in bold; width and colon alignment are still computed by the system.</string>
+    <string name="settings_clock_bold_title">상태 표시줄 시각 굵게</string>
+    <string name="settings_clock_bold_desc">켜면 상태 표시줄 시각(요일/오전오후 접미사 제외)이 굵게 표시됩니다. 폭과 콜론 위치는 시스템이 자동으로 계산합니다.</string>
 </resources>

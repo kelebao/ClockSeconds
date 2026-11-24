@@ -239,6 +239,6 @@
     <string name="weather_preview_refresh">Refresh weather</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
     <string name="settings_widget_preview">Preview</string>
-    <string name="settings_clock_bold_title">Bold status bar clock</string>
-    <string name="settings_clock_bold_desc">When on, the status bar time (not the weekday / period suffix) is shown in bold; width and colon alignment are still computed by the system.</string>
+    <string name="settings_clock_bold_title">ステータスバー時刻を太字に</string>
+    <string name="settings_clock_bold_desc">オンにすると、ステータスバーの時刻（曜日・午前午後の接尾辞を除く）が太字で表示されます。幅とコロンの位置はシステムが自動計算します。</string>
 </resources>

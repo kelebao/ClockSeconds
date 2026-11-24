@@ -240,6 +240,6 @@
     <string name="weather_preview_refresh">刷新天气</string>
     <string name="weather_widget_lunar">农历%1$s</string>
     <string name="settings_widget_preview">预览</string>
-    <string name="settings_clock_bold_title">Bold status bar clock</string>
-    <string name="settings_clock_bold_desc">When on, the status bar time (not the weekday / period suffix) is shown in bold; width and colon alignment are still computed by the system.</string>
+    <string name="settings_clock_bold_title">状态栏时间加粗</string>
+    <string name="settings_clock_bold_desc">开启后，状态栏时间（不含周几 / 时段后缀）以粗体显示；系统仍会自动计算宽度和冒号位置。</string>
 </resources>

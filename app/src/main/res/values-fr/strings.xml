@@ -239,6 +239,6 @@ Code source de ce module : MIT © kelebao</string>
     <string name="weather_preview_refresh">Refresh weather</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
     <string name="settings_widget_preview">Preview</string>
-    <string name="settings_clock_bold_title">Bold status bar clock</string>
-    <string name="settings_clock_bold_desc">When on, the status bar time (not the weekday / period suffix) is shown in bold; width and colon alignment are still computed by the system.</string>
+    <string name="settings_clock_bold_title">Heure de la barre d’état en gras</string>
+    <string name="settings_clock_bold_desc">Lorsque l’option est activée, l’heure de la barre d’état (sans le suffixe du jour ou de la période) s’affiche en gras ; la largeur et l’alignement des deux-points restent calculés par le système.</string>
 </resources>

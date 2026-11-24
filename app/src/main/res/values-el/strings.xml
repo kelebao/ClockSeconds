@@ -239,6 +239,6 @@
     <string name="weather_preview_refresh">Refresh weather</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
     <string name="settings_widget_preview">Preview</string>
-    <string name="settings_clock_bold_title">Bold status bar clock</string>
-    <string name="settings_clock_bold_desc">When on, the status bar time (not the weekday / period suffix) is shown in bold; width and colon alignment are still computed by the system.</string>
+    <string name="settings_clock_bold_title">Ώρα γραμμής κατάστασης με έντονη γραφή</string>
+    <string name="settings_clock_bold_desc">Όταν είναι ενεργό, η ώρα στη γραμμή κατάστασης (χωρίς την ημέρα/το πρόθημα περιόδου) εμφανίζεται με έντονη γραφή· το πλάτος και η στοίχιση των άνω τελειών υπολογίζονται ακόμη από το σύστημα.</string>
 </resources>

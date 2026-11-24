@@ -239,6 +239,6 @@
     <string name="weather_preview_refresh">Refresh weather</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
     <string name="settings_widget_preview">Preview</string>
-    <string name="settings_clock_bold_title">Bold status bar clock</string>
-    <string name="settings_clock_bold_desc">When on, the status bar time (not the weekday / period suffix) is shown in bold; width and colon alignment are still computed by the system.</string>
+    <string name="settings_clock_bold_title">Время в строке состояния полужирным</string>
+    <string name="settings_clock_bold_desc">При включении время в строке состояния (без суффикса дня недели/периода) отображается полужирным; ширину и выравнивание двоеточия по-прежнему вычисляет система.</string>
 </resources>
