@@ -28,6 +28,7 @@ import java.util.Date;
 import java.util.Locale;
 
 import io.github.kelebao.colorosclockseconds.R;
+import io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider;
 import io.github.kelebao.colorosclockseconds.widget.WeatherClockWidgetProvider;
 import io.github.kelebao.colorosclockseconds.widget.WeatherFetcher;
 
@@ -39,6 +40,7 @@ public class WeatherWidgetActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TextView statusView;
     private FrameLayout cardHolder;
+    private FrameLayout desktopHolder;
     private LocationManager locationManager;
     private LocationListener activeListener;
     private final Runnable locateTimeout = () -> {
@@ -53,6 +55,7 @@ public class WeatherWidgetActivity extends Activity {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         setContentView(R.layout.activity_weather_widget);
         statusView = findViewById(R.id.weather_preview_status);
+        desktopHolder = findViewById(R.id.weather_preview_desktop_holder);
         cardHolder = findViewById(R.id.weather_preview_card_holder);
         Button locate = findViewById(R.id.weather_preview_locate);
         Button refresh = findViewById(R.id.weather_preview_refresh);
@@ -70,6 +73,9 @@ public class WeatherWidgetActivity extends Activity {
         if (getIntent() != null
                 && getIntent().getBooleanExtra(WeatherClockWidgetProvider.EXTRA_REQUEST_LOCATION, false)) {
             requestLocation();
+        }
+        if (getIntent() != null && "pin".equals(getIntent().getStringExtra("action"))) {
+            WeatherClockWidgetProvider.requestPin(this);
         }
     }
 
@@ -170,19 +176,30 @@ public class WeatherWidgetActivity extends Activity {
         WeatherClockWidgetProvider.refreshAll(this);
     }
 
-    /** 用组件自己的 RemoteViews 渲染同一张卡片，预览与实际桌面效果同源。 */
+    /** 两张卡都用组件自己的 RemoteViews 渲染，预览与实际桌面效果同源。 */
     private void redrawPreview() {
-        if (isFinishing() || cardHolder == null) return;
-        int widthPx = cardHolder.getWidth();
+        if (isFinishing()) return;
+        int widthPx = cardHolder != null ? cardHolder.getWidth() : 0;
+        if (widthPx <= 0 && desktopHolder != null) widthPx = desktopHolder.getWidth();
         if (widthPx <= 0) {
             widthPx = getResources().getDisplayMetrics().widthPixels
                     - Math.round(40 * getResources().getDisplayMetrics().density);
         }
         float density = getResources().getDisplayMetrics().density;
-        int heightPx = Math.round(widthPx * 0.47f);
+        int desktopHeightPx = Math.round(widthPx * 0.36f);
+        int weatherHeightPx = Math.round(widthPx * 0.47f);
+        drawCard(desktopHolder, widthPx, desktopHeightPx,
+                DesktopClockWidgetProvider.buildPreviewViews(this,
+                        Math.round(widthPx / density), Math.round(desktopHeightPx / density)));
+        drawCard(cardHolder, widthPx, weatherHeightPx,
+                WeatherClockWidgetProvider.buildViews(this,
+                        Math.round(widthPx / density), Math.round(weatherHeightPx / density)));
+        updateStatus();
+    }
+
+    private void drawCard(FrameLayout holder, int widthPx, int heightPx, RemoteViews views) {
+        if (holder == null || views == null) return;
         try {
-            RemoteViews views = WeatherClockWidgetProvider.buildViews(this,
-                    Math.round(widthPx / density), Math.round(heightPx / density));
             View card = views.apply(this, new FrameLayout(this));
             int wSpec = View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY);
             int hSpec = View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY);
@@ -195,12 +212,11 @@ public class WeatherWidgetActivity extends Activity {
             image.setImageBitmap(bitmap);
             image.setLayoutParams(new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            cardHolder.removeAllViews();
-            cardHolder.addView(image);
+            holder.removeAllViews();
+            holder.addView(image);
         } catch (Throwable ignored) {
             // 预览失败不影响定位与组件刷新；状态文字仍会显示。
         }
-        updateStatus();
     }
 
     private void updateStatus() {

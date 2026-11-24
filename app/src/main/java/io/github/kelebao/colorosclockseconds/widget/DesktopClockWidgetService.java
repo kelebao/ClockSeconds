@@ -46,15 +46,16 @@ public class DesktopClockWidgetService extends Service {
     }
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
-            boolean simple = DesktopClockWidgetProvider.isEnabled(DesktopClockWidgetService.this);
-            boolean weather = WeatherClockWidgetProvider.hasWidgets(DesktopClockWidgetService.this);
-            if (!simple && !weather) {
+            boolean simpleActive = DesktopClockWidgetProvider.isEnabled(DesktopClockWidgetService.this)
+                    && DesktopClockWidgetProvider.hasWidgets(DesktopClockWidgetService.this);
+            boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(DesktopClockWidgetService.this);
+            if (!simpleActive && !weatherActive) {
                 stopSelf();
                 return;
             }
             beatHeart();
-            DesktopClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
-            WeatherClockWidgetProvider.refreshAll(DesktopClockWidgetService.this);
+            if (simpleActive) DesktopClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
+            if (weatherActive) WeatherClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
             handler.postDelayed(this,
                     ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis()));
         }
@@ -78,11 +79,18 @@ public class DesktopClockWidgetService extends Service {
         try {
             screenReceiver = new android.content.BroadcastReceiver() {
                 @Override public void onReceive(Context c, Intent i) {
-                    handler.removeCallbacks(ticker);
-                    handler.post(ticker);
+                    String action = i == null ? null : i.getAction();
+                    if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                        handler.removeCallbacks(ticker);
+                    } else if (Intent.ACTION_SCREEN_ON.equals(action)
+                            || Intent.ACTION_USER_PRESENT.equals(action)) {
+                        handler.removeCallbacks(ticker);
+                        handler.post(ticker);
+                    }
                 }
             };
             android.content.IntentFilter f = new android.content.IntentFilter();
+            f.addAction(Intent.ACTION_SCREEN_OFF);
             f.addAction(Intent.ACTION_SCREEN_ON);
             f.addAction(Intent.ACTION_USER_PRESENT);
             registerReceiver(screenReceiver, f);
@@ -95,9 +103,16 @@ public class DesktopClockWidgetService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        boolean simple = DesktopClockWidgetProvider.isEnabled(this);
-        boolean weather = WeatherClockWidgetProvider.hasWidgets(this);
-        if (!simple && !weather) stopSelf();
+        boolean simpleActive = DesktopClockWidgetProvider.isEnabled(this)
+                && DesktopClockWidgetProvider.hasWidgets(this);
+        boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(this);
+        if (!simpleActive && !weatherActive) {
+            stopSelf();
+            return START_STICKY;
+        }
+        // vc437 回归修复：组件被移除后套餐可能已停掉 ticker；再次添加时重新挂上秒刷新。
+        handler.removeCallbacks(ticker);
+        handler.post(ticker);
         return START_STICKY;
     }
 

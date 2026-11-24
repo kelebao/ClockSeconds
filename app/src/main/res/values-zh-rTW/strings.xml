@@ -217,7 +217,7 @@
     <string name="settings_api102_notice_msg">本设备支持 LSPosed API 102，可更新到 API 102 版本模块，点击前往 GitHub 下载。</string>
     <string name="settings_api102_notice_open">前往 GitHub</string>
     <string name="settings_desktop_widget_title">桌面時間元件</string>
-    <string name="settings_desktop_widget_desc">在桌面加入時鐘元件。預設關閉；開啟後從桌面長按加入。</string>
+    <string name="settings_desktop_widget_desc">元件已預設開啟，點預覽查看全部元件。</string>
     <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">含秒數與日期的時鐘</string>
     <string name="widget_off_hint">請在 Clock Seconds 設定中開啟「桌面時間元件」</string>
@@ -235,7 +235,8 @@
     <string name="weather_widget_next24">未来 24 小时</string>
     <string name="weather_widget_pm25">当前天气 · PM2.5 μg/m³</string>
     <string name="weather_widget_updated">更新于 %1$s</string>
-    <string name="weather_preview_title">天气组件预览</string>
+    <string name="weather_preview_title">元件預覽</string>
     <string name="weather_preview_refresh">刷新天气</string>
     <string name="weather_widget_lunar">農曆%1$s</string>
+    <string name="settings_widget_preview">預覽</string>
 </resources>

@@ -1977,7 +1977,7 @@ public final class ModuleSettingsActivity extends Activity {
         desc.setOnClickListener(v -> mQsClockSwitch.setChecked(!mQsClockSwitch.isChecked()));
     }
 
-    /** 桌面时间组件：默认关闭；打开后用户从桌面长按添加组件，组件内逐位颜色跟随模块设置。 */
+    /** 桌面时间组件：默认开启；设置页只提供组件预览入口。 */
     private void buildDesktopWidgetSection(LinearLayout card) {
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1994,18 +1994,12 @@ public final class ModuleSettingsActivity extends Activity {
         spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
         titleRow.addView(spacer);
 
-        Switch sw = new Switch(this);
-        sw.setChecked(io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.isEnabled(this));
-        styleSwitch(sw);
-        sw.setOnCheckedChangeListener((button, checked) -> {
-            io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.setEnabled(this, checked);
-            if (checked) io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.startRefresh(this);
-            if (checked && !io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.hasWidgets(this)) {
-                boolean requested = io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.requestPin(this);
-                if (!requested) Toast.makeText(this, R.string.settings_desktop_widget_desc, Toast.LENGTH_LONG).show();
-            }
-        });
-        titleRow.addView(sw);
+        TextView preview = new TextView(this);
+        preview.setText(R.string.settings_widget_preview);
+        preview.setTextSize(13f);
+        preview.setTextColor(accent());
+        preview.setPadding(dp(8), dp(4), 0, dp(4));
+        titleRow.addView(preview);
         card.addView(titleRow);
 
         TextView add = new TextView(this);
@@ -2014,7 +2008,6 @@ public final class ModuleSettingsActivity extends Activity {
         add.setTextColor(accent());
         add.setPadding(0, dp(8), 0, 0);
         add.setOnClickListener(v -> {
-            if (!sw.isChecked()) sw.setChecked(true);
             boolean requested = io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.requestPin(this);
             if (!requested) Toast.makeText(this, R.string.settings_desktop_widget_desc, Toast.LENGTH_LONG).show();
             else new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
@@ -2033,8 +2026,10 @@ public final class ModuleSettingsActivity extends Activity {
         desc.setPadding(0, dp(6), 0, 0);
         card.addView(desc);
 
-        titleRow.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
-        desc.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+        View.OnClickListener openPreview = v -> startActivity(new Intent(this, WeatherWidgetActivity.class));
+        titleRow.setOnClickListener(openPreview);
+        preview.setOnClickListener(openPreview);
+        desc.setOnClickListener(openPreview);
         refreshDesktopWidgetAddButton();
     }
 

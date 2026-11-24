@@ -28,10 +28,16 @@
             android:textSize="12sp" />
 
         <FrameLayout
-            android:id="@+id/weather_preview_card_holder"
+            android:id="@+id/weather_preview_desktop_holder"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp" />
+
+        <FrameLayout
+            android:id="@+id/weather_preview_card_holder"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp" />
 
         <LinearLayout
             android:layout_width="match_parent"

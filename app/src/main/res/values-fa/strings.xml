@@ -217,7 +217,7 @@
     <string name="settings_api102_notice_msg">This device supports LSPosed API 102. You can update to the API 102 build and download it from GitHub.</string>
     <string name="settings_api102_notice_open">Open GitHub</string>
     <string name="settings_desktop_widget_title">ابزارک ساعت صفحه اصلی</string>
-    <string name="settings_desktop_widget_desc">یک ابزارک ساعت به صفحه اصلی اضافه کنید. به طور پیشفرض خاموش است؛ آن را اینجا روشن کنید، سپس صفحه اصلی را长按 کرده و ابزارک را اضافه نمایید.</string>
+    <string name="settings_desktop_widget_desc">Widget is enabled by default. Tap Preview to see all widgets.</string>
     <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">ساعت با ثانیه و تاریخ</string>
     <string name="widget_off_hint">«ابزارک ساعت صفحه اصلی» را در تنظیمات ClockSeconds روشن کنید</string>
@@ -235,7 +235,8 @@
     <string name="weather_widget_next24">Next 24 hours</string>
     <string name="weather_widget_pm25">Current weather · PM2.5 μg/m³</string>
     <string name="weather_widget_updated">Updated %1$s</string>
-    <string name="weather_preview_title">Weather widget preview</string>
+    <string name="weather_preview_title">Widget preview</string>
     <string name="weather_preview_refresh">Refresh weather</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
+    <string name="settings_widget_preview">Preview</string>
 </resources>

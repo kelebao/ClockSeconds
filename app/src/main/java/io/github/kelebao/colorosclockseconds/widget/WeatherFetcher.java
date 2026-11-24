@@ -34,8 +34,8 @@ public final class WeatherFetcher {
     public static final String KEY_ERROR = "weather_error";
     public static final String KEY_LAST_FETCH = "weather_last_fetch";
 
-    /** 自动刷新最小间隔：30 分钟。 */
-    public static final long MIN_INTERVAL_MS = 30L * 60L * 1000L;
+    /** 自动刷新最小间隔：60 分钟。 */
+    public static final long MIN_INTERVAL_MS = 60L * 60L * 1000L;
     private static final int TIMEOUT_MS = 8000;
     private static final String FORECAST =
             "https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"

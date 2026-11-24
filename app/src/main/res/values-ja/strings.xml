@@ -217,7 +217,7 @@
     <string name="settings_api102_notice_msg">This device supports LSPosed API 102. You can update to the API 102 build and download it from GitHub.</string>
     <string name="settings_api102_notice_open">Open GitHub</string>
     <string name="settings_desktop_widget_title">ホーム画面の時計ウィジェット</string>
-    <string name="settings_desktop_widget_desc">ホーム画面に時計ウィジェットを追加します。既定ではオフです。ここでオンにし、ホーム画面を長押しして追加してください。</string>
+    <string name="settings_desktop_widget_desc">Widget is enabled by default. Tap Preview to see all widgets.</string>
     <string name="widget_desktop_label">​</string>
     <string name="widget_desktop_desc">秒と日付付きの時計</string>
     <string name="widget_off_hint">ClockSeconds 設定で「ホーム画面の時計ウィジェット」をオンにしてください</string>
@@ -235,7 +235,8 @@
     <string name="weather_widget_next24">Next 24 hours</string>
     <string name="weather_widget_pm25">Current weather · PM2.5 μg/m³</string>
     <string name="weather_widget_updated">Updated %1$s</string>
-    <string name="weather_preview_title">Weather widget preview</string>
+    <string name="weather_preview_title">Widget preview</string>
     <string name="weather_preview_refresh">Refresh weather</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
+    <string name="settings_widget_preview">Preview</string>
 </resources>

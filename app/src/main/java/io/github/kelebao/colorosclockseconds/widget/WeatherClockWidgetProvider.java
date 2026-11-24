@@ -34,7 +34,9 @@ import org.json.JSONObject;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * vc435：04「状态栏渐变联动 · 虚线版」天气时钟组件。
@@ -50,11 +52,13 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
             "io.github.kelebao.colorosclockseconds.widget.WEATHER_FETCH";
     public static final String EXTRA_REQUEST_LOCATION =
             "io.github.kelebao.colorosclockseconds.widget.EXTRA_REQUEST_LOCATION";
+    private static final String ACTION_PINNED =
+            "io.github.kelebao.colorosclockseconds.widget.WEATHER_WIDGET_PINNED";
 
     private static final int RC_TICK = 2101;
     private static final int RC_FETCH = 2102;
     private static final int RC_OPEN = 2103;
-    private static final long FETCH_INTERVAL_MS = 30L * 60L * 1000L;
+    private static final long FETCH_INTERVAL_MS = 60L * 60L * 1000L;
     /** vc436：秒针交给前台服务，AlarmManager 只做 15 分钟看门狗。 */
     private static final long WATCHDOG_INTERVAL_MS = 15L * 60L * 1000L;
 
@@ -79,6 +83,18 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     /** 桌面上是否仍存在天气组件；服务与闹钟的存续判断都靠它。 */
     public static boolean hasWidgets(Context context) {
         return ids(context).length > 0;
+    }
+
+    /** 预览页深链请求 Launcher 把天气组件固定到主屏；Android 不允许静默添加。 */
+    public static boolean requestPin(Context context) {
+        if (context == null) return false;
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        if (manager == null || !manager.isRequestPinAppWidgetSupported()) return false;
+        Intent callback = new Intent(context, WeatherClockWidgetProvider.class).setAction(ACTION_PINNED);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent pending = PendingIntent.getBroadcast(context, 2104, callback, flags);
+        return manager.requestPinAppWidget(component(context), null, pending);
     }
 
     /** 秒刷新交给前台服务：AlarmManager 的 1 秒自续会被系统节流。 */
@@ -106,9 +122,14 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
         for (int id : appWidgetIds) updateOne(context, manager, id, null);
-        if (hasWidgets(context)) ensureService(context);
-        scheduleWatchdog(context);
-        scheduleFetch(context);
+        if (hasWidgets(context)) {
+            ensureService(context);
+            scheduleWatchdog(context);
+            scheduleFetch(context);
+        } else {
+            cancelWatchdog(context);
+            cancelFetch(context);
+        }
     }
 
     @Override
@@ -120,8 +141,9 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     @Override
     public void onEnabled(Context context) {
         super.onEnabled(context);
+        if (!hasWidgets(context)) return;
         WeatherFetcher.fetchIfNeeded(context, false);
-        if (hasWidgets(context)) ensureService(context);
+        ensureService(context);
         scheduleWatchdog(context);
         scheduleFetch(context);
     }
@@ -130,7 +152,14 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     public void onDisabled(Context context) {
         cancelWatchdog(context);
         cancelFetch(context);
-        if (!hasWidgets(context)) stopService(context);
+        // vc437 回归修复：天气组件移除时，桌面上可能还有数字组件，服务不能一起停。
+        if (!hasWidgets(context)) {
+            if (DesktopClockWidgetProvider.hasWidgets(context)) {
+                DesktopClockWidgetProvider.sync(context);
+            } else {
+                stopService(context);
+            }
+        }
         super.onDisabled(context);
     }
 
@@ -140,7 +169,12 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         if (ids(context).length == 0) {
             cancelWatchdog(context);
             cancelFetch(context);
-            stopService(context);
+            // vc437 回归修复：只移除天气组件时保留数字组件的秒刷新服务。
+            if (DesktopClockWidgetProvider.hasWidgets(context)) {
+                DesktopClockWidgetProvider.sync(context);
+            } else {
+                stopService(context);
+            }
         }
     }
 
@@ -148,18 +182,34 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     public void onReceive(Context context, Intent intent) {
         String action = intent == null ? null : intent.getAction();
         if (ACTION_TICK.equals(action)) {
+            if (!hasWidgets(context)) {
+                cancelWatchdog(context);
+                cancelFetch(context);
+                return;
+            }
             refreshAll(context);
-            if (hasWidgets(context)) ensureService(context);
+            ensureService(context);
             scheduleWatchdog(context);
         } else if (ACTION_WEATHER_FETCH.equals(action)) {
+            if (!hasWidgets(context)) {
+                cancelWatchdog(context);
+                cancelFetch(context);
+                return;
+            }
             WeatherFetcher.fetchIfNeeded(context, false);
+            scheduleFetch(context);
+        } else if (ACTION_PINNED.equals(action)) {
+            refreshAll(context);
+            ensureService(context);
+            scheduleWatchdog(context);
             scheduleFetch(context);
         } else if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
                 || Intent.ACTION_BOOT_COMPLETED.equals(action)
                 || Intent.ACTION_USER_UNLOCKED.equals(action)) {
+            if (!hasWidgets(context)) return;
             refreshAll(context);
             WeatherFetcher.fetchIfNeeded(context, false);
-            if (hasWidgets(context)) ensureService(context);
+            ensureService(context);
             scheduleWatchdog(context);
             scheduleFetch(context);
         }
@@ -179,7 +229,43 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    // ---------------- 闹钟：15 分钟看门狗 + 天气 RTC_WAKEUP 30 分钟 ----------------
+    /**
+     * vc437：秒针局部更新，只重建 HH:mm:ss 位图并做 partiallyUpdateAppWidget，
+     * 不触碰天气曲线/图标/日期/虚线等静态内容，降低前台服务每秒的绘制量。
+     */
+    public static void refreshTime(Context context) {
+        if (context == null) return;
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        if (manager == null) return;
+        int[] all = ids(context);
+        if (all.length == 0) return;
+        float density = context.getResources().getDisplayMetrics().density;
+        DesktopClockWidgetProvider.Look look = DesktopClockWidgetProvider.buildLook(context);
+        String hms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(System.currentTimeMillis()));
+        // 同一秒内、同尺寸的多个天气组件复用同一张时间位图，避免 N 个组件重复绘制。
+        Map<String, Bitmap> timeBitmaps = new HashMap<>();
+        for (int id : all) {
+            try {
+                int[] size = sizeDp(manager, id, null);
+                String key = size[0] + "x" + size[1];
+                Bitmap timeBitmap = timeBitmaps.get(key);
+                if (timeBitmap == null) {
+                    float scale = Math.max(0.75f, Math.min(1.45f, size[0] / 320f));
+                    int innerWpx = Math.max(120, Math.round((size[0] - 34f) * density));
+                    float timeSize = 26f * scale * density;
+                    timeBitmap = textBitmap(context, hms, timeSize, look, innerWpx);
+                    timeBitmaps.put(key, timeBitmap);
+                }
+                RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_weather_clock);
+                views.setImageViewBitmap(R.id.widget_weather_time, timeBitmap);
+                manager.partiallyUpdateAppWidget(id, views);
+            } catch (Throwable ignored) {
+                // 单个组件渲染失败不能拖垮其余组件；下一次 tick 或定时刷新会重试。
+            }
+        }
+    }
+
+    // ---------------- 闹钟：15 分钟看门狗 + 天气 RTC 60 分钟 ----------------
     // 秒针不再用 AlarmManager（1 秒闹钟会被系统节流），改由 DesktopClockWidgetService 的 Handler 驱动。
 
     private static PendingIntent watchdogPending(Context context) {
@@ -212,10 +298,11 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     }
 
     private static void scheduleFetch(Context context) {
+        if (ids(context).length == 0) return;
         AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarms == null) return;
         long at = System.currentTimeMillis() + FETCH_INTERVAL_MS;
-        alarms.setInexactRepeating(AlarmManager.RTC_WAKEUP, at, FETCH_INTERVAL_MS, fetchPending(context));
+        alarms.setInexactRepeating(AlarmManager.RTC, at, FETCH_INTERVAL_MS, fetchPending(context));
     }
 
     private static void cancelFetch(Context context) {

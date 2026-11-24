@@ -26,13 +26,13 @@ import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
 import io.github.kelebao.colorosclockseconds.GradientShaderFactory;
 import io.github.kelebao.colorosclockseconds.GradientTextSpan;
 import io.github.kelebao.colorosclockseconds.R;
-import io.github.kelebao.colorosclockseconds.settings.ModuleSettingsActivity;
+import io.github.kelebao.colorosclockseconds.settings.WeatherWidgetActivity;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** 桌面时钟小组件：默认关闭；开启后由 {@link DesktopClockWidgetService} 每秒刷新逐位颜色。 */
+/** 桌面时钟小组件：默认开启；由 {@link DesktopClockWidgetService} 每秒刷新逐位颜色。 */
 public class DesktopClockWidgetProvider extends AppWidgetProvider {
     public static final String PREFS_NAME = "clock_seconds_settings";
     public static final String PREF_ENABLED = "desktop_widget_enabled";
@@ -54,6 +54,7 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     private static final String ACTION_PINNED = "io.github.kelebao.colorosclockseconds.widget.WIDGET_PINNED";
     private static final String ACTION_TICK = "io.github.kelebao.colorosclockseconds.widget.TICK";
     private static final int ALARM_REQUEST_CODE = 1002;
+    private static final int PREVIEW_WIDGET_ID = -1;
     private static final String KEY_LAST_HMS = "last_hms";
     private static final String KEY_FLIP_IDXS = "flip_idxs";
     // vc423: self-check heartbeat keys.
@@ -74,10 +75,9 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             "io.github.kelebao.colorosclockseconds.widget.WATCHDOG";
     private static final int WATCHDOG_REQUEST_CODE = 1003;
 
+    /** vc437: 默认开启且忽略旧开关值，老用户升级后也保持开启。 */
     public static boolean isEnabled(Context context) {
-        if (context == null) return false;
-        SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        return sp.getBoolean(PREF_ENABLED, false);
+        return context != null;
     }
 
     public static void setEnabled(Context context, boolean enabled) {
@@ -115,20 +115,26 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         int[] ids = manager == null ? new int[0] : manager.getAppWidgetIds(cn);
         for (int id : ids) updateOne(context, manager, id);
-        if (isEnabled(context)) {
-            if (ids.length > 0) scheduleTick(context);
+        boolean simpleActive = isEnabled(context) && ids.length > 0;
+        boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(context);
+        if (simpleActive) {
+            scheduleTick(context);
+        } else {
+            cancelTick(context);
+        }
+        if (simpleActive || weatherActive) {
             scheduleWatchdog(context);
             startRefresh(context);
         } else {
-            cancelTick(context);
             cancelWatchdog(context);
             context.stopService(new Intent(context, DesktopClockWidgetService.class));
         }
     }
 
-    /** 从 Activity 前台启动秒刷新服务；无组件时也保持，添加组件后即可立即走动。 */
+    /** 有任一桌面组件时才启动秒刷新服务；两个组件都没有时不驻留。 */
     public static void startRefresh(Context context) {
         if (context == null || !isEnabled(context)) return;
+        if (!hasWidgets(context) && !WeatherClockWidgetProvider.hasWidgets(context)) return;
         Intent service = new Intent(context, DesktopClockWidgetService.class);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(service);
@@ -204,20 +210,28 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
                 || Intent.ACTION_USER_UNLOCKED.equals(action)) {
             sync(context);
         } else if (ACTION_WATCHDOG.equals(action)) {
-            if (isEnabled(context)) {
-                if (hasWidgets(context)) {
-                    refreshTime(context);
-                    scheduleTick(context);
-                }
-                startRefresh(context);
-                scheduleWatchdog(context);
+            boolean simpleActive = isEnabled(context) && hasWidgets(context);
+            boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(context);
+            if (!simpleActive && !weatherActive) {
+                cancelTick(context);
+                cancelWatchdog(context);
+                context.stopService(new Intent(context, DesktopClockWidgetService.class));
+                return;
             }
+            if (simpleActive) {
+                refreshTime(context);
+                scheduleTick(context);
+            }
+            startRefresh(context);
+            scheduleWatchdog(context);
         } else if (ACTION_TICK.equals(action)) {
             if (isEnabled(context) && hasWidgets(context)) {
                 refreshTime(context);
                 scheduleTick(context);
             } else {
                 cancelTick(context);
+                cancelWatchdog(context);
+                context.stopService(new Intent(context, DesktopClockWidgetService.class));
             }
         }
         super.onReceive(context, intent);
@@ -231,7 +245,7 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
 
     @Override
     public void onDisabled(Context context) {
-        cancelTick(context);
+        sync(context);
         super.onDisabled(context);
     }
 
@@ -276,12 +290,7 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     }
 
     private static void updateOne(Context context, AppWidgetManager manager, int id, Bundle options) {
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_desktop_clock);
-        Intent open = new Intent(context, ModuleSettingsActivity.class);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
-        views.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 0, open, flags));
-
+        RemoteViews views = buildBaseViews(context);
         boolean enabled = isEnabled(context);
         views.setViewVisibility(R.id.widget_time_row, enabled ? View.VISIBLE : View.GONE);
         views.setViewVisibility(R.id.widget_date, enabled ? View.VISIBLE : View.GONE);
@@ -300,6 +309,33 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             sp.edit().putLong(KEY_DISPLAY_AT, System.currentTimeMillis())
                     .putString(KEY_DISPLAY_HMS, shownHms).apply();
         }
+    }
+
+    /** vc437: 预览与实际组件共用同一套 RemoteViews 与点击意图。 */
+    private static RemoteViews buildBaseViews(Context context) {
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_desktop_clock);
+        Intent open = new Intent(context, WeatherWidgetActivity.class);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+        views.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 0, open, flags));
+        return views;
+    }
+
+    /** vc437: 渲染与真实组件同源的静态预览，供设置页与桌面点击入口复用。 */
+    public static RemoteViews buildPreviewViews(Context context, int widthDp, int heightDp) {
+        RemoteViews views = buildBaseViews(context);
+        views.setViewVisibility(R.id.widget_time_row, View.VISIBLE);
+        views.setViewVisibility(R.id.widget_date, View.VISIBLE);
+        views.setViewVisibility(R.id.widget_off_hint, View.GONE);
+        Bundle options = new Bundle();
+        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp);
+        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, widthDp);
+        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, heightDp);
+        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, heightDp);
+        context.getSharedPreferences("clock_seconds_widget_" + PREVIEW_WIDGET_ID, Context.MODE_PRIVATE)
+                .edit().clear().apply();
+        applyTime(context, views, null, PREVIEW_WIDGET_ID, options);
+        return views;
     }
 
     /**
