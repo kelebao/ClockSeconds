@@ -31,6 +31,7 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -125,6 +126,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     /** 渐变开关缓存（与六位颜色同批重读，避免每秒额外 binder）。 */
     private static volatile boolean sGradientOn;
+    /** vc448：状态栏时间加粗开关缓存（默认开，与颜色同批重读）。 */
+    private static volatile boolean sClockBoldOn = true;
     /** 渐变端点色缓存（{@code GRADIENT_COLOR_AUTO} = 跟随首位 / 末位数字）。 */
     private static volatile int sGradientStart = ClockSecondsConfig.GRADIENT_COLOR_AUTO;
     private static volatile int sGradientEnd = ClockSecondsConfig.GRADIENT_COLOR_AUTO;
@@ -1374,7 +1377,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (outDateClock != null && outDateClock.length > 0) {
             outDateClock[0] = dateClock;
         }
-        return new SpannableStringBuilder(text);
+        SpannableStringBuilder out = new SpannableStringBuilder(text);
+        // vc448：开关默认开——只给「时间」区间挂粗体 span，后缀（周几 / 时段）保持原样。
+        // StyleSpan 与 ColonLiftSpan 同为 MetricAffectingSpan，宽度/冒号仍走系统实时测量。
+        // 只加粗状态栏时钟，下拉面板（QS）时钟保持原样，避免影响另一处独立设置。
+        if (sClockBoldOn && !qs && timeEnd > 0) {
+            out.setSpan(new StyleSpan(Typeface.BOLD), 0, timeEnd,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return out;
     }
 
     /**
@@ -4272,6 +4283,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         try {
             // 渐变开关与端点色同批读取：每秒渲染路径里只读缓存字段，不再打 binder。
             sGradientOn = ClockSecondsConfig.isGradientEnabled(ctx.getContentResolver());
+            sClockBoldOn = ClockSecondsConfig.isClockBoldEnabled(ctx.getContentResolver());
             sGradientStart = ClockSecondsConfig.getGradientStartColor(ctx.getContentResolver());
             sGradientEnd = ClockSecondsConfig.getGradientEndColor(ctx.getContentResolver());
             sGradientDir = ClockSecondsConfig.getGradientDirection(ctx.getContentResolver());
@@ -5179,7 +5191,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     target.setSpan(gs, st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
             }
-            return src.length > 0 || srcG.length > 0;
+            // vc448：粗体 span 也要随兜底路径复制到现有文本，否则系统重建后只剩颜色没粗体。
+            StyleSpan[] oldB = target.getSpans(0, target.length(), StyleSpan.class);
+            for (StyleSpan bs : oldB) {
+                target.removeSpan(bs);
+            }
+            StyleSpan[] srcB = sb.getSpans(0, sb.length(), StyleSpan.class);
+            for (StyleSpan bs : srcB) {
+                int st = sb.getSpanStart(bs);
+                int en = sb.getSpanEnd(bs);
+                if (st >= 0 && en <= target.length() && st < en) {
+                    target.setSpan(new StyleSpan(Typeface.BOLD), st, en,
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+            }
+            return src.length > 0 || srcG.length > 0 || srcB.length > 0;
         } catch (Throwable ignored) {
             return false;
         }
@@ -6387,6 +6413,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 filter.addAction(ClockSecondsConfig.ACTION_SET_MARK);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_QS_CLOCK);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_STATUS_ICON_GRADIENT);
+        filter.addAction(ClockSecondsConfig.ACTION_SET_CLOCK_BOLD);
         filter.addAction(ClockSecondsConfig.ACTION_SET_TASKS);
         filter.addAction(ClockSecondsConfig.ACTION_SET_TOAST_TEXT);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_GESTURE);
@@ -6593,6 +6620,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                     stopStatusIconTicker();
                                     restoreStatusIconTints(ctx);
                                 }
+                            } else if (ClockSecondsConfig.ACTION_SET_CLOCK_BOLD.equals(action)) {
+                                // vc448：状态栏时间加粗——写配置 + 更新缓存 + 强制重写一次时钟文本。
+                                boolean boldOn = intent.getIntExtra(
+                                        ClockSecondsConfig.EXTRA_ENABLED, 1) == 1;
+                                ClockSecondsConfig.setClockBoldEnabled(cr, boldOn);
+                                sClockBoldOn = boldOn;
+                                refreshClockNow();
                             } else if (ClockSecondsConfig.ACTION_SET_MARK.equals(action)) {
                                 // 时间后缀（周几 / 时段）：开关、模式、7 档文案一次广播全量覆盖。
                                 ClockSecondsConfig.setMarkEnabled(cr, intent.getIntExtra(

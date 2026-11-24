@@ -230,6 +230,10 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     public static final String ACTION_SET_STATUS_ICON_GRADIENT =
             "io.github.kelebao.colorosclockseconds.action.SET_STATUS_ICON_GRADIENT";
 
+    /** vc448：设置页 → SystemUI 写入「状态栏时间加粗」开关（{@link #EXTRA_ENABLED}）。 */
+    public static final String ACTION_SET_CLOCK_BOLD =
+            "io.github.kelebao.colorosclockseconds.action.SET_CLOCK_BOLD";
+
     /** 设置页 → SystemUI 写入「时间后缀」配置（周几 / 时段），
      *  附带 {@link #EXTRA_ENABLED}、{@link #EXTRA_MODE} 与 {@link #EXTRA_MARK_PERIODS}。 */
     public static final String ACTION_SET_MARK =
@@ -906,6 +910,29 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         }
         try {
             Settings.Secure.putInt(resolver, STATUS_ICON_GRADIENT_KEY, enabled ? 1 : 0);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** vc448：状态栏时间是否加粗：默认开启（getInt(key,1)==1）。 */
+    public static final String CLOCK_BOLD_KEY = "coloros_clock_seconds_clock_bold";
+
+    public static boolean isClockBoldEnabled(ContentResolver resolver) {
+        try {
+            return resolver == null
+                    || Settings.Secure.getInt(resolver, CLOCK_BOLD_KEY, 1) == 1;
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /** 写入「状态栏时间加粗」开关。 */
+    public static void setClockBoldEnabled(ContentResolver resolver, boolean enabled) {
+        if (resolver == null) {
+            return;
+        }
+        try {
+            Settings.Secure.putInt(resolver, CLOCK_BOLD_KEY, enabled ? 1 : 0);
         } catch (Throwable ignored) {
         }
     }

@@ -1898,6 +1898,8 @@ public final class ModuleSettingsActivity extends Activity {
         card.addView(dashedDivider());
         buildStatusIconGradientSection(card);
         card.addView(dashedDivider());
+        buildClockBoldSection(card);
+        card.addView(dashedDivider());
         buildDesktopWidgetSection(card);
         card.addView(dashedDivider());
         buildMarkSection(card);
@@ -2093,6 +2095,52 @@ public final class ModuleSettingsActivity extends Activity {
         Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_STATUS_ICON_GRADIENT)
                 .putExtra(ClockSecondsConfig.EXTRA_ENABLED, on ? 1 : 0);
         applyConfig(ClockSecondsConfig.STATUS_ICON_GRADIENT_KEY, on ? 1 : 0, intent, ok -> {
+            if (!ok) {
+                toastWriteFailed();
+            }
+        });
+    }
+
+    /** vc448：状态栏时间加粗，默认开启；点标题或描述也能切换。 */
+    private void buildClockBoldSection(LinearLayout card) {
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.settings_clock_bold_title);
+        title.setTextSize(15f);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setTextColor(text());
+        titleRow.addView(title);
+
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+        titleRow.addView(spacer);
+
+        Switch sw = new Switch(this);
+        sw.setChecked(ClockSecondsConfig.isClockBoldEnabled(getContentResolver()));
+        styleSwitch(sw);
+        sw.setOnCheckedChangeListener((button, checked) -> applyClockBoldConfig(checked));
+        titleRow.addView(sw);
+        card.addView(titleRow);
+
+        TextView desc = new TextView(this);
+        desc.setText(R.string.settings_clock_bold_desc);
+        desc.setTextSize(11f);
+        desc.setTextColor(text2());
+        desc.setPadding(0, dp(6), 0, 0);
+        card.addView(desc);
+
+        titleRow.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+        desc.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+    }
+
+    /** 写入「状态栏时间加粗」开关（SystemUI 持 WRITE_SECURE_SETTINGS 代写）。 */
+    private void applyClockBoldConfig(boolean on) {
+        Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_CLOCK_BOLD)
+                .putExtra(ClockSecondsConfig.EXTRA_ENABLED, on ? 1 : 0);
+        applyConfig(ClockSecondsConfig.CLOCK_BOLD_KEY, on ? 1 : 0, intent, ok -> {
             if (!ok) {
                 toastWriteFailed();
             }
