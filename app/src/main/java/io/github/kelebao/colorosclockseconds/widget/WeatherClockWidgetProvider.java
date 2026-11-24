@@ -63,6 +63,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     private static final int RC_FAST_TICK = 2107;
     private static final int RC_OPEN = 2103;
     private static final long FETCH_INTERVAL_MS = 60L * 60L * 1000L;
+    /** vc440: 防止前台服务与 1 秒闹钟在同一秒重复提交 RemoteViews。 */
+    private static volatile long sLastFullRefreshAt = 0L;
     /** vc436：秒针交给前台服务，AlarmManager 只做 15 分钟看门狗。 */
     private static final long WATCHDOG_INTERVAL_MS = 15L * 60L * 1000L;
 
@@ -127,6 +129,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
         for (int id : appWidgetIds) updateOne(context, manager, id, null);
         if (hasWidgets(context)) {
+            ensureService(context);
             nudgeRefresh(context);
             scheduleFastTick(context);
             scheduleWatchdog(context);
@@ -148,6 +151,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         super.onEnabled(context);
         if (!hasWidgets(context)) return;
         WeatherFetcher.fetchIfNeeded(context, false);
+        ensureService(context);
         nudgeRefresh(context);
         scheduleFastTick(context);
         scheduleWatchdog(context);
@@ -191,6 +195,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                 return;
             }
             refreshAll(context);
+            ensureService(context);
             nudgeRefresh(context);
             scheduleFastTick(context);
             scheduleWatchdog(context);
@@ -204,6 +209,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
             scheduleFetch(context);
         } else if (ACTION_PINNED.equals(action)) {
             refreshAll(context);
+            ensureService(context);
             scheduleWatchdog(context);
             scheduleFetch(context);
         } else if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
@@ -212,6 +218,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
             if (!hasWidgets(context)) return;
             refreshAll(context);
             WeatherFetcher.fetchIfNeeded(context, false);
+            ensureService(context);
             scheduleWatchdog(context);
             scheduleFetch(context);
         }
@@ -232,19 +239,22 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     }
 
     /**
-     * vc437：秒针局部更新，只重建 HH:mm:ss 位图并做 partiallyUpdateAppWidget，
-     * 不触碰天气曲线/图标/日期/虚线等静态内容，降低前台服务每秒的绘制量。
+     * vc440：时间和日期统一走完整 RemoteViews 更新。ColorOS/部分 Launcher 会延迟或合并
+     * partiallyUpdateAppWidget，导致闹钟已经在跑但桌面秒数滞后；数字组件一直用全量更新，
+     * 所以天气组件也改成同一条路径，保证与状态栏同秒。
      */
     public static void refreshTime(Context context) {
         if (context == null) return;
+        long now = System.currentTimeMillis();
+        // 前台服务和 1 秒闹钟可能同时触发；同一秒内只提交一次，避免双倍绘制耗电。
+        if (now - sLastFullRefreshAt < 700L) return;
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         if (manager == null) return;
         int[] all = ids(context);
         if (all.length == 0) return;
         float density = context.getResources().getDisplayMetrics().density;
         DesktopClockWidgetProvider.Look look = DesktopClockWidgetProvider.buildLook(context);
-        String hms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(System.currentTimeMillis()));
-        // 同一秒内、同尺寸的多个天气组件复用同一张时间位图，避免 N 个组件重复绘制。
+        String hms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(now));
         Map<String, Bitmap> timeBitmaps = new HashMap<>();
         for (int id : all) {
             try {
@@ -258,13 +268,12 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                     timeBitmap = textBitmap(context, hms, timeSize, look, innerWpx);
                     timeBitmaps.put(key, timeBitmap);
                 }
-                RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_weather_clock);
-                views.setImageViewBitmap(R.id.widget_weather_time, timeBitmap);
-                manager.partiallyUpdateAppWidget(id, views);
+                manager.updateAppWidget(id, buildViews(context, size[0], size[1], timeBitmap));
             } catch (Throwable ignored) {
                 // 单个组件渲染失败不能拖垮其余组件；下一次 tick 或定时刷新会重试。
             }
         }
+        sLastFullRefreshAt = now;
     }
 
     // ---------------- 闹钟：15 分钟看门狗 + 天气 RTC 60 分钟 ----------------
@@ -275,8 +284,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     private static void nudgeRefresh(final Context context) {
         try {
             final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
-            h.postDelayed(new Runnable() { public void run() { refreshAll(context); } }, 700L);
-            h.postDelayed(new Runnable() { public void run() { refreshAll(context); } }, 2200L);
+            h.postDelayed(new Runnable() { public void run() { refreshAll(context); ensureService(context); } }, 700L);
+            h.postDelayed(new Runnable() { public void run() { refreshAll(context); ensureService(context); } }, 2200L);
         } catch (Throwable ignored) {
         }
     }
@@ -363,6 +372,11 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     }
 
     public static RemoteViews buildViews(Context context, int widthDp, int heightDp) {
+        return buildViews(context, widthDp, heightDp, null);
+    }
+
+    public static RemoteViews buildViews(Context context, int widthDp, int heightDp,
+                                         Bitmap timeBitmapOverride) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_weather_clock);
         Intent open = new Intent(context, WeatherWidgetActivity.class);
         views.setOnClickPendingIntent(R.id.widget_weather_root,
@@ -394,7 +408,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         views.setImageViewBitmap(R.id.widget_weather_day,
                 textBitmap(context, dayText, daySize, look, Math.round(innerWpx * 0.68f)));
         views.setImageViewBitmap(R.id.widget_weather_time,
-                textBitmap(context, hms, timeSize, look, innerWpx));
+                timeBitmapOverride != null ? timeBitmapOverride
+                        : textBitmap(context, hms, timeSize, look, innerWpx));
         views.setTextViewText(R.id.widget_weather_weekday, weekday);
         if (lunar == null || lunar.isEmpty()) {
             views.setTextViewText(R.id.widget_weather_lunar, "");
