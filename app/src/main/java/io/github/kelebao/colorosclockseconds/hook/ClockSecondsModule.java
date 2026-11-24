@@ -3876,7 +3876,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      */
     private static int[] gradientStops(int startColor, int endColor,
                                        int systemTextColor, TextView view) {
-        return new int[]{startColor, endColor};
+        // U-20261125 vc447: scheme B only corrected the two endpoints before; the shader's
+        // interpolated middle colours were never adapted, so on clashing pages the middle
+        // digits / icon row stayed pale. Densely sample the whole band and adapt EVERY stop.
+        // Callers that already passed adapted endpoints are idempotent here; >2 stops are
+        // supported by shader (uniformStopPositions), FCS (sampleStopColor) and icon band.
+        final int c0 = gradientEdgeColor(startColor, systemTextColor);
+        final int c1 = gradientEdgeColor(endColor, systemTextColor);
+        final int N = 11;
+        final int[] out = new int[N];
+        for (int i = 0; i < N; i++) {
+            final float t = (N <= 1) ? 0f : (float) i / (float) (N - 1);
+            out[i] = adaptColorForBackground(lerpColor(c0, c1, t), systemTextColor);
+        }
+        return out;
     }
 
     /**
