@@ -44,6 +44,9 @@ public final class WeatherFetcher {
     private static final String AIR =
             "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%s&longitude=%s"
                     + "&current=pm2_5,us_aqi,european_aqi";
+    private static final String PLACE =
+            "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=%s&longitude=%s"
+                    + "&localityLanguage=zh";
 
     private static final ExecutorService EXEC = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "clockseconds-weather");
@@ -118,6 +121,19 @@ public final class WeatherFetcher {
                     // 空气质量失败不影响温度缓存：保留 pm25 = -1，UI 自动省略空气质量文字。
                 }
                 JSONObject compact = buildCache(forecast, air);
+                // vc436：反地理名称失败不能影响天气本身；失败时沿用旧缓存里的 place。
+                String place = "";
+                try {
+                    place = reverseGeocode(fLat, fLon);
+                } catch (Throwable ignoredPlace) {
+                }
+                if (place != null && place.length() > 0) {
+                    compact.put("place", place);
+                } else {
+                    JSONObject old = cache(app);
+                    String oldPlace = old == null ? "" : old.optString("place", "");
+                    if (oldPlace != null && oldPlace.length() > 0) compact.put("place", oldPlace);
+                }
                 sp.edit()
                         .putString(KEY_CACHE, compact.toString())
                         .putLong(KEY_LAST_FETCH, System.currentTimeMillis())
@@ -167,6 +183,15 @@ public final class WeatherFetcher {
         } finally {
             if (conn != null) conn.disconnect();
         }
+    }
+
+    /** BigDataCloud 反地理：城市 → 一级行政区 → 街区，全部为空则返回空串。 */
+    private static String reverseGeocode(String lat, String lon) throws Exception {
+        JSONObject j = new JSONObject(http(String.format(PLACE, lat, lon)));
+        String place = j.optString("city", "").trim();
+        if (place.isEmpty()) place = j.optString("principalSubdivision", "").trim();
+        if (place.isEmpty()) place = j.optString("locality", "").trim();
+        return place;
     }
 
     /** 把两份 API 响应压成一份紧凑缓存：当前值 + 未来 12 小时温度 + 未来 24 小时范围。 */

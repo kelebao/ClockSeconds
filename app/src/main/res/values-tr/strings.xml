@@ -237,4 +237,5 @@ Bu modülün kaynak kodu: MIT © kelebao</string>
     <string name="weather_widget_updated">Updated %1$s</string>
     <string name="weather_preview_title">Weather widget preview</string>
     <string name="weather_preview_refresh">Refresh weather</string>
+    <string name="weather_widget_lunar">Lunar %1$s</string>
 </resources>

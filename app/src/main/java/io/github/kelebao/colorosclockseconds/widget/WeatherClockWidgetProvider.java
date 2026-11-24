@@ -55,6 +55,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     private static final int RC_FETCH = 2102;
     private static final int RC_OPEN = 2103;
     private static final long FETCH_INTERVAL_MS = 30L * 60L * 1000L;
+    /** vc436：秒针交给前台服务，AlarmManager 只做 15 分钟看门狗。 */
+    private static final long WATCHDOG_INTERVAL_MS = 15L * 60L * 1000L;
 
     private static final String[] LUNAR_MONTHS = {
             "正", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"
@@ -74,11 +76,38 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         return manager == null ? new int[0] : manager.getAppWidgetIds(component(context));
     }
 
+    /** 桌面上是否仍存在天气组件；服务与闹钟的存续判断都靠它。 */
+    public static boolean hasWidgets(Context context) {
+        return ids(context).length > 0;
+    }
+
+    /** 秒刷新交给前台服务：AlarmManager 的 1 秒自续会被系统节流。 */
+    public static void ensureService(Context context) {
+        try {
+            Intent i = new Intent(context, DesktopClockWidgetService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(i);
+            } else {
+                context.startService(i);
+            }
+        } catch (Throwable ignored) {
+            // 部分 ROM 在后台禁止启动前台服务；15 分钟看门狗会再试。
+        }
+    }
+
+    private static void stopService(Context context) {
+        try {
+            context.stopService(new Intent(context, DesktopClockWidgetService.class));
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** 组件被 Launcher 添加、尺寸变化、系统广播或闹钟到点，都走同一条渲染路径。 */
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
         for (int id : appWidgetIds) updateOne(context, manager, id, null);
-        scheduleTick(context);
+        if (hasWidgets(context)) ensureService(context);
+        scheduleWatchdog(context);
         scheduleFetch(context);
     }
 
@@ -92,13 +121,16 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     public void onEnabled(Context context) {
         super.onEnabled(context);
         WeatherFetcher.fetchIfNeeded(context, false);
+        if (hasWidgets(context)) ensureService(context);
+        scheduleWatchdog(context);
         scheduleFetch(context);
     }
 
     @Override
     public void onDisabled(Context context) {
-        cancelTick(context);
+        cancelWatchdog(context);
         cancelFetch(context);
+        if (!hasWidgets(context)) stopService(context);
         super.onDisabled(context);
     }
 
@@ -106,8 +138,9 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     public void onDeleted(Context context, int[] appWidgetIds) {
         super.onDeleted(context, appWidgetIds);
         if (ids(context).length == 0) {
-            cancelTick(context);
+            cancelWatchdog(context);
             cancelFetch(context);
+            stopService(context);
         }
     }
 
@@ -116,7 +149,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         String action = intent == null ? null : intent.getAction();
         if (ACTION_TICK.equals(action)) {
             refreshAll(context);
-            scheduleTick(context);
+            if (hasWidgets(context)) ensureService(context);
+            scheduleWatchdog(context);
         } else if (ACTION_WEATHER_FETCH.equals(action)) {
             WeatherFetcher.fetchIfNeeded(context, false);
             scheduleFetch(context);
@@ -125,6 +159,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                 || Intent.ACTION_USER_UNLOCKED.equals(action)) {
             refreshAll(context);
             WeatherFetcher.fetchIfNeeded(context, false);
+            if (hasWidgets(context)) ensureService(context);
+            scheduleWatchdog(context);
             scheduleFetch(context);
         }
         super.onReceive(context, intent);
@@ -137,17 +173,16 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         if (manager == null) return;
         int[] all = ids(context);
         for (int id : all) updateOne(context, manager, id, null);
-        if (all.length > 0) {
-            scheduleTick(context);
-        } else {
-            cancelTick(context);
+        if (all.length == 0) {
+            cancelWatchdog(context);
             cancelFetch(context);
         }
     }
 
-    // ---------------- 闹钟：秒针 RTC 自续，天气 RTC_WAKEUP 30 分钟 ----------------
+    // ---------------- 闹钟：15 分钟看门狗 + 天气 RTC_WAKEUP 30 分钟 ----------------
+    // 秒针不再用 AlarmManager（1 秒闹钟会被系统节流），改由 DesktopClockWidgetService 的 Handler 驱动。
 
-    private static PendingIntent tickPending(Context context) {
+    private static PendingIntent watchdogPending(Context context) {
         Intent i = new Intent(context, WeatherClockWidgetProvider.class).setAction(ACTION_TICK);
         return PendingIntent.getBroadcast(context, RC_TICK, i, flags());
     }
@@ -158,26 +193,17 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         return f;
     }
 
-    private static void scheduleTick(Context context) {
+    private static void scheduleWatchdog(Context context) {
         if (ids(context).length == 0) return;
         AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarms == null) return;
-        long now = System.currentTimeMillis();
-        long at = now + io.github.kelebao.colorosclockseconds.ClockSecondsConfig.delayToNextSecond(now);
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarms.canScheduleExactAlarms()) {
-                alarms.set(AlarmManager.RTC, at, tickPending(context));
-            } else {
-                alarms.setExact(AlarmManager.RTC, at, tickPending(context));
-            }
-        } catch (SecurityException ignored) {
-            alarms.set(AlarmManager.RTC, at, tickPending(context));
-        }
+        long at = System.currentTimeMillis() + WATCHDOG_INTERVAL_MS;
+        alarms.set(AlarmManager.RTC, at, watchdogPending(context));
     }
 
-    private static void cancelTick(Context context) {
+    private static void cancelWatchdog(Context context) {
         AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (alarms != null) alarms.cancel(tickPending(context));
+        if (alarms != null) alarms.cancel(watchdogPending(context));
     }
 
     private static PendingIntent fetchPending(Context context) {
@@ -233,19 +259,26 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
 
         int innerWpx = Math.max(120, Math.round((widthDp - 34f) * density));
         int innerHpx = Math.max(80, Math.round((heightDp - 28f) * density));
-        float monthSize = 13f * scale * density;
-        float daySize = 40f * scale * density;
-        float timeSize = 22f * scale * density;
+        float monthSize = 15f * scale * density;
+        float daySize = 48f * scale * density;
+        float timeSize = 26f * scale * density;
         views.setImageViewBitmap(R.id.widget_weather_month,
                 textBitmap(context, monthText, monthSize, look, innerWpx));
         views.setImageViewBitmap(R.id.widget_weather_day,
-                textBitmap(context, dayText, daySize, look, Math.round(innerWpx * 0.62f)));
+                textBitmap(context, dayText, daySize, look, Math.round(innerWpx * 0.68f)));
         views.setImageViewBitmap(R.id.widget_weather_time,
                 textBitmap(context, hms, timeSize, look, innerWpx));
         views.setTextViewText(R.id.widget_weather_weekday, weekday);
-        views.setTextViewText(R.id.widget_weather_lunar, lunar);
-        views.setTextViewTextSize(R.id.widget_weather_weekday, TypedValue.COMPLEX_UNIT_SP, 12f * scale);
-        views.setTextViewTextSize(R.id.widget_weather_lunar, TypedValue.COMPLEX_UNIT_SP, 11f * scale);
+        if (lunar == null || lunar.isEmpty()) {
+            views.setTextViewText(R.id.widget_weather_lunar, "");
+            views.setViewVisibility(R.id.widget_weather_lunar, View.GONE);
+        } else {
+            views.setTextViewText(R.id.widget_weather_lunar,
+                    context.getString(R.string.weather_widget_lunar, lunar));
+            views.setViewVisibility(R.id.widget_weather_lunar, View.VISIBLE);
+        }
+        views.setTextViewTextSize(R.id.widget_weather_weekday, TypedValue.COMPLEX_UNIT_SP, 13f * scale);
+        views.setTextViewTextSize(R.id.widget_weather_lunar, TypedValue.COMPLEX_UNIT_SP, 12f * scale);
         views.setImageViewBitmap(R.id.widget_weather_divider, dashedDivider(density, innerHpx));
 
         JSONObject cache = WeatherFetcher.cache(context);
@@ -261,6 +294,13 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         }
         views.setViewVisibility(R.id.widget_weather_body, View.VISIBLE);
         views.setViewVisibility(R.id.widget_weather_hint, View.GONE);
+        String place = cache.optString("place", "").trim();
+        views.setTextViewText(R.id.widget_weather_today,
+                place.length() > 0
+                        ? place + " · " + context.getString(R.string.weather_widget_today)
+                        : context.getString(R.string.weather_widget_today));
+        views.setTextViewTextSize(R.id.widget_weather_today, TypedValue.COMPLEX_UNIT_SP,
+                place.length() > 0 ? 10.5f * scale : 13f * scale);
 
         double temp = cache.optDouble("temp", Double.NaN);
         int humidity = cache.optInt("humidity", -1);
@@ -287,7 +327,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                 R.string.weather_widget_updated,
                 new SimpleDateFormat("HH:mm", Locale.US).format(new Date(fetchedAt))));
         views.setTextViewTextSize(R.id.widget_weather_range, TypedValue.COMPLEX_UNIT_SP, 10f * scale);
-        views.setTextViewTextSize(R.id.widget_weather_updated, TypedValue.COMPLEX_UNIT_SP, 8f * scale);
+        views.setTextViewTextSize(R.id.widget_weather_updated, TypedValue.COMPLEX_UNIT_SP, 7.5f * scale);
 
         int iconPx = Math.max(16, Math.round(18f * density * scale));
         views.setImageViewBitmap(R.id.widget_weather_icon, weatherIcon(code, iconPx, density));
@@ -346,9 +386,9 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         }
         Paint.FontMetrics fm = paint.getFontMetrics();
         int w = Math.max(2, (int) Math.ceil(paint.measureText(text)) + 8);
-        int h = Math.max(2, (int) Math.ceil(fm.descent - fm.ascent) + 6);
+        int h = Math.max(2, (int) Math.ceil(fm.descent - fm.ascent) + 2);
         Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        new Canvas(bitmap).drawText(text, 4f, -fm.ascent + 3f, paint);
+        new Canvas(bitmap).drawText(text, 4f, -fm.ascent + 1f, paint);
         return bitmap;
     }
 

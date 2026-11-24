@@ -16,7 +16,7 @@ import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
 import io.github.kelebao.colorosclockseconds.R;
 import io.github.kelebao.colorosclockseconds.settings.ModuleSettingsActivity;
 
-/** 桌面组件秒刷新服务：只在开关打开且桌面上确有组件时运行。 */
+/** 桌面组件秒刷新服务：简单组件开关打开，或桌面上存在天气组件时运行。 */
 public class DesktopClockWidgetService extends Service {
     private static final String CHANNEL_ID = "clockseconds_desktop_widget";
     private static final int NOTIFICATION_ID = 3901;
@@ -46,12 +46,15 @@ public class DesktopClockWidgetService extends Service {
     }
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
-            if (!DesktopClockWidgetProvider.isEnabled(DesktopClockWidgetService.this)) {
+            boolean simple = DesktopClockWidgetProvider.isEnabled(DesktopClockWidgetService.this);
+            boolean weather = WeatherClockWidgetProvider.hasWidgets(DesktopClockWidgetService.this);
+            if (!simple && !weather) {
                 stopSelf();
                 return;
             }
             beatHeart();
             DesktopClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
+            WeatherClockWidgetProvider.refreshAll(DesktopClockWidgetService.this);
             handler.postDelayed(this,
                     ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis()));
         }
@@ -92,7 +95,9 @@ public class DesktopClockWidgetService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (!DesktopClockWidgetProvider.isEnabled(this)) stopSelf();
+        boolean simple = DesktopClockWidgetProvider.isEnabled(this);
+        boolean weather = WeatherClockWidgetProvider.hasWidgets(this);
+        if (!simple && !weather) stopSelf();
         return START_STICKY;
     }
 

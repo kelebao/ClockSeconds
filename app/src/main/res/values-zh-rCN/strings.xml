@@ -238,4 +238,5 @@
     <string name="weather_widget_updated">更新于 %1$s</string>
     <string name="weather_preview_title">天气组件预览</string>
     <string name="weather_preview_refresh">刷新天气</string>
+    <string name="weather_widget_lunar">农历%1$s</string>
 </resources>
