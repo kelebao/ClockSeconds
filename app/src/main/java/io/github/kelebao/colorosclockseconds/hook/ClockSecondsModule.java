@@ -31,7 +31,7 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
-import android.text.style.StyleSpan;
+import android.text.style.CharacterStyle;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -1339,6 +1339,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return s.replaceFirst("^\\d{1,2}[:：]\\d{2}(?:[:：]\\d{2})?\\s*", "").trim();
     }
 
+    /** vc450: ColorOS 自带字体的 bold 变体与常规等宽，StyleSpan 视觉无效；直接开 TextPaint 合成粗体。 */
+    private static final class FakeBoldSpan extends CharacterStyle {
+        @Override public void updateDrawState(android.text.TextPaint tp) {
+            tp.setFakeBoldText(true);
+        }
+    }
+
     /**
      * 统一构造时钟文本：秒插在时间后，日期/星期/自定义后缀保持原文；
      * 日期钟不套用“时间后缀”的小字号/弱化色样式。
@@ -1379,11 +1386,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         SpannableStringBuilder out = new SpannableStringBuilder(text);
         // vc448：开关默认开——只给「时间」区间挂粗体 span，后缀（周几 / 时段）保持原样。
-        // StyleSpan 与 ColonLiftSpan 同为 MetricAffectingSpan，宽度/冒号仍走系统实时测量。
+        // FakeBoldSpan 只改绘制粗体，宽度/冒号仍走系统实时测量。
         // 只加粗状态栏时钟，下拉面板（QS）时钟保持原样，避免影响另一处独立设置。
         if (sClockBoldOn && !qs && timeEnd > 0) {
-            out.setSpan(new StyleSpan(Typeface.BOLD), 0, timeEnd,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            out.setSpan(new FakeBoldSpan(), 0, timeEnd,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return out;
     }
@@ -5191,17 +5198,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     target.setSpan(gs, st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
             }
-            // vc448：粗体 span 也要随兜底路径复制到现有文本，否则系统重建后只剩颜色没粗体。
-            StyleSpan[] oldB = target.getSpans(0, target.length(), StyleSpan.class);
-            for (StyleSpan bs : oldB) {
+            // vc448/vc450：粗体 span 也要随兜底路径复制到现有文本，否则系统重建后只剩颜色没粗体。
+            FakeBoldSpan[] oldB = target.getSpans(0, target.length(), FakeBoldSpan.class);
+            for (FakeBoldSpan bs : oldB) {
                 target.removeSpan(bs);
             }
-            StyleSpan[] srcB = sb.getSpans(0, sb.length(), StyleSpan.class);
-            for (StyleSpan bs : srcB) {
+            FakeBoldSpan[] srcB = sb.getSpans(0, sb.length(), FakeBoldSpan.class);
+            for (FakeBoldSpan bs : srcB) {
                 int st = sb.getSpanStart(bs);
                 int en = sb.getSpanEnd(bs);
                 if (st >= 0 && en <= target.length() && st < en) {
-                    target.setSpan(new StyleSpan(Typeface.BOLD), st, en,
+                    target.setSpan(new FakeBoldSpan(), st, en,
                             Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
             }
