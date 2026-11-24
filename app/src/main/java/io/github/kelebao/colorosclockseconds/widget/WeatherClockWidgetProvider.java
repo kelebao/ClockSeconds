@@ -124,6 +124,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         for (int id : appWidgetIds) updateOne(context, manager, id, null);
         if (hasWidgets(context)) {
             ensureService(context);
+            nudgeRefresh(context);
             scheduleWatchdog(context);
             scheduleFetch(context);
         } else {
@@ -144,6 +145,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         if (!hasWidgets(context)) return;
         WeatherFetcher.fetchIfNeeded(context, false);
         ensureService(context);
+        nudgeRefresh(context);
         scheduleWatchdog(context);
         scheduleFetch(context);
     }
@@ -189,6 +191,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
             }
             refreshAll(context);
             ensureService(context);
+            nudgeRefresh(context);
             scheduleWatchdog(context);
         } else if (ACTION_WEATHER_FETCH.equals(action)) {
             if (!hasWidgets(context)) {
@@ -267,6 +270,17 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
 
     // ---------------- 闹钟：15 分钟看门狗 + 天气 RTC 60 分钟 ----------------
     // 秒针不再用 AlarmManager（1 秒闹钟会被系统节流），改由 DesktopClockWidgetService 的 Handler 驱动。
+
+    /** vc437 兜底：Launcher 刚添加组件时先放静态快照，服务可能晚 1~2 秒才挂上 ticker；
+     * 这里在 0.7s / 2.2s 各主动补刷一次，避免用户刚添加时误以为时间不走。 */
+    private static void nudgeRefresh(final Context context) {
+        try {
+            final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+            h.postDelayed(new Runnable() { public void run() { refreshAll(context); ensureService(context); } }, 700L);
+            h.postDelayed(new Runnable() { public void run() { refreshAll(context); ensureService(context); } }, 2200L);
+        } catch (Throwable ignored) {
+        }
+    }
 
     private static PendingIntent watchdogPending(Context context) {
         Intent i = new Intent(context, WeatherClockWidgetProvider.class).setAction(ACTION_TICK);
