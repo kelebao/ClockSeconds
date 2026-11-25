@@ -7930,21 +7930,89 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         sStatusIconPanelFound = false;
         sStatusIconPanelMode = false;
         sStatusIconPanelRoot = null;
+        int clockRight = statusIconClockRight(clock);
+        if (hasVisibleQsClock()) {
         for (ViewGroup candidateRoot : statusIconRoots(clock)) {
             ViewGroup host = findPanelIconHost(candidateRoot);
             if (host == null) continue;
             sStatusIconPanelFound = true;
             sStatusIconPanelRoot = host;
+            setStatusIconRowHostInfo(host);
             List<View> panelIcons = new ArrayList<View>();
             collectPanelStatusIcons(host, panelIcons);
             if (panelIcons.size() >= 2) {
                 STATUS_ICON_VIEWS.addAll(panelIcons);
-                sStatusIconPanelMode = true;
+                String hostId = statusIconIdentity(host).toLowerCase(java.util.Locale.ROOT);
+                sStatusIconPanelMode = hostId.contains("qs") || hostId.contains("panel")
+                        || hostId.contains("notification") || hostId.contains("shade");
+                int maxRight = statusIconRightEdge(panelIcons);
+                if (maxRight > 0) {
+                    collectRightEdgeStatusIcons(candidateRoot, maxRight - floatDp(candidateRoot.getContext(), 24f),
+                            clockRight, true, 0);
+                }
                 return;
             }
             break;
         }
-        collectStatusIcons(root);
+        }
+        collectStatusIcons(root, clockRight);
+        int maxRight = statusIconRightEdge(STATUS_ICON_VIEWS);
+        if (maxRight > 0) {
+            collectRightEdgeStatusIcons(root, maxRight - floatDp(root.getContext(), 24f), clockRight, false, 0);
+        }
+    }
+
+    /** vc456: only treat the panel top row as active when a QS clock is really on screen. */
+    private static boolean hasVisibleQsClock() {
+        synchronized (QS_CLOCKS) {
+            for (TextView qv : new ArrayList<TextView>(QS_CLOCKS)) {
+                if (qv == null || !qv.isAttachedToWindow() || qv.getVisibility() != View.VISIBLE) continue;
+                android.graphics.Rect r = new android.graphics.Rect();
+                if (!qv.getGlobalVisibleRect(r) || r.width() <= 0 || r.height() <= 0) continue;
+                if (r.top >= -8 && r.top <= 420) return true;
+            }
+        }
+        return false;
+    }
+
+    /** vc455: helpers to keep the real right-edge system icons (battery / charge) in the row. */
+    private static int statusIconClockRight(TextView clock) {
+        if (clock == null) return 0;
+        int[] loc = new int[2];
+        clock.getLocationOnScreen(loc);
+        return loc[0] + clock.getWidth();
+    }
+
+    private static int statusIconRightEdge(java.util.Collection<View> views) {
+        int max = 0;
+        int[] loc = new int[2];
+        for (View v : views) {
+            if (v == null || !v.isAttachedToWindow()) continue;
+            v.getLocationOnScreen(loc);
+            max = Math.max(max, loc[0] + v.getWidth());
+        }
+        return max;
+    }
+
+    private static void collectRightEdgeStatusIcons(View v, int minX, int clockRight, boolean panel, int depth) {
+        if (v == null || depth > 14) return;
+        if (v.isAttachedToWindow() && v.getVisibility() == View.VISIBLE) {
+            if (v != sClockView && !STATUS_ICON_VIEWS.contains(v)
+                    && !isNotificationIcon(v) && !isNonIconChrome(v) && isLeafStatusIcon(v, panel)) {
+                int[] loc = new int[2];
+                v.getLocationOnScreen(loc);
+                if (loc[1] >= -8 && loc[1] <= 220 && loc[0] >= minX
+                        && (clockRight <= 0 || loc[0] >= clockRight - 4)) {
+                    STATUS_ICON_VIEWS.add(v);
+                }
+            }
+            if (v instanceof ViewGroup && !STATUS_ICON_VIEWS.contains(v)) {
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++) {
+                    collectRightEdgeStatusIcons(g.getChildAt(i), minX, clockRight, panel, depth + 1);
+                }
+            }
+        }
     }
 
     private static List<ViewGroup> statusIconRoots(TextView clock) {
