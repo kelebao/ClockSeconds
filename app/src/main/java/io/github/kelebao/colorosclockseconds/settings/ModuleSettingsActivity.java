@@ -4789,6 +4789,11 @@ public final class ModuleSettingsActivity extends Activity {
                         .append("，已上色 ").append(iconCheck.optInt("tintedCount", 0))
                         .append(" 个，通知拦截 ").append(iconCheck.optInt("notifBlocked", 0))
                         .append(" 个，未知跳过 ").append(iconCheck.optInt("unknownSkipped", 0)).append(" 个\n");
+                if (iconCheck.optBoolean("panelMode", false)) {
+                    sb.append("来源：横屏通知栏/控制中心顶部图标行（假状态栏）\n");
+                } else if (iconCheck.optBoolean("panelFound", false)) {
+                    sb.append("来源：真状态栏（检测到控制中心顶部行，但可上色元素不足 2 个）\n");
+                }
                 String iconHint = iconCheck.optString("hint", "");
                 if (!iconHint.isEmpty()) sb.append("建议：").append(iconHint).append("\n");
                 org.json.JSONArray iconArr = iconCheck.optJSONArray("items");
@@ -4825,6 +4830,54 @@ public final class ModuleSettingsActivity extends Activity {
                                 .append(" @").append(sk.optInt("x", 0)).append(",")
                                 .append(sk.optInt("y", 0))
                                 .append("，原因=").append(sk.optString("reason", "?")).append("\n");
+                        String skText = sk.optString("text", "");
+                        if (!skText.isEmpty()) sb.append("  文本=").append(skText).append("\n");
+                    }
+                }
+                org.json.JSONObject panelSnap = iconCheck.optJSONObject("panelSnapshot");
+                if (panelSnap != null) {
+                    long snapAge = iconCheck.optLong("panelSnapshotAgeSec", -1L);
+                    sb.append("【横屏通知栏/控制中心图标快照").append(snapAge >= 0 ? "（" + snapAge + " 秒前）" : "").append("】\n");
+                    org.json.JSONArray snapItems = panelSnap.optJSONArray("items");
+                    if (snapItems != null) {
+                        for (int pi = 0; pi < snapItems.length(); pi++) {
+                            JSONObject piObj = snapItems.optJSONObject(pi);
+                            if (piObj == null) continue;
+                            sb.append("· ").append(piObj.optString("res", "?"))
+                                    .append(" / ").append(piObj.optString("cls", "?"))
+                                    .append(" @").append(piObj.optInt("x", 0)).append(",")
+                                    .append(piObj.optInt("y", 0))
+                                    .append(" t=").append(piObj.optDouble("t", 0d))
+                                    .append("，映射=").append(piObj.optBoolean("mapped", false) ? "是" : "否")
+                                    .append("，上色=").append(piObj.optBoolean("tinted", false) ? "是" : "否")
+                                    .append("，颜色=").append(piObj.optString("color", ""));
+                            String ptext = piObj.optString("text", "");
+                            if (!ptext.isEmpty()) sb.append(" 文本=").append(ptext);
+                            sb.append("\n");
+                        }
+                    }
+                    org.json.JSONArray snapTiles = panelSnap.optJSONArray("tiles");
+                    if (snapTiles != null && snapTiles.length() > 0) {
+                        sb.append("  磁贴图标 ").append(snapTiles.length()).append(" 个（仅诊断，未上色）\n");
+                    }
+                }
+                org.json.JSONArray tileArr = iconCheck.optJSONArray("panelTiles");
+                if (tileArr != null && tileArr.length() > 0) {
+                    sb.append("【控制中心磁贴图标（仅诊断，未上色）】\n");
+                    for (int ti = 0; ti < tileArr.length(); ti++) {
+                        JSONObject tile = tileArr.optJSONObject(ti);
+                        if (tile == null) continue;
+                        sb.append("· ").append(tile.optString("res", "?"))
+                                .append(" / ").append(tile.optString("cls", "?"))
+                                .append(" @").append(tile.optInt("x", 0)).append(",")
+                                .append(tile.optInt("y", 0))
+                                .append(" ").append(tile.optInt("w", 0)).append("x")
+                                .append(tile.optInt("h", 0));
+                        String tileText = tile.optString("text", "");
+                        String tileCd = tile.optString("cd", "");
+                        if (!tileText.isEmpty()) sb.append(" 文本=").append(tileText);
+                        if (!tileCd.isEmpty()) sb.append(" 描述=").append(tileCd);
+                        sb.append("\n");
                     }
                 }
                 JSONObject bat = iconCheck.optJSONObject("batteryCheck");

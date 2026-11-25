@@ -281,6 +281,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile int sStatusIconNotifTinted;
     /** vc451: strict mode — unknown leaf views are skipped instead of being blindly tinted. */
     private static int sStatusIconUnknownSkipped;
+    /** vc452: 横屏通知栏/控制中心顶部复制状态栏的同一排系统图标。 */
+    private static volatile boolean sStatusIconPanelMode;
+    private static volatile boolean sStatusIconPanelFound;
+    private static volatile View sStatusIconPanelRoot;
+    /** vc452: 面板关闭后诊断仍能回看最后一次横屏面板图标快照。 */
+    private static volatile org.json.JSONObject sStatusIconPanelSnapshot;
+    private static volatile long sStatusIconPanelSnapshotAt;
     private static final WeakHashMap<View, String> STATUS_ICON_SKIP_REASONS =
             new WeakHashMap<View, String>();
     // vc417: views newly created by SystemUI (charging/alarm/battery) that were not
@@ -7315,7 +7322,26 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return false;
     }
 
-    /** vc451: only known system status-bar elements may join the row gradient. */
+    /** vc452: 祖先链含类名与 res 名，用于识别「网速」这类 res 很泛的系统元素。 */
+    private static String statusIconParentChain(View v) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            ViewParent parent = v == null ? null : v.getParent();
+            for (int depth = 0; parent != null && depth < 12; depth++) {
+                if (parent instanceof View) {
+                    View pv = (View) parent;
+                    sb.append(' ').append(pv.getClass().getName()).append(' ')
+                            .append(pv.getClass().getSimpleName()).append(' ')
+                            .append(statusIconResName(pv));
+                }
+                parent = parent.getParent();
+            }
+        } catch (Throwable ignored) {
+        }
+        return sb.toString();
+    }
+
+    /** vc452: only known system status-bar elements may join the row gradient. */
     private static boolean isKnownSystemIcon(View v) {
         if (v == null) return false;
         StringBuilder sb = new StringBuilder();
@@ -7326,17 +7352,27 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         CharSequence desc = v.getContentDescription();
         if (desc != null) sb.append(' ').append(desc);
         if (v instanceof TextView) sb.append(' ').append(((TextView) v).getText());
+        String parent = statusIconParentChain(v);
+        sb.append(' ').append(parent);
         String s = sb.toString().toLowerCase(java.util.Locale.ROOT);
+        String pl = parent.toLowerCase(java.util.Locale.ROOT);
         String[] known = {
                 "wifi", "wlan", "signal", "mobile", "telephony", "sim", "carrier",
                 "data", "network", "speed", "bluetooth", "alarm", "vibrate", "silent",
                 "sound", "volume", "hotspot", "tether", "battery", "charge", "charging",
                 "bolt", "power", "hd", "volte", "5g", "4g", "3g", "gps", "location",
                 "nfc", "rotation", "cast", "vpn", "dot", "staticon", "stat_icon",
-                "statusicon", "status_icon", "iconview"
+                "statusicon", "status_icon", "iconview",
+                "静音", "振铃", "网速", "蓝牙", "定位", "飞行", "手电筒", "免打扰", "自动旋转"
         };
         for (String k : known) {
             if (s.contains(k)) return true;
+        }
+        // 网速在 ColorOS 里 res 只有 unit / number；仅当祖先确认是 network_speed 或右侧状态图标容器才放行。
+        if ((pl.contains("network_speed") || pl.contains("statusicons")
+                || pl.contains("quick_qs_status_icons") || pl.contains("qs_status_bar_container"))
+                && (s.contains("unit") || s.contains("number") || s.contains("speed"))) {
+            return true;
         }
         return false;
     }
@@ -7524,8 +7560,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (!(root instanceof ViewGroup)) {
             return;
         }
-        collectStatusIcons((ViewGroup) root);
-        if (!STATUS_ICON_PENDING.isEmpty()) {
+        collectStatusIconGroup(clock, (ViewGroup) root);
+        if (!sStatusIconPanelMode && !STATUS_ICON_PENDING.isEmpty()) {
             for (View pv : new ArrayList<View>(STATUS_ICON_PENDING)) {
                 if (pv != null && pv.isAttachedToWindow() && pv.getVisibility() == View.VISIBLE) {
                     STATUS_ICON_VIEWS.add(pv);
@@ -7656,6 +7692,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         } finally {
             // vc418: bandBmp lives in STATUS_ICON_GRAD_BAND until the next pass.
         }
+        if (sStatusIconPanelMode) captureStatusIconPanelSnapshot(icons);
         // vc411: skip repaint when icon set / positions / sampled colors are unchanged.
         String nextSig = sig.toString();
         boolean changed = !nextSig.equals(sStatusIconLastSignature);
@@ -7718,6 +7755,105 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /** vc452: 优先使用横屏下拉面板顶部的「假状态栏」图标行；没有可上色元素则回退真状态栏。 */
+    private static void collectStatusIconGroup(TextView clock, ViewGroup root) {
+        sStatusIconPanelFound = false;
+        sStatusIconPanelMode = false;
+        sStatusIconPanelRoot = null;
+        for (ViewGroup candidateRoot : statusIconRoots(clock)) {
+            ViewGroup host = findPanelIconHost(candidateRoot);
+            if (host == null) continue;
+            sStatusIconPanelFound = true;
+            sStatusIconPanelRoot = host;
+            List<View> panelIcons = new ArrayList<View>();
+            collectPanelStatusIcons(host, panelIcons);
+            if (panelIcons.size() >= 2) {
+                STATUS_ICON_VIEWS.addAll(panelIcons);
+                sStatusIconPanelMode = true;
+                return;
+            }
+            break;
+        }
+        collectStatusIcons(root);
+    }
+
+    private static List<ViewGroup> statusIconRoots(TextView clock) {
+        List<ViewGroup> roots = new ArrayList<ViewGroup>();
+        java.util.Set<View> seen = java.util.Collections.newSetFromMap(
+                new java.util.IdentityHashMap<View, Boolean>());
+        addStatusIconRoot(clock, roots, seen);
+        synchronized (QS_CLOCKS) {
+            for (TextView qv : new ArrayList<TextView>(QS_CLOCKS)) {
+                addStatusIconRoot(qv, roots, seen);
+            }
+        }
+        return roots;
+    }
+
+    private static void addStatusIconRoot(View v, List<ViewGroup> roots, java.util.Set<View> seen) {
+        if (v == null || !v.isAttachedToWindow()) return;
+        View r = v.getRootView();
+        if (r instanceof ViewGroup && seen.add(r)) roots.add((ViewGroup) r);
+    }
+
+    private static ViewGroup findPanelIconHost(View v) {
+        if (v == null || !v.isAttachedToWindow() || v.getVisibility() != View.VISIBLE) return null;
+        String rn = statusIconResName(v);
+        if ("quick_qs_status_icons".equals(rn) && v instanceof ViewGroup) return (ViewGroup) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                ViewGroup found = findPanelIconHost(g.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        if ("qs_status_bar_container_layout".equals(rn) && v instanceof ViewGroup) return (ViewGroup) v;
+        return null;
+    }
+
+    private static void collectPanelStatusIcons(ViewGroup group, List<View> out) {
+        int n = group.getChildCount();
+        for (int i = 0; i < n; i++) {
+            View child = group.getChildAt(i);
+            if (child == null) continue;
+            if (child instanceof ViewGroup) {
+                collectPanelStatusIcons((ViewGroup) child, out);
+            } else if (isPanelStatusIconCandidate(child)) {
+                out.add(child);
+            }
+        }
+    }
+
+    private static boolean isPanelStatusIconCandidate(View v) {
+        if (v == null || v == sClockView || !v.isAttachedToWindow()
+                || v.getVisibility() != View.VISIBLE || v instanceof ViewGroup) {
+            return false;
+        }
+        if (isNotificationIcon(v)) {
+            sStatusIconNotifBlocked++;
+            STATUS_ICON_SKIP_REASONS.put(v, "通知图标（App 内容，不上色）");
+            return false;
+        }
+        int w = v.getWidth(), h = v.getHeight();
+        if (w < 8 || h < 8 || w > 180 || h > 120) {
+            STATUS_ICON_SKIP_REASONS.put(v, "面板图标尺寸不符");
+            return false;
+        }
+        if (v instanceof TextView) {
+            CharSequence text = ((TextView) v).getText();
+            if (TextUtils.isEmpty(text) || looksLikeClockText(text) || isDateLikeText(text)) {
+                STATUS_ICON_SKIP_REASONS.put(v, "空白/时钟/日期文本");
+                return false;
+            }
+        }
+        if (!isKnownSystemIcon(v)) {
+            sStatusIconUnknownSkipped++;
+            STATUS_ICON_SKIP_REASONS.put(v, "面板未知元素（严格模式默认不上色）");
+            return false;
+        }
+        return true;
     }
 
     /** 递归收集状态栏时钟同一 root 下的右侧可见叶子；不按图标名硬编码。 */
@@ -7819,6 +7955,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             b.getLocationOnScreen(lb);
             return Integer.compare(la[0], lb[0]);
         });
+        // vc452: 面板顶部行本身就是独立的一排，不要再按最大水平间隙切掉左侧图标/网速。
+        if (sStatusIconPanelMode) return list;
         if (list.size() <= 1) {
             return list;
         }
@@ -7913,6 +8051,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         STATUS_ICON_BOLT_COLORS.clear();
         sStatusIconLastSignature = null;
         sStatusIconNotifTinted = 0;
+        sStatusIconPanelMode = false;
+        sStatusIconPanelFound = false;
+        sStatusIconPanelRoot = null;
     }
 
     private static String statusIconResName(View v) {
@@ -7945,6 +8086,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("captured", icons.size());
             o.put("notifBlocked", sStatusIconNotifBlocked);
             o.put("unknownSkipped", sStatusIconUnknownSkipped);
+            o.put("panelMode", sStatusIconPanelMode);
+            o.put("panelFound", sStatusIconPanelFound);
+            o.put("panelTiles", panelTileDiagnosticJson());
+            o.put("panelSnapshot", sStatusIconPanelSnapshot);
+            o.put("panelSnapshotAgeSec", sStatusIconPanelSnapshotAt == 0L ? -1
+                    : Math.max(0L, (System.currentTimeMillis() - sStatusIconPanelSnapshotAt) / 1000L));
             o.put("systemCount", icons.size());
             org.json.JSONArray skippedArr = new org.json.JSONArray();
             for (java.util.Map.Entry<View, String> e : STATUS_ICON_SKIP_REASONS.entrySet()) {
@@ -7957,6 +8104,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 so.put("cls", sv.getClass().getName());
                 so.put("x", sl[0]);
                 so.put("y", sl[1]);
+                so.put("text", sv instanceof TextView ? String.valueOf(((TextView) sv).getText()) : "");
+                so.put("parent", statusIconParentChain(sv));
                 so.put("reason", e.getValue());
                 skippedArr.put(so);
             }
@@ -7998,6 +8147,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 item.put("color", sampled == null ? "" : String.format(java.util.Locale.US, "#%08X", sampled.intValue()));
                 item.put("text", v instanceof TextView
                         ? String.valueOf(((TextView) v).getText()) : "");
+                item.put("parent", statusIconParentChain(v));
                 arr.put(item);
             }
             int tintedN = 0;
@@ -8061,7 +8211,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 vd = "ok-with-skips";
                 vh = "系统图标已上色；另有 " + sStatusIconUnknownSkipped + " 个未知元素按严格模式跳过（见跳过原因）";
             }
-            else { vd = "ok"; vh = "图标已上色"; }
+            else { vd = "ok"; vh = sStatusIconPanelMode
+                    ? "横屏通知栏/控制中心顶部图标行已上色" : "图标已上色"; }
             o.put("tintedCount", tintedN);
             o.put("verdict", vd);
             o.put("hint", vh);
@@ -8073,5 +8224,100 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
         }
         return o;
+    }
+
+    /** vc452: 保存最后一次面板图标行的诊断快照，供合起面板后从设置页回看。 */
+    private static void captureStatusIconPanelSnapshot(List<View> icons) {
+        try {
+            org.json.JSONObject snap = new org.json.JSONObject();
+            snap.put("at", System.currentTimeMillis());
+            org.json.JSONArray arr = new org.json.JSONArray();
+            int[] loc = new int[2];
+            int rowLeft = Integer.MAX_VALUE, rowRight = Integer.MIN_VALUE;
+            for (View v : icons) {
+                v.getLocationOnScreen(loc);
+                rowLeft = Math.min(rowLeft, loc[0]);
+                rowRight = Math.max(rowRight, loc[0] + v.getWidth());
+            }
+            for (View v : icons) {
+                org.json.JSONObject item = new org.json.JSONObject();
+                v.getLocationOnScreen(loc);
+                float t = rowRight > rowLeft
+                        ? ((loc[0] + v.getWidth() / 2f) - rowLeft) / (float) (rowRight - rowLeft)
+                        : 0f;
+                item.put("res", statusIconResName(v));
+                item.put("cls", v.getClass().getName());
+                item.put("x", loc[0]);
+                item.put("y", loc[1]);
+                item.put("w", v.getWidth());
+                item.put("h", v.getHeight());
+                item.put("type", v instanceof ImageView ? "image"
+                        : (v instanceof TextView ? "text" : "custom"));
+                item.put("text", v instanceof TextView ? String.valueOf(((TextView) v).getText()) : "");
+                item.put("parent", statusIconParentChain(v));
+                item.put("t", Math.round(Math.max(0f, Math.min(1f, t)) * 100f) / 100f);
+                Integer sampled = STATUS_ICON_DRAW_COLORS.get(v);
+                item.put("color", sampled == null ? "" : String.format(java.util.Locale.US, "#%08X", sampled.intValue()));
+                item.put("tinted", STATUS_ICON_TINTED.contains(v));
+                arr.put(item);
+            }
+            snap.put("items", arr);
+            snap.put("tiles", panelTileDiagnosticJson());
+            sStatusIconPanelSnapshot = snap;
+            sStatusIconPanelSnapshotAt = snap.getLong("at");
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** vc452: 诊断控制中心磁贴图标是否可见；这些是磁贴按钮，不参与状态栏整排上色。 */
+    private static org.json.JSONArray panelTileDiagnosticJson() {
+        org.json.JSONArray arr = new org.json.JSONArray();
+        View root = sStatusIconPanelRoot;
+        if (root != null) collectPanelTileDiagnostics(root, arr);
+        return arr;
+    }
+
+    private static void collectPanelTileDiagnostics(View v, org.json.JSONArray arr) {
+        if (v == null || !v.isAttachedToWindow() || arr.length() >= 80) return;
+        String rn = statusIconResName(v);
+        if ("qs_tile_container".equals(rn) && v instanceof ViewGroup) {
+            collectTileLeaves((ViewGroup) v, arr);
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount() && arr.length() < 80; i++) {
+                collectPanelTileDiagnostics(g.getChildAt(i), arr);
+            }
+        }
+    }
+
+    private static void collectTileLeaves(ViewGroup g, org.json.JSONArray arr) {
+        for (int i = 0; i < g.getChildCount() && arr.length() < 80; i++) {
+            View child = g.getChildAt(i);
+            if (child == null) continue;
+            if (child instanceof ViewGroup) {
+                collectTileLeaves((ViewGroup) child, arr);
+                continue;
+            }
+            String rn = statusIconResName(child);
+            if (!(child instanceof ImageView) && !"icon".equals(rn)) continue;
+            try {
+                org.json.JSONObject o = new org.json.JSONObject();
+                int[] loc = new int[2];
+                child.getLocationOnScreen(loc);
+                o.put("res", rn);
+                o.put("cls", child.getClass().getName());
+                o.put("text", child instanceof TextView ? String.valueOf(((TextView) child).getText()) : "");
+                o.put("cd", child.getContentDescription() == null ? "" : String.valueOf(child.getContentDescription()));
+                o.put("x", loc[0]);
+                o.put("y", loc[1]);
+                o.put("w", child.getWidth());
+                o.put("h", child.getHeight());
+                o.put("tinted", STATUS_ICON_TINTED.contains(child));
+                arr.put(o);
+            } catch (Throwable ignored) {
+            }
+        }
     }
 }
