@@ -8,7 +8,7 @@
 
 # 时间显示秒数（Show Seconds in Time）
 
-让状态栏时间显示**秒**，单击即切换；**六个数字可逐位上色**，也能整串铺一条**渐变**；<br>**长按**弹出毛玻璃浮窗实时显示**网络时间**（可拖动、可拉伸，同样支持渐变）；<br>还能给「整点 / 每天某时刻」排**自定义任务**，到点自动开秒。<br>核心链路只用 AOSP 公开 API（OPPO / 一加 / 真我的私有类兼容为可选增强、找不到即跳过），已在 ColorOS 15 / 16 真机验证。<br>桌面组件的刷新节奏与省电取舍见 [组件省电规范](docs/组件省电规范.md)。
+让状态栏时间显示**秒**，单击即切换；**六个数字可逐位上色**，也能整串铺一条**渐变**；<br>**长按**弹出毛玻璃浮窗实时显示**网络时间**（可拖动、可拉伸，同样支持渐变）；<br>还能给「整点 / 每天某时刻」排**自定义任务**，到点自动开秒。<br>核心链路只用 AOSP 公开 API（OPPO / 一加 / 真我的私有类兼容为可选增强、找不到即跳过），已在 ColorOS 15 / 16 真机验证。<br>桌面组件的刷新节奏与省电取舍见 [组件省电规范](docs/组件省电规范.md)；状态栏图标整排渐变的跨机型兼容规则见 [状态栏图标兼容原则](docs/状态栏图标兼容原则.md)。
 
 [![version](https://img.shields.io/badge/version-1.3.2-blue.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/releases/latest)
 ![android](https://img.shields.io/badge/Android-10%2B-brightgreen.svg?style=flat-square)

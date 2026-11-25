@@ -274,6 +274,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static Runnable sStatusIconTicker;
     private static volatile boolean sStatusIconTickerScheduled;
     private static volatile boolean sStatusIconRefreshScheduled;
+    private static long sLastStatusIconPanelTouch = 0L;
     private static int sStatusIconNewHits;
     /** vc445: notification icons (user app content) rejected by the blacklist. */
     private static int sStatusIconNotifBlocked;
@@ -290,6 +291,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile long sStatusIconPanelSnapshotAt;
     private static final WeakHashMap<View, String> STATUS_ICON_SKIP_REASONS =
             new WeakHashMap<View, String>();
+    /** vc454: structural classification: icon ROWS are recognised; individual icon names are not. */
+    private static volatile String sStatusIconRowHostRes = "";
+    private static volatile String sStatusIconRowHostCls = "";
+    private static volatile String sStatusIconRowHostBasis = "";
+    private static int sStatusIconStructuralSkipped;
+    private static int sStatusIconCompositeCount;
     // vc417: views newly created by SystemUI (charging/alarm/battery) that were not
     // returned by the normal leaf scan; force them into the next gradient pass.
     private static final java.util.Set<View> STATUS_ICON_PENDING =
@@ -654,12 +661,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         XposedBridge.hookAllMethods(android.view.View.class, "dispatchTouchEvent", new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
-                if (sSelfDisabled || sClockView == null
+                if (sSelfDisabled
                         || !(param.args != null && param.args.length > 0
                         && param.args[0] instanceof MotionEvent)) {
                     return;
                 }
-                handleClockTouch((MotionEvent) param.args[0]);
+                MotionEvent ev = (MotionEvent) param.args[0];
+                // vc453: top-edge gesture opens the notification shade / control centre.
+                // Recolour once immediately; keep the 1s tick for power saving.
+                handleStatusIconPanelTouch(ev);
+                if (sClockView == null) return;
+                handleClockTouch(ev);
             }
         });
 
@@ -7183,7 +7195,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
                 View v = (View) param.thisObject;
                 boolean notif = isNotificationIcon(v);
-                boolean unknown = !notif && !isKnownSystemIcon(v);
+                boolean unknown = !notif && !isStructurallyClassified(v);
                 if (notif || unknown) {
                     // vc451: second guard at draw time; even a stale colour map is cleared.
                     if (STATUS_ICON_DRAW_COLORS.remove(v) != null
@@ -7341,41 +7353,178 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return sb.toString();
     }
 
-    /** vc452: only known system status-bar elements may join the row gradient. */
-    private static boolean isKnownSystemIcon(View v) {
-        if (v == null) return false;
+    /** vc454: container names identify icon ROWS, never individual icons.  This is the only
+     *  name-based hint left, and it is deliberately broad across AOSP / ColorOS / MIUI / Nubia. */
+    private static boolean statusIconNameHasRowContainer(String s) {
+        if (s == null || s.isEmpty()) return false;
+        String n = s.toLowerCase(Locale.ROOT);
+        if (statusIconNameHasNotification(n)) return false;
+        String[] markers = {
+                "quick_qs_status_icons", "qs_status_bar_container", "statusicons", "status_icons",
+                "systemiconarea", "system_icon_area", "status_bar_right", "statusbarright",
+                "status_bar_end", "statusbarend", "statusiconcontainer", "status_bar_icon_area",
+                "statusbariconcontainer", "iconcontainer"
+        };
+        for (String m : markers) {
+            if (n.contains(m)) return true;
+        }
+        return false;
+    }
+
+    private static String statusIconIdentity(View v) {
+        if (v == null) return "";
         StringBuilder sb = new StringBuilder();
         for (Class<?> c = v.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             sb.append(' ').append(c.getName()).append(' ').append(c.getSimpleName());
         }
         sb.append(' ').append(statusIconResName(v));
-        CharSequence desc = v.getContentDescription();
-        if (desc != null) sb.append(' ').append(desc);
-        if (v instanceof TextView) sb.append(' ').append(((TextView) v).getText());
-        String parent = statusIconParentChain(v);
-        sb.append(' ').append(parent);
-        String s = sb.toString().toLowerCase(java.util.Locale.ROOT);
-        String pl = parent.toLowerCase(java.util.Locale.ROOT);
-        String[] known = {
-                "wifi", "wlan", "signal", "mobile", "telephony", "sim", "carrier",
-                "data", "network", "speed", "bluetooth", "alarm", "vibrate", "silent",
-                "sound", "volume", "hotspot", "tether", "battery", "charge", "charging",
-                "bolt", "power", "hd", "volte", "5g", "4g", "3g", "gps", "location",
-                "nfc", "rotation", "cast", "vpn", "dot", "staticon", "stat_icon",
-                "statusicon", "status_icon", "iconview",
-                "静音", "振铃", "网速", "蓝牙", "定位", "飞行", "手电筒", "免打扰", "自动旋转"
+        return sb.toString();
+    }
+
+    private static boolean statusIconHostNameMatches(View v) {
+        return statusIconNameHasRowContainer(statusIconIdentity(v));
+    }
+
+    /** Structural exclusions: chrome that shares the row but is not an icon. */
+    private static boolean isNonIconChrome(View v) {
+        if (v == null) return false;
+        String s = statusIconIdentity(v).toLowerCase(Locale.ROOT);
+        CharSequence cd = v.getContentDescription();
+        if (cd != null) s += ' ' + cd.toString().toLowerCase(Locale.ROOT);
+        String[] excluded = {
+                "cutout", "operatorname", "operator_name", "ongoingactivitychip",
+                "chronometer", "progressbar", "space"
         };
-        for (String k : known) {
+        for (String k : excluded) {
             if (s.contains(k)) return true;
-        }
-        // 网速在 ColorOS 里 res 只有 unit / number；仅当祖先确认是 network_speed 或右侧状态图标容器才放行。
-        if ((pl.contains("network_speed") || pl.contains("statusicons")
-                || pl.contains("quick_qs_status_icons") || pl.contains("qs_status_bar_container"))
-                && (s.contains("unit") || s.contains("number") || s.contains("speed"))) {
-            return true;
         }
         return false;
     }
+
+    private static boolean isStatusBarIconViewClass(View v) {
+        if (v == null) return false;
+        for (Class<?> c = v.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            if (c.getSimpleName().equals("StatusBarIconView")
+                    || c.getName().endsWith(".StatusBarIconView")) return true;
+        }
+        return false;
+    }
+
+    private static boolean parentChainHasStatusIconHost(View v) {
+        android.view.ViewParent p = v == null ? null : v.getParent();
+        int depth = 0;
+        while (p != null && depth++ < 14) {
+            if (p instanceof View && statusIconHostNameMatches((View) p)) return true;
+            p = p.getParent();
+        }
+        return false;
+    }
+
+    /** Nubia notification icons are StatusBarIconView outside a system icon row container. */
+    private static boolean isUnhostedStatusBarIconView(View v) {
+        return isStatusBarIconViewClass(v) && !parentChainHasStatusIconHost(v);
+    }
+
+    /** vc454: pure geometry/lifecycle test.  No per-icon name is consulted. */
+    private static boolean isPlausibleStatusIconShape(View v, boolean panel) {
+        if (v == null || v == sClockView || !v.isAttachedToWindow()
+                || v.getVisibility() != View.VISIBLE) return false;
+        int maxW = panel ? 180 : 120;
+        int maxH = panel ? 120 : 80;
+        int w = v.getWidth(), h = v.getHeight();
+        if (w < 8 || h < 8 || w > maxW || h > maxH) return false;
+        if (isNotificationIcon(v) || isUnhostedStatusBarIconView(v) || isNonIconChrome(v)) return false;
+        if (v instanceof TextView) {
+            CharSequence text = ((TextView) v).getText();
+            if (TextUtils.isEmpty(text) || looksLikeClockText(text) || isDateLikeText(text)) return false;
+        }
+        return true;
+    }
+
+    /** Composite icon such as HD + 1/2: colour the whole unit instead of its loose children. */
+    private static boolean isCompositeStatusIcon(View v, boolean panel) {
+        if (!(v instanceof ViewGroup)) return false;
+        if (!isPlausibleStatusIconShape(v, panel)) return false;
+        ViewGroup g = (ViewGroup) v;
+        if (g.getBackground() == null && g.getChildCount() < 2) return false;
+        int visible = 0;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View c = g.getChildAt(i);
+            if (c != null && c.isAttachedToWindow() && c.getVisibility() == View.VISIBLE) visible++;
+        }
+        return visible > 0 || g.getBackground() != null;
+    }
+
+    private static boolean isLeafStatusIcon(View v, boolean panel) {
+        if (v instanceof ViewGroup) return isCompositeStatusIcon(v, panel);
+        return isPlausibleStatusIconShape(v, panel);
+    }
+
+    private static int countPlausibleIconChildren(ViewGroup g, boolean panel) {
+        if (g == null) return 0;
+        int count = 0;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            if (isLeafStatusIcon(g.getChildAt(i), panel)) count++;
+        }
+        return count;
+    }
+
+    /** A row host is a compact horizontal group of icon-sized elements near the screen top.
+     *  Host names are hints; the geometry test is the portable rule on unknown ROMs. */
+    private static boolean isStatusIconRowHost(ViewGroup g, boolean panel, int clockRight) {
+        if (g == null || !g.isAttachedToWindow() || g.getVisibility() != View.VISIBLE) return false;
+        if (isNotificationIcon(g) || isNonIconChrome(g) || isCompositeStatusIcon(g, panel)) return false;
+        int[] loc = new int[2];
+        g.getLocationOnScreen(loc);
+        int w = g.getWidth(), h = g.getHeight();
+        if (w < 60 || h < 12 || h > (panel ? 140 : 100)) return false;
+        if (loc[1] < -8 || loc[1] > (panel ? 260 : 220)) return false;
+        int children = countPlausibleIconChildren(g, panel);
+        if (children < 2) return false;
+        boolean named = statusIconHostNameMatches(g);
+        int screenW = g.getResources().getDisplayMetrics().widthPixels;
+        if (!named && w > screenW * 0.72f) return false;
+        int right = 0;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View c = g.getChildAt(i);
+            if (!isLeafStatusIcon(c, panel)) continue;
+            int[] cl = new int[2];
+            c.getLocationOnScreen(cl);
+            if (clockRight > 0) {
+                if (cl[0] + c.getWidth() / 2 >= clockRight - 4) right++;
+            } else if (cl[0] > screenW * 0.35f) {
+                right++;
+            }
+        }
+        return right * 2 >= children;
+    }
+
+    private static void setStatusIconRowHostInfo(View host) {
+        if (host == null) return;
+        sStatusIconRowHostRes = statusIconResName(host);
+        sStatusIconRowHostCls = host.getClass().getName();
+        sStatusIconRowHostBasis = statusIconHostNameMatches(host) ? "container-name" : "structure";
+    }
+
+    private static void findStatusIconRowHosts(View v, boolean panel, int clockRight,
+                                               List<ViewGroup> out, java.util.Set<View> seen, int depth) {
+        if (v == null || depth > 14 || out.size() >= 12) return;
+        if (v.isAttachedToWindow() && v.getVisibility() == View.VISIBLE) {
+            if (v instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) v;
+                if (isStatusIconRowHost(g, panel, clockRight) && seen.add(g)) out.add(g);
+                for (int i = 0; i < g.getChildCount() && out.size() < 12; i++) {
+                    findStatusIconRowHosts(g.getChildAt(i), panel, clockRight, out, seen, depth + 1);
+                }
+            }
+        }
+    }
+
+    /** vc454: second guard at draw time; classification is structural, not a name list. */
+    private static boolean isStructurallyClassified(View v) {
+        return isPlausibleStatusIconShape(v, sStatusIconPanelMode);
+    }
+
 
     private static void noteNewStatusIcon(View v) {
         try {
@@ -7384,9 +7533,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 STATUS_ICON_SKIP_REASONS.put(v, "通知图标（App 内容，不上色）");
                 return;
             }
-            if (!isKnownSystemIcon(v)) {
-                sStatusIconUnknownSkipped++;
-                STATUS_ICON_SKIP_REASONS.put(v, "新图标未识别（严格模式默认不上色）");
+            if (!isStructurallyClassified(v)) {
+                sStatusIconStructuralSkipped++;
+                STATUS_ICON_SKIP_REASONS.put(v, "新图标结构不匹配（保守跳过）");
                 return;
             }
             if (v == null || v == sClockView || !v.isAttachedToWindow()
@@ -7460,6 +7609,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         } catch (Throwable ignored) {
         }
         return 0;
+    }
+
+    /** vc453: one immediate recolour on top-edge panel gesture; keep the 1s tick for power saving. */
+    private static void handleStatusIconPanelTouch(MotionEvent ev) {
+        if (!sStatusIconGradientOn || sSelfDisabled || ev == null) return;
+        if (ev.getActionMasked() != MotionEvent.ACTION_DOWN) return;
+        if (ev.getRawY() > 180f) return;
+        long now = System.currentTimeMillis();
+        if (now - sLastStatusIconPanelTouch < 700L) return;
+        sLastStatusIconPanelTouch = now;
+        scheduleStatusIconRefresh(120L);
     }
 
     private static void scheduleStatusIconRefresh(long delayMs) {
@@ -7553,8 +7713,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         View root = clock.getRootView();
         STATUS_ICON_VIEWS.clear();
-        // vc451: reset strict-mode diagnostics every pass.
+        // vc454: reset structural diagnostics every pass.
         sStatusIconUnknownSkipped = 0;
+        sStatusIconStructuralSkipped = 0;
+        sStatusIconCompositeCount = 0;
+        sStatusIconRowHostRes = "";
+        sStatusIconRowHostCls = "";
+        sStatusIconRowHostBasis = "";
         sStatusIconNotifBlocked = 0;
         STATUS_ICON_SKIP_REASONS.clear();
         if (!(root instanceof ViewGroup)) {
@@ -7575,6 +7740,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (isNotificationIcon(nv)) notifBlocked++;
         }
         sStatusIconNotifBlocked = notifBlocked;
+        for (View cv : icons) {
+            if (cv instanceof ViewGroup) sStatusIconCompositeCount++;
+        }
         if (notifBlocked > 0) {
             List<View> filtered = new ArrayList<View>();
             for (View fv : icons) {
@@ -7801,30 +7969,52 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static ViewGroup findPanelIconHost(View v) {
         if (v == null || !v.isAttachedToWindow() || v.getVisibility() != View.VISIBLE) return null;
         String rn = statusIconResName(v);
-        if ("quick_qs_status_icons".equals(rn) && v instanceof ViewGroup) return (ViewGroup) v;
+        String id = statusIconIdentity(v).toLowerCase(Locale.ROOT);
+        if (v instanceof ViewGroup && (rn.equals("quick_qs_status_icons")
+                || id.contains("quick_qs_status_icons")
+                || id.contains("qs_status_bar_container_layout"))) {
+            return (ViewGroup) v;
+        }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
+            if (isStatusIconRowHost(g, true, 0) && countPlausibleIconChildren(g, true) >= 2) {
+                return g;
+            }
             for (int i = 0; i < g.getChildCount(); i++) {
                 ViewGroup found = findPanelIconHost(g.getChildAt(i));
                 if (found != null) return found;
             }
         }
-        if ("qs_status_bar_container_layout".equals(rn) && v instanceof ViewGroup) return (ViewGroup) v;
         return null;
     }
+
 
     private static void collectPanelStatusIcons(ViewGroup group, List<View> out) {
         int n = group.getChildCount();
         for (int i = 0; i < n; i++) {
             View child = group.getChildAt(i);
             if (child == null) continue;
-            if (child instanceof ViewGroup) {
-                collectPanelStatusIcons((ViewGroup) child, out);
-            } else if (isPanelStatusIconCandidate(child)) {
+            if (isNotificationIcon(child)) {
+                sStatusIconNotifBlocked++;
+                STATUS_ICON_SKIP_REASONS.put(child, "通知图标（App 内容，不上色）");
+                continue;
+            }
+            if (isNonIconChrome(child)) {
+                sStatusIconStructuralSkipped++;
+                STATUS_ICON_SKIP_REASONS.put(child, "面板非图标控件（保守跳过）");
+                continue;
+            }
+            if (isLeafStatusIcon(child, true)) {
                 out.add(child);
+            } else if (child instanceof ViewGroup) {
+                collectPanelStatusIcons((ViewGroup) child, out);
+            } else {
+                sStatusIconStructuralSkipped++;
+                STATUS_ICON_SKIP_REASONS.put(child, "面板元素结构不匹配（保守跳过）");
             }
         }
     }
+
 
     private static boolean isPanelStatusIconCandidate(View v) {
         if (v == null || v == sClockView || !v.isAttachedToWindow()
@@ -7836,25 +8026,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             STATUS_ICON_SKIP_REASONS.put(v, "通知图标（App 内容，不上色）");
             return false;
         }
-        int w = v.getWidth(), h = v.getHeight();
-        if (w < 8 || h < 8 || w > 180 || h > 120) {
-            STATUS_ICON_SKIP_REASONS.put(v, "面板图标尺寸不符");
+        if (isNonIconChrome(v)) {
+            sStatusIconStructuralSkipped++;
+            STATUS_ICON_SKIP_REASONS.put(v, "面板非图标控件（保守跳过）");
             return false;
         }
-        if (v instanceof TextView) {
-            CharSequence text = ((TextView) v).getText();
-            if (TextUtils.isEmpty(text) || looksLikeClockText(text) || isDateLikeText(text)) {
-                STATUS_ICON_SKIP_REASONS.put(v, "空白/时钟/日期文本");
-                return false;
-            }
-        }
-        if (!isKnownSystemIcon(v)) {
-            sStatusIconUnknownSkipped++;
-            STATUS_ICON_SKIP_REASONS.put(v, "面板未知元素（严格模式默认不上色）");
+        if (!isLeafStatusIcon(v, true)) {
+            sStatusIconStructuralSkipped++;
+            STATUS_ICON_SKIP_REASONS.put(v, "面板元素结构不匹配（保守跳过）");
             return false;
         }
         return true;
     }
+
 
     /** 递归收集状态栏时钟同一 root 下的右侧可见叶子；不按图标名硬编码。 */
     private static void collectStatusIcons(ViewGroup group) {
@@ -7868,38 +8052,79 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     private static void collectStatusIcons(ViewGroup group, int clockRight) {
+        List<ViewGroup> hosts = new ArrayList<ViewGroup>();
+        java.util.Set<View> seen = java.util.Collections.newSetFromMap(
+                new java.util.IdentityHashMap<View, Boolean>());
+        findStatusIconRowHosts(group, false, clockRight, hosts, seen, 0);
+        if (hosts.isEmpty()) {
+            // Unknown ROM: still scan the row geometrically, with conservative exclusions.
+            collectLegacyStatusIcons(group, clockRight);
+            return;
+        }
+        for (ViewGroup host : hosts) {
+            setStatusIconRowHostInfo(host);
+            collectStatusIconsFromHost(host, clockRight);
+        }
+    }
+
+    private static void collectLegacyStatusIcons(ViewGroup group, int clockRight) {
         int n = group.getChildCount();
         for (int i = 0; i < n; i++) {
             View child = group.getChildAt(i);
-            if (child == null || child == sClockView) {
-                continue;
-            }
+            if (child == null || child == sClockView) continue;
             if (isStatusIconCandidate(child, clockRight)) {
                 STATUS_ICON_VIEWS.add(child);
             } else if (child instanceof ViewGroup) {
-                collectStatusIcons((ViewGroup) child, clockRight);
+                collectLegacyStatusIcons((ViewGroup) child, clockRight);
             }
         }
     }
+
+    private static void collectStatusIconsFromHost(ViewGroup host, int clockRight) {
+        int n = host.getChildCount();
+        for (int i = 0; i < n; i++) {
+            View child = host.getChildAt(i);
+            if (child == null || child == sClockView) continue;
+            if (isNotificationIcon(child)) {
+                sStatusIconNotifBlocked++;
+                STATUS_ICON_SKIP_REASONS.put(child, "通知图标（App 内容，不上色）");
+                continue;
+            }
+            if (isNonIconChrome(child)) {
+                sStatusIconStructuralSkipped++;
+                STATUS_ICON_SKIP_REASONS.put(child, "非图标控件（保守跳过）");
+                continue;
+            }
+            if (isLeafStatusIcon(child, false)) {
+                STATUS_ICON_VIEWS.add(child);
+            } else if (child instanceof ViewGroup) {
+                collectStatusIconsFromHost((ViewGroup) child, clockRight);
+            } else {
+                sStatusIconStructuralSkipped++;
+                STATUS_ICON_SKIP_REASONS.put(child, "元素结构不匹配（保守跳过）");
+            }
+        }
+    }
+
 
     private static boolean isStatusIconCandidate(View v, int clockRight) {
         if (v == null || v == sClockView || !v.isAttachedToWindow()
                 || v.getVisibility() != View.VISIBLE) {
             return false;
         }
-        boolean supported = !(v instanceof ViewGroup);
-        if (!supported) {
-            return false;
-        }
         if (isNotificationIcon(v)) {
-            // vc445/vc451: notification icons belong to user apps; keep their original art.
             sStatusIconNotifBlocked++;
             STATUS_ICON_SKIP_REASONS.put(v, "通知图标（App 内容，不上色）");
             return false;
         }
-        int w = v.getWidth(), h = v.getHeight();
-        if (w < 8 || h < 8 || w > 120 || h > 80) {
-            STATUS_ICON_SKIP_REASONS.put(v, "尺寸不在系统图标范围");
+        if (isNonIconChrome(v)) {
+            sStatusIconStructuralSkipped++;
+            STATUS_ICON_SKIP_REASONS.put(v, "非图标控件（保守跳过）");
+            return false;
+        }
+        if (!isLeafStatusIcon(v, false)) {
+            sStatusIconStructuralSkipped++;
+            STATUS_ICON_SKIP_REASONS.put(v, "元素结构不匹配（保守跳过）");
             return false;
         }
         int[] loc = new int[2];
@@ -7908,26 +8133,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             STATUS_ICON_SKIP_REASONS.put(v, "不在状态栏行");
             return false;
         }
-        // vc416: 屏幕宽度/密度各机型不同，不再用固定 0.55W。
-        // 先收集时钟右侧所有可见叶子，再由 statusIconList() 按实际间距取最右侧连续图标组。
-        if (loc[0] < clockRight - 4) {
+        if (clockRight > 0 && loc[0] < clockRight - 4) {
             STATUS_ICON_SKIP_REASONS.put(v, "位于时钟左侧");
-            return false;
-        }
-        if (v instanceof TextView) {
-            CharSequence text = ((TextView) v).getText();
-            if (TextUtils.isEmpty(text) || looksLikeClockText(text) || isDateLikeText(text)) {
-                STATUS_ICON_SKIP_REASONS.put(v, "空白/时钟/日期文本");
-                return false;
-            }
-        }
-        if (!isKnownSystemIcon(v)) {
-            sStatusIconUnknownSkipped++;
-            STATUS_ICON_SKIP_REASONS.put(v, "未知元素（严格模式默认不上色）");
             return false;
         }
         return true;
     }
+
 
     private static List<View> statusIconList() {
         List<View> list = new ArrayList<View>();
@@ -7936,10 +8148,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (v == null || !v.isAttachedToWindow() || v.getVisibility() != View.VISIBLE) {
                 continue;
             }
-            if (isNotificationIcon(v) || !isKnownSystemIcon(v)) {
-                // vc451: strict-mode recheck; a view can change class/container after a panel switch.
+            if (isNotificationIcon(v) || isNonIconChrome(v)
+                    || !isPlausibleStatusIconShape(v, sStatusIconPanelMode)) {
                 STATUS_ICON_SKIP_REASONS.put(v, isNotificationIcon(v)
-                        ? "通知图标（App 内容，不上色）" : "未知元素（严格模式默认不上色）");
+                        ? "通知图标（App 内容，不上色）" : "结构复检未通过（保守跳过）");
                 continue;
             }
             v.getLocationOnScreen(loc);
@@ -8086,6 +8298,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("captured", icons.size());
             o.put("notifBlocked", sStatusIconNotifBlocked);
             o.put("unknownSkipped", sStatusIconUnknownSkipped);
+            o.put("structuralSkipped", sStatusIconStructuralSkipped);
+            o.put("classification", "structural-v454");
+            o.put("rowHostRes", sStatusIconRowHostRes);
+            o.put("rowHostCls", sStatusIconRowHostCls);
+            o.put("rowHostBasis", sStatusIconRowHostBasis);
+            o.put("compositeCount", sStatusIconCompositeCount);
             o.put("panelMode", sStatusIconPanelMode);
             o.put("panelFound", sStatusIconPanelFound);
             o.put("panelTiles", panelTileDiagnosticJson());
@@ -8141,6 +8359,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 item.put("tinted", STATUS_ICON_TINTED.contains(v));
                 boolean mapped = STATUS_ICON_DRAW_COLORS.containsKey(v);
                 item.put("category", "system");
+                item.put("composite", v instanceof ViewGroup);
+                item.put("basis", sStatusIconRowHostBasis.isEmpty() ? "geometry" : sStatusIconRowHostBasis);
                 item.put("mapped", mapped);
                 item.put("reason", mapped ? (sStatusIconDrawHitCount > 0 ? "ok" : "draw-hook-not-hit") : "not-mapped");
                 Integer sampled = STATUS_ICON_DRAW_COLORS.get(v);
@@ -8207,9 +8427,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 vd = "misfire";
                 vh = "上一版本误伤了 " + sStatusIconNotifTinted + " 个通知图标，本版本已排除；请观察是否恢复";
             }
-            else if (sStatusIconUnknownSkipped > 0) {
+            else if (sStatusIconUnknownSkipped > 0 || sStatusIconStructuralSkipped > 0) {
                 vd = "ok-with-skips";
-                vh = "系统图标已上色；另有 " + sStatusIconUnknownSkipped + " 个未知元素按严格模式跳过（见跳过原因）";
+                int skippedN = sStatusIconUnknownSkipped + sStatusIconStructuralSkipped;
+                vh = "系统图标已上色；另有 " + skippedN
+                        + " 个元素按结构保守规则跳过（见跳过原因）";
             }
             else { vd = "ok"; vh = sStatusIconPanelMode
                     ? "横屏通知栏/控制中心顶部图标行已上色" : "图标已上色"; }

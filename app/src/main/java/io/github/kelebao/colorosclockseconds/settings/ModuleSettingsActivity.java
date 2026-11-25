@@ -4788,7 +4788,17 @@ public final class ModuleSettingsActivity extends Activity {
                 sb.append("判定：").append(iconCheck.optString("verdict", ""))
                         .append("，已上色 ").append(iconCheck.optInt("tintedCount", 0))
                         .append(" 个，通知拦截 ").append(iconCheck.optInt("notifBlocked", 0))
-                        .append(" 个，未知跳过 ").append(iconCheck.optInt("unknownSkipped", 0)).append(" 个\n");
+                        .append(" 个，未知跳过 ").append(iconCheck.optInt("unknownSkipped", 0))
+                        .append(iconCheck.optInt("structuralSkipped", 0))
+                        .append(" 个，复合图标 ").append(iconCheck.optInt("compositeCount", 0)).append(" 个\n");
+                String cls = iconCheck.optString("classification", "");
+                if (!cls.isEmpty()) {
+                    sb.append("分类：").append(cls)
+                            .append("，宿主=").append(iconCheck.optString("rowHostRes", "?"))
+                            .append(" / ").append(iconCheck.optString("rowHostCls", "?"))
+                            .append("，依据=").append(iconCheck.optString("rowHostBasis", "geometry"))
+                            .append("\n");
+                }
                 if (iconCheck.optBoolean("panelMode", false)) {
                     sb.append("来源：横屏通知栏/控制中心顶部图标行（假状态栏）\n");
                 } else if (iconCheck.optBoolean("panelFound", false)) {
@@ -4809,7 +4819,7 @@ public final class ModuleSettingsActivity extends Activity {
                                 .append(it.optInt("y", 0))
                                 .append(" ").append(it.optInt("w", 0)).append("x")
                                 .append(it.optInt("h", 0))
-                                .append("，").append(it.optString("category", "system"))
+                                .append(it.optBoolean("composite", false) ? "，复合" : "")
                                 .append("，").append(it.optString("type", "?"))
                                 .append(it.optBoolean("battery", false) ? "，电池" : "")
                                 .append("，t=").append(it.optDouble("t", 0d))
@@ -4821,7 +4831,7 @@ public final class ModuleSettingsActivity extends Activity {
                 }
                 org.json.JSONArray skippedArr = iconCheck.optJSONArray("skipped");
                 if (skippedArr != null && skippedArr.length() > 0) {
-                    sb.append("【跳过元素（严格模式）】\n");
+                    sb.append("【跳过元素（结构保守规则）】\n");
                     for (int si = 0; si < skippedArr.length(); si++) {
                         JSONObject sk = skippedArr.optJSONObject(si);
                         if (sk == null) continue;
