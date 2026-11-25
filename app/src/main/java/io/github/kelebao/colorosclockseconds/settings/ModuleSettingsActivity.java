@@ -4777,36 +4777,54 @@ public final class ModuleSettingsActivity extends Activity {
                 sb.append("\n");
             }
 
-            // vc401：状态栏右侧图标体检——列出实际抓到的元素、位置、是否成功上色。
+            // vc401/vc451：状态栏右侧图标体检——系统/通知/未知分类，含未上色原因。
             org.json.JSONObject iconCheck = d.optJSONObject("statusIconCheck");
             if (iconCheck != null) {
                 sb.append("【状态栏图标体检】\n");
                 sb.append("开关：").append(iconCheck.optBoolean("switch", false) ? "开" : "关")
-                        .append("，抓到 ").append(iconCheck.optInt("captured", 0)).append(" 个元素\n");
-                sb.append("\u5224\u5b9a\uff1a").append(iconCheck.optString("verdict", "")).append("\uff0c\u5df2\u4e0a\u8272 ").append(iconCheck.optInt("tintedCount", 0)).append(" \u4e2a\n");
+                        .append("，抓到 ").append(iconCheck.optInt("captured", 0))
+                        .append(" 个系统元素，已建立颜色映射 ")
+                        .append(iconCheck.optInt("mappedCount", 0)).append(" 个\n");
+                sb.append("判定：").append(iconCheck.optString("verdict", ""))
+                        .append("，已上色 ").append(iconCheck.optInt("tintedCount", 0))
+                        .append(" 个，通知拦截 ").append(iconCheck.optInt("notifBlocked", 0))
+                        .append(" 个，未知跳过 ").append(iconCheck.optInt("unknownSkipped", 0)).append(" 个\n");
                 String iconHint = iconCheck.optString("hint", "");
-                if (!iconHint.isEmpty()) sb.append("\u5efa\u8bae\uff1a").append(iconHint).append("\n");
+                if (!iconHint.isEmpty()) sb.append("建议：").append(iconHint).append("\n");
                 org.json.JSONArray iconArr = iconCheck.optJSONArray("items");
                 if (iconArr == null || iconArr.length() == 0) {
-                    sb.append("未抓到右侧图标；请确认状态栏时钟已被模块识别。\n");
+                    sb.append("未抓到右侧系统图标；请确认状态栏时钟已被模块识别。\n");
                 } else {
                     for (int ii = 0; ii < iconArr.length(); ii++) {
                         org.json.JSONObject it = iconArr.optJSONObject(ii);
-                        if (it == null) {
-                            continue;
-                        }
+                        if (it == null) continue;
                         sb.append("· ").append(it.optString("res", "?"))
                                 .append(" / ").append(it.optString("cls", "?"))
                                 .append(" @").append(it.optInt("x", 0)).append(",")
                                 .append(it.optInt("y", 0))
                                 .append(" ").append(it.optInt("w", 0)).append("x")
                                 .append(it.optInt("h", 0))
+                                .append("，").append(it.optString("category", "system"))
                                 .append("，").append(it.optString("type", "?"))
                                 .append(it.optBoolean("battery", false) ? "，电池" : "")
-                                .append(it.optBoolean("notification", false) ? "，通知" : "")
                                 .append("，t=").append(it.optDouble("t", 0d))
+                                .append("，映射=").append(it.optBoolean("mapped", false) ? "是" : "否")
                                 .append("，上色=").append(it.optBoolean("tinted", false) ? "是" : "否")
+                                .append("，原因=").append(it.optString("reason", "?"))
                                 .append("\n");
+                    }
+                }
+                org.json.JSONArray skippedArr = iconCheck.optJSONArray("skipped");
+                if (skippedArr != null && skippedArr.length() > 0) {
+                    sb.append("【跳过元素（严格模式）】\n");
+                    for (int si = 0; si < skippedArr.length(); si++) {
+                        JSONObject sk = skippedArr.optJSONObject(si);
+                        if (sk == null) continue;
+                        sb.append("· ").append(sk.optString("res", "?"))
+                                .append(" / ").append(sk.optString("cls", "?"))
+                                .append(" @").append(sk.optInt("x", 0)).append(",")
+                                .append(sk.optInt("y", 0))
+                                .append("，原因=").append(sk.optString("reason", "?")).append("\n");
                     }
                 }
                 JSONObject bat = iconCheck.optJSONObject("batteryCheck");
@@ -4814,7 +4832,6 @@ public final class ModuleSettingsActivity extends Activity {
                     sb.append("电池图标：识别 ").append(bat.optInt("count", 0)).append(" 个，已上色 ")
                             .append(bat.optInt("tinted", 0)).append(" 个；")
                             .append(bat.optString("hint", "")).append("\n");
-                }
                     sb.append("充电闪电：识别 ").append(bat.optInt("bolt", 0)).append(" 个；")
                             .append(bat.optString("boltHint", "")).append("\n");
                     org.json.JSONArray batItems = bat.optJSONArray("items");
@@ -4826,6 +4843,7 @@ public final class ModuleSettingsActivity extends Activity {
                                     .append(" 闪电颜色 ").append(bo.optString("boltColor", "")).append("\n");
                         }
                     }
+                }
                 sb.append("\n");
             }
 

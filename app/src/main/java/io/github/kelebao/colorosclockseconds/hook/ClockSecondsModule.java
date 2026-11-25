@@ -279,6 +279,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static int sStatusIconNotifBlocked;
     /** vc445: notification icons that were tinted by the previous build (diagnostic). */
     private static volatile int sStatusIconNotifTinted;
+    /** vc451: strict mode — unknown leaf views are skipped instead of being blindly tinted. */
+    private static int sStatusIconUnknownSkipped;
+    private static final WeakHashMap<View, String> STATUS_ICON_SKIP_REASONS =
+            new WeakHashMap<View, String>();
     // vc417: views newly created by SystemUI (charging/alarm/battery) that were not
     // returned by the normal leaf scan; force them into the next gradient pass.
     private static final java.util.Set<View> STATUS_ICON_PENDING =
@@ -7171,12 +7175,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     return;
                 }
                 View v = (View) param.thisObject;
-                if (isNotificationIcon(v)) {
-                    // vc445: user app notification icons must keep their original art.
+                boolean notif = isNotificationIcon(v);
+                boolean unknown = !notif && !isKnownSystemIcon(v);
+                if (notif || unknown) {
+                    // vc451: second guard at draw time; even a stale colour map is cleared.
                     if (STATUS_ICON_DRAW_COLORS.remove(v) != null
                             || STATUS_ICON_TINTED.contains(v)) {
-                        sStatusIconNotifTinted++;
+                        if (notif) sStatusIconNotifTinted++;
                         STATUS_ICON_TINTED.remove(v);
+                        if (v instanceof TextView) {
+                            Integer orig = STATUS_ICON_ORIG_TEXT_COLORS.get(v);
+                            if (orig != null) ((TextView) v).setTextColor(orig.intValue());
+                        }
+                        try { v.invalidate(); } catch (Throwable ignored) { }
                     }
                     return;
                 }
@@ -7257,18 +7268,75 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     /** vc416: a new status icon View appeared. Request one coalesced refresh in 200ms. */
     /** vc445: user app notification icons must never join the system-icon row gradient. */
+    /** vc451:地名/类名双判定；StatusBarIconView 只有在通知容器里才判为 App 通知图标。 */
+    private static boolean statusIconNameHasNotification(String s) {
+        if (s == null || s.isEmpty()) return false;
+        String n = s.toLowerCase(java.util.Locale.ROOT);
+        // 根容器 NotificationShadeWindowView 包含整个状态栏，不能因为它跳过所有系统图标。
+        if (n.contains("notificationshade")) return false;
+        return n.contains("notificationicon") || n.contains("notificationarea")
+                || n.contains("notificationcontainer") || n.contains("notificationrow")
+                || n.contains("notificationview") || n.contains("notificationbubble")
+                || n.equals("notification") || n.contains("notification_");
+    }
+
+    private static boolean parentChainHasNotification(View v) {
+        android.view.ViewParent p = v == null ? null : v.getParent();
+        while (p != null) {
+            if (p instanceof View) {
+                View pv = (View) p;
+                for (Class<?> c = pv.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                    if (statusIconNameHasNotification(c.getName())
+                            || statusIconNameHasNotification(c.getSimpleName())) return true;
+                }
+                if (statusIconNameHasNotification(statusIconResName(pv))) return true;
+            }
+            p = p.getParent();
+        }
+        return false;
+    }
+
     private static boolean isNotificationIcon(View v) {
         if (v == null) return false;
+        boolean statusBarIconView = false;
         for (Class<?> c = v.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             String n = c.getName();
             if (n.equals("com.android.systemui.statusbar.StatusBarIconView")
                     || n.endsWith(".StatusBarIconView")) {
-                return true;
+                statusBarIconView = true;
             }
             String simple = c.getSimpleName();
-            if (simple.contains("Notification") || simple.contains("NotificationIcon")) {
-                return true;
-            }
+            if (statusIconNameHasNotification(n) || statusIconNameHasNotification(simple)) return true;
+        }
+        if (statusIconNameHasNotification(statusIconResName(v))) return true;
+        if (statusBarIconView && parentChainHasNotification(v)) return true;
+        CharSequence desc = v.getContentDescription();
+        if (desc != null && statusIconNameHasNotification(String.valueOf(desc))) return true;
+        return false;
+    }
+
+    /** vc451: only known system status-bar elements may join the row gradient. */
+    private static boolean isKnownSystemIcon(View v) {
+        if (v == null) return false;
+        StringBuilder sb = new StringBuilder();
+        for (Class<?> c = v.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            sb.append(' ').append(c.getName()).append(' ').append(c.getSimpleName());
+        }
+        sb.append(' ').append(statusIconResName(v));
+        CharSequence desc = v.getContentDescription();
+        if (desc != null) sb.append(' ').append(desc);
+        if (v instanceof TextView) sb.append(' ').append(((TextView) v).getText());
+        String s = sb.toString().toLowerCase(java.util.Locale.ROOT);
+        String[] known = {
+                "wifi", "wlan", "signal", "mobile", "telephony", "sim", "carrier",
+                "data", "network", "speed", "bluetooth", "alarm", "vibrate", "silent",
+                "sound", "volume", "hotspot", "tether", "battery", "charge", "charging",
+                "bolt", "power", "hd", "volte", "5g", "4g", "3g", "gps", "location",
+                "nfc", "rotation", "cast", "vpn", "dot", "staticon", "stat_icon",
+                "statusicon", "status_icon", "iconview"
+        };
+        for (String k : known) {
+            if (s.contains(k)) return true;
         }
         return false;
     }
@@ -7277,6 +7345,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         try {
             if (isNotificationIcon(v)) {
                 sStatusIconNotifBlocked++;
+                STATUS_ICON_SKIP_REASONS.put(v, "通知图标（App 内容，不上色）");
+                return;
+            }
+            if (!isKnownSystemIcon(v)) {
+                sStatusIconUnknownSkipped++;
+                STATUS_ICON_SKIP_REASONS.put(v, "新图标未识别（严格模式默认不上色）");
                 return;
             }
             if (v == null || v == sClockView || !v.isAttachedToWindow()
@@ -7443,6 +7517,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         View root = clock.getRootView();
         STATUS_ICON_VIEWS.clear();
+        // vc451: reset strict-mode diagnostics every pass.
+        sStatusIconUnknownSkipped = 0;
+        sStatusIconNotifBlocked = 0;
+        STATUS_ICON_SKIP_REASONS.clear();
         if (!(root instanceof ViewGroup)) {
             return;
         }
@@ -7678,29 +7756,39 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return false;
         }
         if (isNotificationIcon(v)) {
-            // vc445: notification icons belong to user apps; keep their original art.
+            // vc445/vc451: notification icons belong to user apps; keep their original art.
             sStatusIconNotifBlocked++;
+            STATUS_ICON_SKIP_REASONS.put(v, "通知图标（App 内容，不上色）");
             return false;
         }
         int w = v.getWidth(), h = v.getHeight();
         if (w < 8 || h < 8 || w > 120 || h > 80) {
+            STATUS_ICON_SKIP_REASONS.put(v, "尺寸不在系统图标范围");
             return false;
         }
         int[] loc = new int[2];
         v.getLocationOnScreen(loc);
         if (loc[1] < -8 || loc[1] > 220) {
+            STATUS_ICON_SKIP_REASONS.put(v, "不在状态栏行");
             return false;
         }
         // vc416: 屏幕宽度/密度各机型不同，不再用固定 0.55W。
         // 先收集时钟右侧所有可见叶子，再由 statusIconList() 按实际间距取最右侧连续图标组。
         if (loc[0] < clockRight - 4) {
+            STATUS_ICON_SKIP_REASONS.put(v, "位于时钟左侧");
             return false;
         }
         if (v instanceof TextView) {
             CharSequence text = ((TextView) v).getText();
             if (TextUtils.isEmpty(text) || looksLikeClockText(text) || isDateLikeText(text)) {
+                STATUS_ICON_SKIP_REASONS.put(v, "空白/时钟/日期文本");
                 return false;
             }
+        }
+        if (!isKnownSystemIcon(v)) {
+            sStatusIconUnknownSkipped++;
+            STATUS_ICON_SKIP_REASONS.put(v, "未知元素（严格模式默认不上色）");
+            return false;
         }
         return true;
     }
@@ -7710,6 +7798,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         int[] loc = new int[2];
         for (View v : STATUS_ICON_VIEWS) {
             if (v == null || !v.isAttachedToWindow() || v.getVisibility() != View.VISIBLE) {
+                continue;
+            }
+            if (isNotificationIcon(v) || !isKnownSystemIcon(v)) {
+                // vc451: strict-mode recheck; a view can change class/container after a panel switch.
+                STATUS_ICON_SKIP_REASONS.put(v, isNotificationIcon(v)
+                        ? "通知图标（App 内容，不上色）" : "未知元素（严格模式默认不上色）");
                 continue;
             }
             v.getLocationOnScreen(loc);
@@ -7850,6 +7944,23 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         o.put("drawHit", sStatusIconDrawHitCount);
             o.put("captured", icons.size());
             o.put("notifBlocked", sStatusIconNotifBlocked);
+            o.put("unknownSkipped", sStatusIconUnknownSkipped);
+            o.put("systemCount", icons.size());
+            org.json.JSONArray skippedArr = new org.json.JSONArray();
+            for (java.util.Map.Entry<View, String> e : STATUS_ICON_SKIP_REASONS.entrySet()) {
+                View sv = e.getKey();
+                if (sv == null) continue;
+                org.json.JSONObject so = new org.json.JSONObject();
+                int[] sl = new int[2];
+                sv.getLocationOnScreen(sl);
+                so.put("res", statusIconResName(sv));
+                so.put("cls", sv.getClass().getName());
+                so.put("x", sl[0]);
+                so.put("y", sl[1]);
+                so.put("reason", e.getValue());
+                skippedArr.put(so);
+            }
+            o.put("skipped", skippedArr);
             org.json.JSONArray arr = new org.json.JSONArray();
             int[] loc = new int[2];
             int rowLeft = Integer.MAX_VALUE, rowRight = Integer.MIN_VALUE;
@@ -7879,6 +7990,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 if (bolt != null) item.put("boltColor", String.format(java.util.Locale.US, "#%08X", bolt.intValue()));
                 item.put("t", Math.round(Math.max(0f, Math.min(1f, t)) * 100f) / 100f);
                 item.put("tinted", STATUS_ICON_TINTED.contains(v));
+                boolean mapped = STATUS_ICON_DRAW_COLORS.containsKey(v);
+                item.put("category", "system");
+                item.put("mapped", mapped);
+                item.put("reason", mapped ? (sStatusIconDrawHitCount > 0 ? "ok" : "draw-hook-not-hit") : "not-mapped");
                 Integer sampled = STATUS_ICON_DRAW_COLORS.get(v);
                 item.put("color", sampled == null ? "" : String.format(java.util.Locale.US, "#%08X", sampled.intValue()));
                 item.put("text", v instanceof TextView
@@ -7886,9 +8001,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 arr.put(item);
             }
             int tintedN = 0;
+            int mappedN = 0;
             for (View vv : icons) {
                 if (STATUS_ICON_TINTED.contains(vv)) tintedN++;
+                if (STATUS_ICON_DRAW_COLORS.containsKey(vv)) mappedN++;
             }
+            o.put("mappedCount", mappedN);
             org.json.JSONObject batteryCheck = new org.json.JSONObject();
             int batCount = 0, batTinted = 0, batBolt = 0;
             org.json.JSONArray batArr = new org.json.JSONArray();
@@ -7934,10 +8052,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             else if (!sStatusIconDrawHooked) { vd = "hook-missing"; vh = "绘制钩子未安装成功，图标不会被上色"; }
             else if (STATUS_ICON_DRAW_COLORS.isEmpty()) { vd = "not-mapped"; vh = "抓到图标但未建立颜色映射"; }
             else if (sStatusIconDrawHitCount == 0) { vd = "hook-not-hit"; vh = "钩子未命中：该机型图标可能不用 View.draw 绘制，需要补规则"; }
-            else if (tintedN == 0) { vd = "not-tinted"; vh = "有绘制命中但没有任何元素被判定已上色"; }
+            else if (mappedN == 0) { vd = "not-tinted"; vh = "有绘制命中但没有任何元素被判定已上色"; }
             else if (sStatusIconNotifTinted > 0) {
                 vd = "misfire";
                 vh = "上一版本误伤了 " + sStatusIconNotifTinted + " 个通知图标，本版本已排除；请观察是否恢复";
+            }
+            else if (sStatusIconUnknownSkipped > 0) {
+                vd = "ok-with-skips";
+                vh = "系统图标已上色；另有 " + sStatusIconUnknownSkipped + " 个未知元素按严格模式跳过（见跳过原因）";
             }
             else { vd = "ok"; vh = "图标已上色"; }
             o.put("tintedCount", tintedN);
