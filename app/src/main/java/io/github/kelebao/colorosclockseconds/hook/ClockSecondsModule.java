@@ -248,6 +248,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** 本轮已成功上色的控件，诊断里区分「抓到了但没上色」。 */
     private static final WeakIdentitySet<View> STATUS_ICON_TINTED = new WeakIdentitySet<View>();
     private static final WeakHashMap<View, Integer> STATUS_ICON_DRAW_COLORS = new WeakHashMap<View, Integer>();
+    /** vc457: per-icon draw-hit count. Mapping a colour is NOT proof it reached the screen. */
+    private static final WeakHashMap<View, Integer> STATUS_ICON_DRAW_HITS = new WeakHashMap<View, Integer>();
     /** vc433: charging bolt is painted as near-black pixels inside the battery View.
      *  Remember the row colour applied there so the diagnostic can prove the bolt is tinted. */
     private static final WeakHashMap<View, Integer> STATUS_ICON_BOLT_COLORS = new WeakHashMap<View, Integer>();
@@ -7279,6 +7281,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
 
                 canvas.drawBitmap(tinted, 0f, 0f, null);
+                // vc457: honest per-icon draw proof (used by diagnostic verdict).
+                Integer dh = STATUS_ICON_DRAW_HITS.get(v);
+                STATUS_ICON_DRAW_HITS.put(v, dh == null ? 1 : dh.intValue() + 1);
                 param.setResult(null);
             } catch (Throwable ignored) {
                 // 单次绘制失败时让系统继续原绘制
@@ -7962,11 +7967,26 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
-    /** vc456: only treat the panel top row as active when a QS clock is really on screen. */
+    /** vc457: collapsed real status bar must win over the panel fake row.
+     *  Old guard only checked "a QS clock is attached+visible at top in [-8,420]".
+     *  On ColorOS the collapsed shade keeps those panel clocks attached, and QS_CLOCKS
+     *  even contains the real status-bar clock, so the guard was always true and the
+     *  panel row (5 icons at y~39, no battery) hijacked the real row -> right icons
+     *  were outside the band and the draw hook skipped them. Now: if the real
+     *  status-bar clock is genuinely on screen at the top, we are NOT in panel mode. */
     private static boolean hasVisibleQsClock() {
+        if (sClockView != null && sClockView.isAttachedToWindow()
+                && sClockView.getVisibility() == View.VISIBLE) {
+            android.graphics.Rect cr = new android.graphics.Rect();
+            if (sClockView.getGlobalVisibleRect(cr) && cr.width() > 0 && cr.height() > 0
+                    && cr.top >= -8 && cr.top <= 140) {
+                return false;
+            }
+        }
         synchronized (QS_CLOCKS) {
             for (TextView qv : new ArrayList<TextView>(QS_CLOCKS)) {
-                if (qv == null || !qv.isAttachedToWindow() || qv.getVisibility() != View.VISIBLE) continue;
+                if (qv == null || qv == sClockView || !qv.isAttachedToWindow()
+                        || qv.getVisibility() != View.VISIBLE) continue;
                 android.graphics.Rect r = new android.graphics.Rect();
                 if (!qv.getGlobalVisibleRect(r) || r.width() <= 0 || r.height() <= 0) continue;
                 if (r.top >= -8 && r.top <= 420) return true;
@@ -8328,6 +8348,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         STATUS_ICON_PENDING.clear();
         STATUS_ICON_TINTED.clear();
         STATUS_ICON_DRAW_COLORS.clear();
+        STATUS_ICON_DRAW_HITS.clear();
         STATUS_ICON_BOLT_COLORS.clear();
         sStatusIconLastSignature = null;
         sStatusIconNotifTinted = 0;
@@ -8367,7 +8388,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("notifBlocked", sStatusIconNotifBlocked);
             o.put("unknownSkipped", sStatusIconUnknownSkipped);
             o.put("structuralSkipped", sStatusIconStructuralSkipped);
-            o.put("classification", "structural-v454");
+            o.put("classification", "structural-v457-honest");
             o.put("rowHostRes", sStatusIconRowHostRes);
             o.put("rowHostCls", sStatusIconRowHostCls);
             o.put("rowHostBasis", sStatusIconRowHostBasis);
@@ -8430,7 +8451,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 item.put("composite", v instanceof ViewGroup);
                 item.put("basis", sStatusIconRowHostBasis.isEmpty() ? "geometry" : sStatusIconRowHostBasis);
                 item.put("mapped", mapped);
-                item.put("reason", mapped ? (sStatusIconDrawHitCount > 0 ? "ok" : "draw-hook-not-hit") : "not-mapped");
+                Integer dh = STATUS_ICON_DRAW_HITS.get(v);
+                int drawHits = dh == null ? 0 : dh.intValue();
+                item.put("drawHits", drawHits);
+                item.put("drawn", drawHits > 0);
+                item.put("reason", mapped ? (drawHits > 0 ? "ok-drawn" : "draw-not-hit") : "not-mapped");
                 Integer sampled = STATUS_ICON_DRAW_COLORS.get(v);
                 item.put("color", sampled == null ? "" : String.format(java.util.Locale.US, "#%08X", sampled.intValue()));
                 item.put("text", v instanceof TextView
@@ -8445,6 +8470,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 if (STATUS_ICON_DRAW_COLORS.containsKey(vv)) mappedN++;
             }
             o.put("mappedCount", mappedN);
+            int drawnN = 0;
+            for (View vv : icons) {
+                Integer dhv = STATUS_ICON_DRAW_HITS.get(vv);
+                if (dhv != null && dhv.intValue() > 0) drawnN++;
+            }
+            o.put("drawnCount", drawnN);
             org.json.JSONObject batteryCheck = new org.json.JSONObject();
             int batCount = 0, batTinted = 0, batBolt = 0;
             org.json.JSONArray batArr = new org.json.JSONArray();
@@ -8491,6 +8522,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             else if (STATUS_ICON_DRAW_COLORS.isEmpty()) { vd = "not-mapped"; vh = "抓到图标但未建立颜色映射"; }
             else if (sStatusIconDrawHitCount == 0) { vd = "hook-not-hit"; vh = "钩子未命中：该机型图标可能不用 View.draw 绘制，需要补规则"; }
             else if (mappedN == 0) { vd = "not-tinted"; vh = "有绘制命中但没有任何元素被判定已上色"; }
+            else if (drawnN == 0) { vd = "draw-not-hit"; vh = "抓到 " + mappedN + " 个图标并建色表，但绘制钩子一次都没真正命中（屏上颜色不会变）"; }
             else if (sStatusIconNotifTinted > 0) {
                 vd = "misfire";
                 vh = "上一版本误伤了 " + sStatusIconNotifTinted + " 个通知图标，本版本已排除；请观察是否恢复";
@@ -8498,7 +8530,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             else if (sStatusIconUnknownSkipped > 0 || sStatusIconStructuralSkipped > 0) {
                 vd = "ok-with-skips";
                 int skippedN = sStatusIconUnknownSkipped + sStatusIconStructuralSkipped;
-                vh = "系统图标已上色；另有 " + skippedN
+                    vh = "系统图标已上色（" + drawnN + "/" + mappedN + " 实际绘制命中）；另有 " + skippedN
                         + " 个元素按结构保守规则跳过（见跳过原因）";
             }
             else { vd = "ok"; vh = sStatusIconPanelMode
