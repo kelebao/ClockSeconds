@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 459
-        versionName = "1.3.8-iconredraw"
+        versionCode = 464
+        versionName = "1.3.8-iconrowrelax"
     }
 
     signingConfigs {

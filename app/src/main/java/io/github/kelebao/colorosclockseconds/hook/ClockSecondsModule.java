@@ -7196,8 +7196,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     return;
                 }
                 View v = (View) param.thisObject;
-                boolean notif = isNotificationIcon(v);
-                boolean unknown = !notif && !isStructurallyClassified(v);
+                boolean ownSystemRow = isShadeSystemRowChild(v)
+                        || STATUS_ICON_DRAW_COLORS.containsKey(v);
+                boolean notif = !ownSystemRow && isNotificationIcon(v);
+                boolean unknown = !notif && !ownSystemRow && !isStructurallyClassified(v);
                 if (notif || unknown) {
                     // vc451: second guard at draw time; even a stale colour map is cleared.
                     if (STATUS_ICON_DRAW_COLORS.remove(v) != null
@@ -7463,9 +7465,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      *  notification icon and never chrome.  The y band (top 260px) keeps notification-list
      *  App icons, which sit far below, out of the row. */
     private static boolean isPanelTopBandLeaf(View v) {
+        return isPanelTopBandLeaf(v, false);
+    }
+
+    /** vc460: when the view is provably inside SystemUI's own statusIcons row,
+     *  an over-broad notification ancestor must not erase a real system icon. */
+    private static boolean isPanelTopBandLeaf(View v, boolean systemRow) {
         if (v == null || v == sClockView || !v.isAttachedToWindow()
                 || v.getVisibility() != View.VISIBLE) return false;
-        if (isNotificationIcon(v) || isNonIconChrome(v)) return false;
+        if (!systemRow && isNotificationIcon(v)) return false;
+        if (!systemRow && isNonIconChrome(v)) return false;
         int w = v.getWidth(), h = v.getHeight();
         if (w < 8 || h < 8 || w > 180 || h > 120) return false;
         if (v instanceof TextView) {
@@ -7478,10 +7487,31 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return true;
     }
 
+    /** vc464: inside SystemUI's own statusIcons row (confirmed by ancestor resource name),
+     *  fall back to the vc428 geometry rule.  The strict structural/notification heuristics
+     *  wrongly rejected real system icons such as the ringer bell, HD badge and the speed
+     *  TextViews, which vc428 tinted fine.  App notification icons never live in a
+     *  statusIcons/quick_qs_status_icons row, so this cannot re-introduce the Nubia bug. */
+    private static boolean isSystemRowRelaxedShape(View v) {
+        if (v == null || v == sClockView || !v.isAttachedToWindow()
+                || v.getVisibility() != View.VISIBLE) return false;
+        if (isStatusBarIconViewClass(v) && !parentChainHasStatusIconHost(v)) return false;
+        int w = v.getWidth(), h = v.getHeight();
+        if (w < 8 || h < 8 || w > 180 || h > 120) return false;
+        if (v instanceof TextView) {
+            CharSequence text = ((TextView) v).getText();
+            if (TextUtils.isEmpty(text) || looksLikeClockText(text) || isDateLikeText(text)) return false;
+        }
+        int[] loc = new int[2];
+        v.getLocationOnScreen(loc);
+        return loc[1] >= -8 && loc[1] <= 300;
+    }
+
     /** vc454: pure geometry/lifecycle test.  No per-icon name is consulted. */
     private static boolean isPlausibleStatusIconShape(View v, boolean panel) {
         if (v == null || v == sClockView || !v.isAttachedToWindow()
                 || v.getVisibility() != View.VISIBLE) return false;
+        if (isShadeSystemRowChild(v) && isSystemRowRelaxedShape(v)) return true;
         if (panel && isPanelTopBandLeaf(v)) return true;
         int maxW = panel ? 180 : 120;
         int maxH = panel ? 120 : 80;
@@ -7582,7 +7612,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     private static void noteNewStatusIcon(View v) {
         try {
-            if (isNotificationIcon(v)) {
+            if (!isShadeSystemRowChild(v) && isNotificationIcon(v)) {
                 sStatusIconNotifBlocked++;
                 STATUS_ICON_SKIP_REASONS.put(v, "通知图标（App 内容，不上色）");
                 return;
@@ -7810,6 +7840,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         for (View hv : icons) {
             hookStatusIconOnDraw(hv);
         }
+
         int[] loc = new int[2];
         int rowLeft = Integer.MAX_VALUE, rowRight = Integer.MIN_VALUE;
         int rowTop = Integer.MAX_VALUE, rowBottom = Integer.MIN_VALUE;
@@ -8139,22 +8170,57 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
 
+    /** vc460: elements that live inside SystemUI's own statusIcons row are never
+     *  app notification icons, even when an ancestor is named NotificationPanelView. */
+    private static boolean isShadeSystemRowChild(View v) {
+        android.view.ViewParent p = v == null ? null : v.getParent();
+        for (int depth = 0; p != null && depth < 8; depth++) {
+            if (p instanceof View) {
+                View pv = (View) p;
+                String res = statusIconResName(pv).toLowerCase(java.util.Locale.ROOT);
+                String id = statusIconIdentity(pv).toLowerCase(java.util.Locale.ROOT);
+                if (res.equals("statusicons") || res.equals("quick_qs_status_icons")
+                        || res.equals("qs_status_bar_container_layout") || res.equals("icons")
+                        || id.contains("quick_qs_status_icons")
+                        || id.contains("qs_status_bar_container_layout")) return true;
+            }
+            p = p.getParent();
+        }
+        return false;
+    }
+
     private static void collectPanelStatusIcons(ViewGroup group, List<View> out) {
+        String hostIdForRow = statusIconIdentity(group).toLowerCase(java.util.Locale.ROOT);
+        boolean hostIsSystemRow = hostIdForRow.contains("statusicons")
+                || hostIdForRow.contains("quick_qs_status_icons")
+                || hostIdForRow.contains("qs_status_bar_container_layout");
         int n = group.getChildCount();
         for (int i = 0; i < n; i++) {
             View child = group.getChildAt(i);
             if (child == null) continue;
-            if (isNotificationIcon(child)) {
+            boolean ownRow = hostIsSystemRow || isShadeSystemRowChild(child);
+            if (hostIsSystemRow && child.getVisibility() == View.VISIBLE) {
+                int cw = child.getWidth(), ch = child.getHeight();
+                if (cw >= 8 && ch >= 8 && cw <= 180 && ch <= 120) {
+                    out.add(child);
+                    if (child instanceof ViewGroup) collectPanelStatusIcons((ViewGroup) child, out);
+                    continue;
+                }
+            }
+            if (!ownRow && isNotificationIcon(child)) {
                 sStatusIconNotifBlocked++;
                 STATUS_ICON_SKIP_REASONS.put(child, "通知图标（App 内容，不上色）");
                 continue;
             }
-            if (isNonIconChrome(child)) {
+            if (!ownRow && isNonIconChrome(child)) {
                 sStatusIconStructuralSkipped++;
                 STATUS_ICON_SKIP_REASONS.put(child, "面板非图标控件（保守跳过）");
                 continue;
             }
-            if (isLeafStatusIcon(child, true)) {
+            if (ownRow && (isPanelTopBandLeaf(child, ownRow) || isCompositeStatusIcon(child, true))) {
+                out.add(child);
+                if (child instanceof ViewGroup) collectPanelStatusIcons((ViewGroup) child, out);
+            } else if (isLeafStatusIcon(child, true)) {
                 out.add(child);
             } else if (child instanceof ViewGroup) {
                 collectPanelStatusIcons((ViewGroup) child, out);
@@ -8262,6 +8328,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 || v.getVisibility() != View.VISIBLE) {
             return false;
         }
+        if (isShadeSystemRowChild(v) && isSystemRowRelaxedShape(v)) return true;
         if (isNotificationIcon(v)) {
             sStatusIconNotifBlocked++;
             STATUS_ICON_SKIP_REASONS.put(v, "通知图标（App 内容，不上色）");
@@ -8306,7 +8373,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             v.getLocationOnScreen(loc);
             // 元素被移出状态栏（通知面板展开 / 图标撤掉）时不再参与。
-            if (loc[1] < -8 || loc[1] > 220) {
+            int maxY = isShadeSystemRowChild(v) ? 300 : 220;
+            if (loc[1] < -8 || loc[1] > maxY) {
                 continue;
             }
             list.add(v);
