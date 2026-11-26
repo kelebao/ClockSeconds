@@ -7198,8 +7198,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 View v = (View) param.thisObject;
                 boolean ownSystemRow = isShadeSystemRowChild(v)
                         || STATUS_ICON_DRAW_COLORS.containsKey(v);
-                boolean notif = !ownSystemRow && isNotificationIcon(v);
-                boolean unknown = !notif && !ownSystemRow && !isStructurallyClassified(v);
+                // vc465: a confirmed SystemUI statusIcons-row child is always tintable,
+                // even if the 1s collector missed it or its parent chain changed.
+                boolean forcedSystemRow = isShadeSystemRowChild(v) && isSystemRowRelaxedShape(v);
+                boolean notif = !ownSystemRow && !forcedSystemRow && isNotificationIcon(v);
+                boolean unknown = !notif && !ownSystemRow && !forcedSystemRow
+                        && !isStructurallyClassified(v);
                 if (notif || unknown) {
                     // vc451: second guard at draw time; even a stale colour map is cleared.
                     if (STATUS_ICON_DRAW_COLORS.remove(v) != null
@@ -7221,16 +7225,24 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     // coalesced re-scan within 200ms instead of waiting for the 1s ticker.
                     noteNewStatusIcon(v);
                     mappedColor = STATUS_ICON_DRAW_COLORS.get(v);
+                    if (mappedColor == null && forcedSystemRow) {
+                        int sampled = sampleStatusIconColor(v);
+                        if (sampled != 0) {
+                            STATUS_ICON_DRAW_COLORS.put(v, sampled);
+                            mappedColor = sampled;
+                        }
+                    }
                     if (mappedColor == null) return;
                 }
                 int[] curLoc = new int[2];
                 v.getLocationOnScreen(curLoc);
                 if (STATUS_ICON_GRAD_W > 0 && STATUS_ICON_GRAD_H > 0) {
                     int margin = Math.max(12, Math.round(v.getResources().getDisplayMetrics().density * 12f));
-                    if (curLoc[0] + v.getWidth() < STATUS_ICON_GRAD_LEFT - margin
+                    if (!forcedSystemRow
+                            && (curLoc[0] + v.getWidth() < STATUS_ICON_GRAD_LEFT - margin
                             || curLoc[0] > STATUS_ICON_GRAD_LEFT + STATUS_ICON_GRAD_W + margin
                             || curLoc[1] + v.getHeight() < STATUS_ICON_GRAD_TOP - margin
-                            || curLoc[1] > STATUS_ICON_GRAD_TOP + STATUS_ICON_GRAD_H + margin) {
+                            || curLoc[1] > STATUS_ICON_GRAD_TOP + STATUS_ICON_GRAD_H + margin)) {
                         return;
                     }
                 } else if (curLoc[1] < -8 || curLoc[1] > 220) {
