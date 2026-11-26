@@ -7200,6 +7200,25 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final WeakHashMap<View, Bitmap[]> STATUS_ICON_SCRATCH =
             new WeakHashMap<View, Bitmap[]>();
     private static final ThreadLocal<int[]> STATUS_ICON_PIXELS = new ThreadLocal<int[]>();
+    /** vc468-safe: reusable Paint objects. Shader/Method are NEVER cached here:
+     *  ComposeShader effects bake absolute coordinates, and draw Method differs per hook point. */
+    private static final ThreadLocal<android.graphics.Paint> SIC_FILL_PAINT = new ThreadLocal<android.graphics.Paint>() {
+        @Override protected android.graphics.Paint initialValue() {
+            return new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        }
+    };
+    private static final ThreadLocal<android.graphics.Paint> SIC_MASK_PAINT = new ThreadLocal<android.graphics.Paint>() {
+        @Override protected android.graphics.Paint initialValue() {
+            android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+            return p;
+        }
+    };
+    private static final ThreadLocal<android.graphics.Paint> SIC_SOLID_PAINT = new ThreadLocal<android.graphics.Paint>() {
+        @Override protected android.graphics.Paint initialValue() {
+            return new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        }
+    };
     private static boolean sStatusIconClassCachePanelMode;
 
     private static Bitmap[] statusIconScratch(View v, int w, int h) {
@@ -7353,6 +7372,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             // vc459: an empty offscreen render means this class cannot be re-drawn;
             // leave the system draw intact rather than erasing the icon.
+            // vc468-safe: full alpha scan kept — sparse probes miss thin/ring icons
+            // (e.g. signal bars, WiFi arcs), causing those icons to stay untinted.
             int[] pix = STATUS_ICON_PIXELS.get();
             if (pix == null || pix.length < w * h) {
                 pix = new int[w * h];
@@ -7374,14 +7395,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     STATUS_ICON_GRAD_LEFT - loc[0], STATUS_ICON_GRAD_TOP - loc[1],
                     STATUS_ICON_GRAD_W, STATUS_ICON_GRAD_H);
             if (sh != null) {
-                Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+                android.graphics.Paint fill = SIC_FILL_PAINT.get();
                 fill.setShader(sh);
                 tc.drawRect(0f, 0f, (float) w, (float) h, fill);
-                Paint mask = new Paint(Paint.ANTI_ALIAS_FLAG);
-                mask.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.DST_IN));
-                tc.drawBitmap(icon, 0f, 0f, mask);
+                tc.drawBitmap(icon, 0f, 0f, SIC_MASK_PAINT.get());
             } else {
-                Paint solid = new Paint(Paint.ANTI_ALIAS_FLAG);
+                android.graphics.Paint solid = SIC_SOLID_PAINT.get();
                 solid.setColorFilter(new PorterDuffColorFilter(mappedColor, PorterDuff.Mode.SRC_IN));
                 tc.drawBitmap(icon, 0f, 0f, solid);
             }

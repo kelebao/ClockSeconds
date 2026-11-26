@@ -185,6 +185,18 @@ adb -s ab8b3a49 shell "su -c killall com.android.systemui"
 - 副作用记录：多次 killall SystemUI 触发 LSPosed 安全模式，按通知指引重启设备退出，未改 LSPosed 配置。性能脚本后续应只切 Secure 不 killall。
 - 回答用户「是否可能旧包本来就有问题只是没发现」：实测否定——旧包 vc467 在当前设备同一设置下 SIC-TINT 428、像素有渐变色，是好的；问题是新加的 P0/P2。
 
+## 21. vc468 Paint 复用优化 — 成功交付（2026-11-27）
+- 背景：第 20 节的 P0(shader 缓存)/P2(Method 按类缓存) 失败回滚后，改用安全方案：只复用 Paint 对象（ThreadLocal<Paint> ×3，fill/mask/solid），不改 shader 构建、不改 Method 解析、不改判空逻辑。
+- 中途踩坑：曾把判空从全量 getPixels 改成 9 点采样，导致细长图标（信号柱等）漏判、个别图标不上色。已恢复全量 getPixels 判空，两机逐个图标肉眼核对全部上色。教训：稀疏采样判空会漏中空/细长图标，不能用。
+- 客观验证（临时 SIC-TINT 日志，验证后已清除）：
+  - 备机 ab8b3a49（ColorOS15）：SIC-TINT=354，通知栏 7 个图标（静音/网速/HD/WiFi/5G×2/电量）逐个肉眼核对全部渐变色。
+  - 主测机 65DUBAJFWKWSVGXS（ColorOS16）：SIC-TINT=328，通知栏 6 个图标（静音/网速/HD/5G/信号/电量）逐个肉眼核对全部渐变色。
+- jank 实测（同口径 gfxinfo reset+下拉×6，on/off 只切 Secure 不 killall）：on 均值 5.88%（4.81–6.60），off 均值 6.39%（5.14–7.48），净开销 -0.51 个百分点。注意：jank 同条件内部波动达 1.8 个百分点，-0.51 在噪声内，只能说「上色开销已降到测不出的水平」，不能精确宣称改善幅度。与 vc467 的 4.13 差值受基线漂移影响，不直接可比。
+- 门禁：BUILD SUCCESSFUL（4 flavor + testLegacyDebugUnitTest）；62 单测 0 失败 0 错误；check_i18n OK（231 keys/198 referenced）。
+- 出包：_dist/ClockSeconds-vc468-iconperf2-{test-api102,test-legacy,api102,legacy}.apk，versionCode=468，正式签名一致。
+- 未做：git push/tag/Release（铁律需用户确认）；努比亚机型无设备未测。
+- 最终状态：源码=Paint 复用优化版（无临时日志），本地 commit 待生成；两机装的是带临时 SIC-TINT 的 debug 版，正式包在 _dist 未装机（功能与 debug 一致，仅少诊断日志）。
+
 ## 18. 自检
 - [x] 自包含 / 平台无关 / 用法B全绝对路径 / 完成有命令结果、待办有验收 / 6节可观察 / 9节写坏掉半成品 / 失败尝试·不做·未验证·术语都有 / 环境表无明文 / 4节能跑5节可核对 / 8-16KB / 单发可读 / 14.1已核对 / 免确认用户填 / 附录B已加
 - [ ] 分两批填写（因用户要求"停下交接"一次性生成，未严格分批）
