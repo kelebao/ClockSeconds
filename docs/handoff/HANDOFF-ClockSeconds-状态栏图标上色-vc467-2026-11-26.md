@@ -157,6 +157,34 @@ adb -s ab8b3a49 shell "su -c killall com.android.systemui"
 - SIC-*：本任务临时调试日志前缀（Status Icon Color）。
 - 整排渐变：右侧所有可见图标按屏幕 x 采同一条时间色渐变，每个显示对应位置纯色。
 
+## 19. vc467 控制中心页回归 + jank 复测（2026-11-27）
+- 控制中心页回归：备机 ab8b3a49 从右侧下拉，状态栏右侧图标整排渐变生效（静音/网速黄绿→WiFi/5G/电量紫），控制中心 tile 图标（蓝牙/手电筒/定位等）保持原色未被误伤；证据 D:\MyApp\_verification\_v467_control_center.png。
+- jank 口径沿用历史脚本 D:\MyApp\_perf466_on.sh / _perf466_off.sh（gfxinfo reset → 右侧下拉 → 读 6 轮），新脚本 _perf467_on.sh / _perf467_off.sh，结果 _perf467_on.txt / _perf467_off.txt。
+- 实测（ab8b3a49 / ColorOS15）：
+  | 场景 | 6 轮 jank | 均值 | 99th percentile |
+  |---|---|---|---|
+  | vc467 上色开 | 5.95% ~ 8.33% | 7.05% | 73~97ms |
+  | vc467 上色关（基线） | 2.45% ~ 3.91% | 2.92% | 24~57ms |
+  | vc466 上色开（历史） | 2.40% ~ 3.98% | 3.34% | 21~77ms |
+  | vc466 上色关（历史） | 1.47% ~ 2.63% | 1.89% | 17~25ms |
+- 结论：vc467 上色净开销 4.13 个百分点（vc466 为 1.45）。vc466 的「上色开 2.4~4%」是假象——当时 NPE 让图标实际未上色（hits 恒 0），几乎零绘制开销；vc467 修好后功能真跑起来，开销才显现。所以「控制中心 jank 从 ~5% 降到 2.4~4%」这个历史结论需要更正：真实上色开销从未降到那个水平。
+- 回答用户问「vc467 是否解决下拉控制中心卡顿」：否。vc467 修的是图标不上色的 NPE，不是卡顿优化；卡顿优化在 vc466。而且上色真生效后 jank 反而比空转期高（7% vs 3%），属于功能正常开销而非回退。
+- 副作用与恢复：性能脚本 12 轮 killall SystemUI 触发 LSPosed 安全模式（通知「所有 Xposed 模块不可用，直到下次重启」）。按通知指引重启 ab8b3a49 退出安全模式，未改 LSPosed 配置；重启后模块恢复加载、开关 gradient=1/enabled=1、安全模式通知 0 条、上色肉眼可见；证据 _v467_after_reboot_notif.png。
+- 后续可选（未做）：若要把上色净开销从 4 个百分点压回 ~1.5，需重新做绘制层性能优化（如缓存 shader/paint、减少离屏 getPixels、按 x 分段而非逐图标重建矩阵），属于新范围，需用户确认后再动。
+
+## 20. vc468 绘制性能优化尝试 — 失败并完全回滚（2026-11-27）
+- 用户要求把上色净开销从 4.13 个百分点压回 ~1.5，先出方案后实施。方案文档 docs/perf-optimization-plan-vc468.md。
+- 实施了 P0（缓存渐变 shader/Paint + Canvas.translate）+ P2（drawMethodForTint 按 View 类缓存 Method），versionCode 升 468。
+- 结果：图标整排上色失效，只剩时钟/网速（TextView 走 setText hook 不受影响）有色。jank 测出 on≈off 是假象——不是开销清零，是 on 状态根本没画上去。
+- 客观定位（临时 SIC-HOOK / SIC-TINT 日志 + 像素采样）：
+  - 纯 vc467（无优化）：SIC-HOOK 1435 / SIC-TINT 428（真正上色）。
+  - vc468 P0+P2 / P2-only：SIC-HOOK 1317 / SIC-TINT 0（hook 进了，离屏 any=false 全部 return）。
+  - 像素采样：vc467 状态栏有 #B0D0xx 黄绿与 #9080E0 紫；优化版只有 #D0D0E0 灰白。
+- 根因：P0 的 setLocalMatrix 不能正确平移 ComposeShader（方向 21 MESH_QUADRANT，内部绝对坐标）；P2 按 View 类缓存 Method，跨 hook 点复用导致离屏渲染为空。两者都撤销。
+- 最终状态：源码与 build.gradle.kts 完全回退到已提交 vc467（commit 873ed84），工作树干净；_dist 的 vc467 4 个包仍是有效产物。性能优化未交付，需重新设计（缓存方案不可按类跨 hook 点复用；特效方向不能 setLocalMatrix）。
+- 副作用记录：多次 killall SystemUI 触发 LSPosed 安全模式，按通知指引重启设备退出，未改 LSPosed 配置。性能脚本后续应只切 Secure 不 killall。
+- 回答用户「是否可能旧包本来就有问题只是没发现」：实测否定——旧包 vc467 在当前设备同一设置下 SIC-TINT 428、像素有渐变色，是好的；问题是新加的 P0/P2。
+
 ## 18. 自检
 - [x] 自包含 / 平台无关 / 用法B全绝对路径 / 完成有命令结果、待办有验收 / 6节可观察 / 9节写坏掉半成品 / 失败尝试·不做·未验证·术语都有 / 环境表无明文 / 4节能跑5节可核对 / 8-16KB / 单发可读 / 14.1已核对 / 免确认用户填 / 附录B已加
 - [ ] 分两批填写（因用户要求"停下交接"一次性生成，未严格分批）
