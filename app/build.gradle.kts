@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 465
-        versionName = "1.3.8-icondrawhook"
+        versionCode = 467
+        versionName = "1.3.8-iconperf2"
     }
 
     signingConfigs {

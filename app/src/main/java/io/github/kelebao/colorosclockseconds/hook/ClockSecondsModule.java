@@ -250,6 +250,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final WeakHashMap<View, Integer> STATUS_ICON_DRAW_COLORS = new WeakHashMap<View, Integer>();
     /** vc457: per-icon draw-hit count. Mapping a colour is NOT proof it reached the screen. */
     private static final WeakHashMap<View, Integer> STATUS_ICON_DRAW_HITS = new WeakHashMap<View, Integer>();
+    /** vc466: cheap-gate / cached-classification counters for honest performance diagnosis. */
+    private static volatile long sStatusIconDrawCheapSkips;
+    private static volatile long sStatusIconDrawClassFastHits;
     /** vc433: charging bolt is painted as near-black pixels inside the battery View.
      *  Remember the row colour applied there so the diagnostic can prove the bolt is tinted. */
     private static final WeakHashMap<View, Integer> STATUS_ICON_BOLT_COLORS = new WeakHashMap<View, Integer>();
@@ -7186,132 +7189,209 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return false;
     }
 
+    /** vc466: cheap geometry gate before any parent-chain/name work. Container helpers identify
+     *  SystemUI's own statusIcons row; individual icon names are never used. */
+    private static final int SIC_CLASS_SYSTEM_ROW = 1;
+    private static final int SIC_CLASS_SYSTEM_ROW_NO_COLOR = 2;
+    private static final int SIC_CLASS_NOTIF = 3;
+    private static final int SIC_CLASS_UNKNOWN = 4;
+    private static final WeakHashMap<View, Integer> STATUS_ICON_DRAW_CLASS =
+            new WeakHashMap<View, Integer>();
+    private static final WeakHashMap<View, Bitmap[]> STATUS_ICON_SCRATCH =
+            new WeakHashMap<View, Bitmap[]>();
+    private static final ThreadLocal<int[]> STATUS_ICON_PIXELS = new ThreadLocal<int[]>();
+    private static boolean sStatusIconClassCachePanelMode;
+
+    private static Bitmap[] statusIconScratch(View v, int w, int h) {
+        Bitmap[] pair = STATUS_ICON_SCRATCH.get(v);
+        if (pair != null && pair.length >= 2 && pair[0] != null && pair[1] != null
+                && !pair[0].isRecycled() && !pair[1].isRecycled()
+                && pair[0].getWidth() == w && pair[0].getHeight() == h
+                && pair[1].getWidth() == w && pair[1].getHeight() == h) {
+            return pair;
+        }
+        if (pair != null) {
+            for (Bitmap b : pair) { try { if (b != null && !b.isRecycled()) b.recycle(); } catch (Throwable ignored) { } }
+        }
+        pair = new Bitmap[] {
+                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888),
+                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        };
+        STATUS_ICON_SCRATCH.put(v, pair);
+        return pair;
+    }
+
+    private static void clearStaleStatusIconTint(View v, boolean notification) {
+        boolean had = STATUS_ICON_DRAW_COLORS.remove(v) != null
+                || STATUS_ICON_TINTED.contains(v);
+        if (!had) return;
+        if (notification) sStatusIconNotifTinted++;
+        STATUS_ICON_TINTED.remove(v);
+        if (v instanceof TextView) {
+            Integer orig = STATUS_ICON_ORIG_TEXT_COLORS.get(v);
+            if (orig != null) ((TextView) v).setTextColor(orig.intValue());
+        }
+        try { v.invalidate(); } catch (Throwable ignored) { }
+    }
+
     private static void handleStatusIconDraw(XC_MethodHook.MethodHookParam param) {
-            if (Boolean.TRUE.equals(STATUS_ICON_DRAW_BYPASS.get())) {
+        if (Boolean.TRUE.equals(STATUS_ICON_DRAW_BYPASS.get())) return;
+        try {
+            if (!sStatusIconGradientOn || !(param.thisObject instanceof View)
+                    || param.args.length == 0 || !(param.args[0] instanceof Canvas)) {
                 return;
             }
-            try {
-                if (!sStatusIconGradientOn || !(param.thisObject instanceof View)
-                        || param.args.length == 0 || !(param.args[0] instanceof Canvas)) {
-                    return;
-                }
-                View v = (View) param.thisObject;
-                boolean ownSystemRow = isShadeSystemRowChild(v)
-                        || STATUS_ICON_DRAW_COLORS.containsKey(v);
-                // vc465: a confirmed SystemUI statusIcons-row child is always tintable,
-                // even if the 1s collector missed it or its parent chain changed.
-                boolean forcedSystemRow = isShadeSystemRowChild(v) && isSystemRowRelaxedShape(v);
-                boolean notif = !ownSystemRow && !forcedSystemRow && isNotificationIcon(v);
-                boolean unknown = !notif && !ownSystemRow && !forcedSystemRow
-                        && !isStructurallyClassified(v);
-                if (notif || unknown) {
-                    // vc451: second guard at draw time; even a stale colour map is cleared.
-                    if (STATUS_ICON_DRAW_COLORS.remove(v) != null
-                            || STATUS_ICON_TINTED.contains(v)) {
-                        if (notif) sStatusIconNotifTinted++;
-                        STATUS_ICON_TINTED.remove(v);
-                        if (v instanceof TextView) {
-                            Integer orig = STATUS_ICON_ORIG_TEXT_COLORS.get(v);
-                            if (orig != null) ((TextView) v).setTextColor(orig.intValue());
+            View v = (View) param.thisObject;
+            if (v == sClockView || !v.isAttachedToWindow()
+                    || v.getVisibility() != View.VISIBLE) {
+                return;
+            }
+            // vc466: most shade views never reach any parent-chain or resource-name work.
+            int w = v.getWidth(), h = v.getHeight();
+            if (w < 8 || h < 8 || w > 180 || h > 120) {
+                sStatusIconDrawCheapSkips++;
+                return;
+            }
+            int[] loc = new int[2];
+            v.getLocationOnScreen(loc);
+            if (loc[1] < -8 || loc[1] > 300) {
+                sStatusIconDrawCheapSkips++;
+                return;
+            }
+            if (sStatusIconClassCachePanelMode != sStatusIconPanelMode) {
+                STATUS_ICON_DRAW_CLASS.clear();
+                sStatusIconClassCachePanelMode = sStatusIconPanelMode;
+            }
+            Integer cls = STATUS_ICON_DRAW_CLASS.get(v);
+            Integer mappedColor = STATUS_ICON_DRAW_COLORS.get(v);
+            if (cls != null && cls == SIC_CLASS_NOTIF) {
+                // A notification icon must never be tinted, even if a stale colour map survives.
+                sStatusIconDrawClassFastHits++;
+                clearStaleStatusIconTint(v, true);
+                return;
+            }
+            if (mappedColor == null && cls != null && cls == SIC_CLASS_UNKNOWN) {
+                sStatusIconDrawClassFastHits++;
+                clearStaleStatusIconTint(v, false);
+                return;
+            }
+            // vc466-fix: an already-mapped icon is a confirmed SystemUI status-row member.
+            // Without this the clock-band bounds check below rejects every right-side icon
+            // (x far beyond the clock text) on its first frame before the class cache fills.
+            boolean confirmedSystemRow = (cls != null && cls == SIC_CLASS_SYSTEM_ROW)
+                    || (cls != null && cls == SIC_CLASS_SYSTEM_ROW_NO_COLOR)
+                    || mappedColor != null;
+            if (mappedColor == null) {
+                if (!confirmedSystemRow) {
+                    // vc466: only geometry-eligible leaves are allowed into the expensive
+                    // container-structure test. App notification icons stay excluded there.
+                    boolean ownSystemRow = isShadeSystemRowChild(v);
+                    // vc467-fix: ColorOS15 right-row icons are structurally valid status
+                    // icons, but their ancestor names do not match isShadeSystemRowChild().
+                    // vc465 tinted them via isStructurallyClassified(); the vc466 draw gate
+                    // had dropped that acceptance and skipped every right-side icon. Accept a
+                    // structurally-classified, non-notification icon here as well.
+                    boolean notification = !ownSystemRow && isNotificationIcon(v);
+                    boolean structurallyOk = !notification && isStructurallyClassified(v);
+                    if (!ownSystemRow && !structurallyOk) {
+                        STATUS_ICON_DRAW_CLASS.put(v, notification
+                                ? SIC_CLASS_NOTIF : SIC_CLASS_UNKNOWN);
+                        if (notification) {
+                            sStatusIconNotifBlocked++;
+                            STATUS_ICON_SKIP_REASONS.put(v, "通知图标（App 内容，不上色）");
+                        } else {
+                            STATUS_ICON_SKIP_REASONS.put(v, "绘制层结构不匹配（守护跳过）");
                         }
-                        try { v.invalidate(); } catch (Throwable ignored) { }
-                    }
-                    return;
-                }
-                Integer mappedColor = STATUS_ICON_DRAW_COLORS.get(v);
-                if (mappedColor == null) {
-                    // vc416: status bar recreates some icons (charging / alarm / battery)
-                    // when pages switch. Detect the new View at draw time and ask for one
-                    // coalesced re-scan within 200ms instead of waiting for the 1s ticker.
-                    noteNewStatusIcon(v);
-                    mappedColor = STATUS_ICON_DRAW_COLORS.get(v);
-                    if (mappedColor == null && forcedSystemRow) {
-                        int sampled = sampleStatusIconColor(v);
-                        if (sampled != 0) {
-                            STATUS_ICON_DRAW_COLORS.put(v, sampled);
-                            mappedColor = sampled;
-                        }
-                    }
-                    if (mappedColor == null) return;
-                }
-                int[] curLoc = new int[2];
-                v.getLocationOnScreen(curLoc);
-                if (STATUS_ICON_GRAD_W > 0 && STATUS_ICON_GRAD_H > 0) {
-                    int margin = Math.max(12, Math.round(v.getResources().getDisplayMetrics().density * 12f));
-                    if (!forcedSystemRow
-                            && (curLoc[0] + v.getWidth() < STATUS_ICON_GRAD_LEFT - margin
-                            || curLoc[0] > STATUS_ICON_GRAD_LEFT + STATUS_ICON_GRAD_W + margin
-                            || curLoc[1] + v.getHeight() < STATUS_ICON_GRAD_TOP - margin
-                            || curLoc[1] > STATUS_ICON_GRAD_TOP + STATUS_ICON_GRAD_H + margin)) {
+                        clearStaleStatusIconTint(v, notification);
                         return;
                     }
-                } else if (curLoc[1] < -8 || curLoc[1] > 220) {
-                    return;
+                    STATUS_ICON_DRAW_CLASS.put(v, SIC_CLASS_SYSTEM_ROW);
+                    confirmedSystemRow = true;
+                    noteNewStatusIcon(v);
+                    mappedColor = STATUS_ICON_DRAW_COLORS.get(v);
                 }
-                int[] stops = STATUS_ICON_GRAD_STOPS;
-                if (stops == null || STATUS_ICON_GRAD_W <= 0 || STATUS_ICON_GRAD_H <= 0) {
-                    return;
-                }
-                int w = v.getWidth(), h = v.getHeight();
-                if (w <= 0 || h <= 0) {
-                    return;
-                }
-                Canvas canvas = (Canvas) param.args[0];
-                sStatusIconDrawHitCount++;
-                int[] loc = new int[2];
-                v.getLocationOnScreen(loc);
-
-                Bitmap icon = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                Canvas off = new Canvas(icon);
-                STATUS_ICON_DRAW_BYPASS.set(Boolean.TRUE);
-                try {
-                    java.lang.reflect.Method m = drawMethodForTint(v,
-                            (java.lang.reflect.Method) param.method);
-                    if (m != null) {
-                        m.setAccessible(true);
-                        m.invoke(v, off);
+                if (mappedColor == null) {
+                    int sampled = sampleStatusIconColor(v);
+                    if (sampled != 0) {
+                        STATUS_ICON_DRAW_COLORS.put(v, sampled);
+                        mappedColor = sampled;
+                    } else {
+                        STATUS_ICON_DRAW_CLASS.put(v, SIC_CLASS_SYSTEM_ROW_NO_COLOR);
+                        return;
                     }
-                } finally {
-                    STATUS_ICON_DRAW_BYPASS.remove();
                 }
-
-                // vc459: an empty offscreen render means this class could not be
-                // re-drawn; drawing it would erase the icon, so leave the system draw intact.
-                try {
-                    int[] pix = new int[w * h];
-                    icon.getPixels(pix, 0, w, 0, 0, w, h);
-                    boolean any = false;
-                    for (int a : pix) { if ((a >>> 24) != 0) { any = true; break; } }
-                    if (!any) return;
-                } catch (Throwable ignored) { }
-                android.graphics.Shader sh = statusIconGradientShader(stops,
-                        STATUS_ICON_GRAD_DIR,
-                        STATUS_ICON_GRAD_LEFT - loc[0], STATUS_ICON_GRAD_TOP - loc[1],
-                        STATUS_ICON_GRAD_W, STATUS_ICON_GRAD_H);
-                Bitmap tinted = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                Canvas tc = new Canvas(tinted);
-                if (sh != null) {
-                    Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    fill.setShader(sh);
-                    tc.drawRect(0f, 0f, (float) w, (float) h, fill);
-                    Paint mask = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    mask.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.DST_IN));
-                    tc.drawBitmap(icon, 0f, 0f, mask);
-                } else {
-                    Paint solid = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    solid.setColorFilter(new PorterDuffColorFilter(
-                            STATUS_ICON_DRAW_COLORS.get(v), PorterDuff.Mode.SRC_IN));
-                    tc.drawBitmap(icon, 0f, 0f, solid);
-                }
-
-                canvas.drawBitmap(tinted, 0f, 0f, null);
-                // vc457: honest per-icon draw proof (used by diagnostic verdict).
-                Integer dh = STATUS_ICON_DRAW_HITS.get(v);
-                STATUS_ICON_DRAW_HITS.put(v, dh == null ? 1 : dh.intValue() + 1);
-                param.setResult(null);
-            } catch (Throwable ignored) {
-                // 单次绘制失败时让系统继续原绘制
             }
+            if (STATUS_ICON_GRAD_W > 0 && STATUS_ICON_GRAD_H > 0 && !confirmedSystemRow) {
+                int margin = Math.max(12, Math.round(v.getResources().getDisplayMetrics().density * 12f));
+                if (loc[0] + w < STATUS_ICON_GRAD_LEFT - margin
+                        || loc[0] > STATUS_ICON_GRAD_LEFT + STATUS_ICON_GRAD_W + margin
+                        || loc[1] + h < STATUS_ICON_GRAD_TOP - margin
+                        || loc[1] > STATUS_ICON_GRAD_TOP + STATUS_ICON_GRAD_H + margin) {
+                    return;
+                }
+            }
+            int[] stops = STATUS_ICON_GRAD_STOPS;
+            if (stops == null || STATUS_ICON_GRAD_W <= 0 || STATUS_ICON_GRAD_H <= 0) {
+                return;
+            }
+            Canvas canvas = (Canvas) param.args[0];
+            sStatusIconDrawHitCount++;
+            Bitmap[] scratch = statusIconScratch(v, w, h);
+            Bitmap icon = scratch[0];
+            icon.eraseColor(0);
+            Canvas off = new Canvas(icon);
+            STATUS_ICON_DRAW_BYPASS.set(Boolean.TRUE);
+            try {
+                java.lang.reflect.Method m = drawMethodForTint(v,
+                        (java.lang.reflect.Method) param.method);
+                if (m != null) {
+                    m.setAccessible(true);
+                    m.invoke(v, off);
+                }
+            } finally {
+                STATUS_ICON_DRAW_BYPASS.remove();
+            }
+            // vc459: an empty offscreen render means this class cannot be re-drawn;
+            // leave the system draw intact rather than erasing the icon.
+            int[] pix = STATUS_ICON_PIXELS.get();
+            if (pix == null || pix.length < w * h) {
+                pix = new int[w * h];
+                STATUS_ICON_PIXELS.set(pix);
+            }
+            icon.getPixels(pix, 0, w, 0, 0, w, h);
+            boolean any = false;
+            for (int i = 0; i < w * h; i++) {
+                if ((pix[i] >>> 24) != 0) { any = true; break; }
+            }
+            if (!any) {
+                return;
+            }
+            Bitmap tinted = scratch[1];
+            tinted.eraseColor(0);
+            Canvas tc = new Canvas(tinted);
+            android.graphics.Shader sh = statusIconGradientShader(stops,
+                    STATUS_ICON_GRAD_DIR,
+                    STATUS_ICON_GRAD_LEFT - loc[0], STATUS_ICON_GRAD_TOP - loc[1],
+                    STATUS_ICON_GRAD_W, STATUS_ICON_GRAD_H);
+            if (sh != null) {
+                Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+                fill.setShader(sh);
+                tc.drawRect(0f, 0f, (float) w, (float) h, fill);
+                Paint mask = new Paint(Paint.ANTI_ALIAS_FLAG);
+                mask.setXfermode(new android.graphics.PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+                tc.drawBitmap(icon, 0f, 0f, mask);
+            } else {
+                Paint solid = new Paint(Paint.ANTI_ALIAS_FLAG);
+                solid.setColorFilter(new PorterDuffColorFilter(mappedColor, PorterDuff.Mode.SRC_IN));
+                tc.drawBitmap(icon, 0f, 0f, solid);
+            }
+            canvas.drawBitmap(tinted, 0f, 0f, null);
+            Integer dh = STATUS_ICON_DRAW_HITS.get(v);
+            STATUS_ICON_DRAW_HITS.put(v, dh == null ? 1 : dh.intValue() + 1);
+            param.setResult(null);
+        } catch (Throwable ignored) {
+            // A single failed draw must fall back to the system draw.
+        }
     }
 
     /** vc459: some ROM icon classes (StatIconView / TextView) override draw().
@@ -7925,6 +8005,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         STATUS_ICON_GRAD_BAND = bandBmp;
         STATUS_ICON_TINTED.clear();
         STATUS_ICON_DRAW_COLORS.clear();
+        STATUS_ICON_DRAW_CLASS.clear();
+        STATUS_ICON_SCRATCH.clear();
         STATUS_ICON_BOLT_COLORS.clear();
         StringBuilder sig = new StringBuilder();
         try {
@@ -8526,11 +8608,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         o.put("drawHooked", sStatusIconDrawHooked);
         o.put("drawMapped", STATUS_ICON_DRAW_COLORS.size());
         o.put("drawHit", sStatusIconDrawHitCount);
+            o.put("drawCheapSkips", sStatusIconDrawCheapSkips);
+            o.put("drawClassFastHits", sStatusIconDrawClassFastHits);
+            o.put("classification", "container-geometry-v466-drawcache");
             o.put("captured", icons.size());
             o.put("notifBlocked", sStatusIconNotifBlocked);
             o.put("unknownSkipped", sStatusIconUnknownSkipped);
             o.put("structuralSkipped", sStatusIconStructuralSkipped);
-            o.put("classification", "structural-v458-panel");
             o.put("rowHostRes", sStatusIconRowHostRes);
             o.put("rowHostCls", sStatusIconRowHostCls);
             o.put("rowHostBasis", sStatusIconRowHostBasis);
