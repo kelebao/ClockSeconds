@@ -7251,7 +7251,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 Canvas off = new Canvas(icon);
                 STATUS_ICON_DRAW_BYPASS.set(Boolean.TRUE);
                 try {
-                    java.lang.reflect.Method m = (java.lang.reflect.Method) param.method;
+                    java.lang.reflect.Method m = drawMethodForTint(v,
+                            (java.lang.reflect.Method) param.method);
                     if (m != null) {
                         m.setAccessible(true);
                         m.invoke(v, off);
@@ -7260,6 +7261,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     STATUS_ICON_DRAW_BYPASS.remove();
                 }
 
+                // vc459: an empty offscreen render means this class could not be
+                // re-drawn; drawing it would erase the icon, so leave the system draw intact.
+                try {
+                    int[] pix = new int[w * h];
+                    icon.getPixels(pix, 0, w, 0, 0, w, h);
+                    boolean any = false;
+                    for (int a : pix) { if ((a >>> 24) != 0) { any = true; break; } }
+                    if (!any) return;
+                } catch (Throwable ignored) { }
                 android.graphics.Shader sh = statusIconGradientShader(stops,
                         STATUS_ICON_GRAD_DIR,
                         STATUS_ICON_GRAD_LEFT - loc[0], STATUS_ICON_GRAD_TOP - loc[1],
@@ -7290,6 +7300,23 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
     }
 
+    /** vc459: some ROM icon classes (StatIconView / TextView) override draw().
+     *  Reflecting the hooked method re-enters this hook; with BYPASS set the
+     *  original body never runs and the offscreen bitmap stays empty, so the
+     *  icon is silently skipped. Call the nearest superclass draw instead. */
+    private static java.lang.reflect.Method drawMethodForTint(View v,
+                                                              java.lang.reflect.Method hooked) {
+        try {
+            v.getClass().getDeclaredMethod("draw", android.graphics.Canvas.class);
+            for (Class<?> c = v.getClass().getSuperclass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                try { return c.getDeclaredMethod("draw", android.graphics.Canvas.class); }
+                catch (NoSuchMethodException ignored) { }
+            }
+        } catch (NoSuchMethodException ignored) {
+            return hooked; // class does not override draw; hooked method is safe
+        }
+        return hooked;
+    }
     /** vc416: a new status icon View appeared. Request one coalesced refresh in 200ms. */
     /** vc445: user app notification icons must never join the system-icon row gradient. */
     /** vc451:地名/类名双判定；StatusBarIconView 只有在通知容器里才判为 App 通知图标。 */
@@ -7430,10 +7457,32 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return isStatusBarIconViewClass(v) && !parentChainHasStatusIconHost(v);
     }
 
+    /** vc458: the pull-down notification shade owns a separate top icon row whose leaves
+     *  are StatIconView-style views the collapsed-row shape test rejected.  In the panel
+     *  state accept any icon-sized visible leaf inside the top band, but never an App
+     *  notification icon and never chrome.  The y band (top 260px) keeps notification-list
+     *  App icons, which sit far below, out of the row. */
+    private static boolean isPanelTopBandLeaf(View v) {
+        if (v == null || v == sClockView || !v.isAttachedToWindow()
+                || v.getVisibility() != View.VISIBLE) return false;
+        if (isNotificationIcon(v) || isNonIconChrome(v)) return false;
+        int w = v.getWidth(), h = v.getHeight();
+        if (w < 8 || h < 8 || w > 180 || h > 120) return false;
+        if (v instanceof TextView) {
+            CharSequence text = ((TextView) v).getText();
+            if (TextUtils.isEmpty(text) || looksLikeClockText(text) || isDateLikeText(text)) return false;
+        }
+        int[] loc = new int[2];
+        v.getLocationOnScreen(loc);
+        if (loc[1] < -8 || loc[1] > 260) return false;
+        return true;
+    }
+
     /** vc454: pure geometry/lifecycle test.  No per-icon name is consulted. */
     private static boolean isPlausibleStatusIconShape(View v, boolean panel) {
         if (v == null || v == sClockView || !v.isAttachedToWindow()
                 || v.getVisibility() != View.VISIBLE) return false;
+        if (panel && isPanelTopBandLeaf(v)) return true;
         int maxW = panel ? 180 : 120;
         int maxH = panel ? 120 : 80;
         int w = v.getWidth(), h = v.getHeight();
@@ -7936,29 +7985,42 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         sStatusIconPanelMode = false;
         sStatusIconPanelRoot = null;
         int clockRight = statusIconClockRight(clock);
+        java.util.List<ViewGroup> roots = statusIconRoots(clock);
         if (hasVisibleQsClock()) {
-        for (ViewGroup candidateRoot : statusIconRoots(clock)) {
-            ViewGroup host = findPanelIconHost(candidateRoot);
-            if (host == null) continue;
-            sStatusIconPanelFound = true;
-            sStatusIconPanelRoot = host;
-            setStatusIconRowHostInfo(host);
-            List<View> panelIcons = new ArrayList<View>();
-            collectPanelStatusIcons(host, panelIcons);
-            if (panelIcons.size() >= 2) {
+            // vc458: the shade and the collapsed row can both be in the tree.  Collect every
+            // panel row host, not just the first match, so the shade's own top icon row is
+            // coloured too.
+            java.util.List<ViewGroup> panelHosts = new java.util.ArrayList<ViewGroup>();
+            java.util.Set<View> seen = java.util.Collections.newSetFromMap(
+                    new java.util.IdentityHashMap<View, Boolean>());
+            for (ViewGroup candidateRoot : roots) {
+                ViewGroup byName = findPanelIconHost(candidateRoot);
+                if (byName != null && seen.add(byName)) panelHosts.add(byName);
+                findStatusIconRowHosts(candidateRoot, true, clockRight, panelHosts, seen, 0);
+            }
+            for (ViewGroup host : panelHosts) {
+                List<View> panelIcons = new ArrayList<View>();
+                collectPanelStatusIcons(host, panelIcons);
+                if (panelIcons.size() < 2) continue;
+                if (!sStatusIconPanelFound) {
+                    sStatusIconPanelFound = true;
+                    sStatusIconPanelRoot = host;
+                    setStatusIconRowHostInfo(host);
+                }
                 STATUS_ICON_VIEWS.addAll(panelIcons);
                 String hostId = statusIconIdentity(host).toLowerCase(java.util.Locale.ROOT);
                 sStatusIconPanelMode = hostId.contains("qs") || hostId.contains("panel")
                         || hostId.contains("notification") || hostId.contains("shade");
-                int maxRight = statusIconRightEdge(panelIcons);
-                if (maxRight > 0) {
-                    collectRightEdgeStatusIcons(candidateRoot, maxRight - floatDp(candidateRoot.getContext(), 24f),
+            }
+            if (sStatusIconPanelFound) {
+                int maxRight = statusIconRightEdge(STATUS_ICON_VIEWS);
+                if (maxRight > 0 && !roots.isEmpty()) {
+                    ViewGroup firstRoot = roots.get(0);
+                    collectRightEdgeStatusIcons(firstRoot, maxRight - floatDp(firstRoot.getContext(), 24f),
                             clockRight, true, 0);
                 }
                 return;
             }
-            break;
-        }
         }
         collectStatusIcons(root, clockRight);
         int maxRight = statusIconRightEdge(STATUS_ICON_VIEWS);
@@ -8388,7 +8450,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("notifBlocked", sStatusIconNotifBlocked);
             o.put("unknownSkipped", sStatusIconUnknownSkipped);
             o.put("structuralSkipped", sStatusIconStructuralSkipped);
-            o.put("classification", "structural-v457-honest");
+            o.put("classification", "structural-v458-panel");
             o.put("rowHostRes", sStatusIconRowHostRes);
             o.put("rowHostCls", sStatusIconRowHostCls);
             o.put("rowHostBasis", sStatusIconRowHostBasis);
