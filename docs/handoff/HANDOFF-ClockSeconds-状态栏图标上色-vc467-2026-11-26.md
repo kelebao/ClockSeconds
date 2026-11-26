@@ -203,7 +203,7 @@ adb -s ab8b3a49 shell "su -c killall com.android.systemui"
 - 已跑过：clean assembleModernDebug BUILD SUCCESSFUL（带 SIC 日志版）；装机 ab8b3a49 vc467(versionCode=467/lastUpdate 23:03:11)，该包是**修 null 之前**的，实测右侧图标仍白/灰（证据 `D:\MyApp\_verification\_v467now2_crop.png`）。根因确认=Integer null 拆箱 NPE。
 - 下一步确切命令：见第 16 节。
 - 半成品：有——工作树未提交改动（vc466+vc467+调试日志+null 修复），设备无更新构建。
-- 后台：无关键任务；两台真机在线；Secure `coloros_clock_seconds_status_icon_gradient`=1；动画 scale 需确认恢复 1/1/1。
+- 后台：无关键任务；两台真机在线；Secure `coloros_clock_seconds_status_icon_gradient`=1；动画 scale 已于 2026-11-27 恢复 1/1/1（备机原为 0/0/0，主测机原为 1/1/1）。
 - 老会话猜测（勿当事实）：vc467 null 修复"应"能让图标上色（未装机）；性能在 vc467 是否仍优化（未复测）。
 
 ### A3. 平台步骤（DSH）
@@ -216,4 +216,4 @@ adb -s ab8b3a49 shell "su -c killall com.android.systemui"
 | 日期 | 交接人/会话 | 换了什么 | 本次改了什么 | 遗留/待办 | 下一任注意 |
 |---|---|---|---|---|---|
 | 2026-11-26 | 老会话→新会话(同机) | 同机换 DSH 会话 | 生成交接单；记录 vc467 null 修复已落盘未验证 | 构建+装机验 vc467(右侧图标上色)；清 SIC 日志；commit(不 push) | Integer 与 int 常量 == 会拆箱 NPE，包 try 里被静默吞；改模块后必 killall com.android.systemui |
-| 2026-11-27 | 新会话(同机) | 接续 vc467 | 修 null 后构建装机验证通过；清 7 处 SIC-* 日志后重建成功；本地 commit 873ed84(不 push)；两机均装 vc467 | 可选：出 4 个正式包 / manual push 待用户确认 | Integer==int NPE 已修勿回退；改模块必 killall SystemUI |
+| 2026-11-27 | 新会话(同机) | 接续 vc467 | 修 null 后构建装机验证通过；清 7 处 SIC-* 日志后重建成功；本地 commit 873ed84(不 push)；两机均装 vc467 | 已出 4 个正式包；manual push 未做（用户铁律需明确确认）；动画 scale 已恢复 1/1/1 | Integer==int NPE 已修勿回退；改模块必 killall SystemUI |
