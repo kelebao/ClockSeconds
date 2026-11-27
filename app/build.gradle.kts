@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 474
-        versionName = "1.3.13-rowcachefix"
+        versionCode = 475
+        versionName = "1.3.14-clockperiodicon"
     }
 
     signingConfigs {

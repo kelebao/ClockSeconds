@@ -160,12 +160,15 @@ public final class GradientShaderFactory {
                         Shader.TileMode.REPEAT);
             }
             case ClockSecondsConfig.GRADIENT_DIRECTION_WAVE_SLICE: {
-                // 21 波浪切割：正弦波浪线把色带切成上下两半，各填一套横向渐变（预渲染位图 + BitmapShader）
+                // 21 波浪切割：正弦波浪线把色带切成上下两半，各填一套横向渐变（预渲染位图 + BitmapShader）。
+                // vc475: 波形在 x=0 与 x=w 处同为 h/2（sin(0)=sin(4π)=0），水平 REPEAT 无缝——
+                // 图标侧把周期当作 band 传入时，整排按周期平铺同一波形，与时间文字同压缩率；
+                // 时钟侧 band=文字宽，REPEAT 超出部分永不被采样，视觉不变。
                 final int w = Math.max(2, (int) Math.ceil(band));
                 final int h = Math.max(2, (int) Math.ceil(height));
                 final Bitmap bmp = waveBitmap(c0, c1, w, h);
                 final BitmapShader bs = new BitmapShader(bmp,
-                        Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                        Shader.TileMode.REPEAT, Shader.TileMode.CLAMP);
                 final Matrix lm = new Matrix();
                 lm.postTranslate(x0, top);
                 bs.setLocalMatrix(lm);

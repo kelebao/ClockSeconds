@@ -269,6 +269,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile int STATUS_ICON_GRAD_TOP;
     private static volatile int STATUS_ICON_GRAD_W;
     private static volatile int STATUS_ICON_GRAD_H;
+    /** vc475: 线性渐变时图标色带的「一个完整周期」= 时钟文字实测宽度（与 GradientTextSpan 同口径），
+     *  由 MIRROR 平铺整排；0 表示不适用（单色模式 / 径向扫掠特效），回退整排行宽（vc474 行为）。 */
+    private static volatile float STATUS_ICON_GRAD_PERIOD;
     /** vc418: cached gradient band bitmap for instant colouring of newly created icons. */
     private static volatile Bitmap STATUS_ICON_GRAD_BAND;
     private static boolean sStatusIconDrawHooked;
@@ -7405,10 +7408,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             Bitmap tinted = scratch[1];
             tinted.eraseColor(0);
             Canvas tc = new Canvas(tinted);
+            float periodW = STATUS_ICON_GRAD_PERIOD;
             android.graphics.Shader sh = statusIconGradientShader(stops,
                     STATUS_ICON_GRAD_DIR,
                     STATUS_ICON_GRAD_LEFT - loc[0], STATUS_ICON_GRAD_TOP - loc[1],
-                    STATUS_ICON_GRAD_W, STATUS_ICON_GRAD_H);
+                    periodW > 0f ? periodW : STATUS_ICON_GRAD_W, STATUS_ICON_GRAD_H);
             if (sh != null) {
                 android.graphics.Paint fill = SIC_FILL_PAINT.get();
                 fill.setShader(sh);
@@ -7840,8 +7844,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             int[] stops = STATUS_ICON_GRAD_STOPS;
             if (stops != null && stops.length >= 2) {
-                float t = (cx - STATUS_ICON_GRAD_LEFT) / (float) STATUS_ICON_GRAD_W;
-                return lerpColor(stops[0], stops[stops.length - 1], Math.max(0f, Math.min(1f, t)));
+                // vc475: 线性 MIRROR 平铺折回；波浪切割(21)是 REPEAT 平铺，纯 mod。
+                boolean horizontal = STATUS_ICON_GRAD_DIR != ClockSecondsConfig.GRADIENT_DIRECTION_VERTICAL
+                        && STATUS_ICON_GRAD_DIR != ClockSecondsConfig.GRADIENT_DIRECTION_BTT;
+                float period = horizontal ? STATUS_ICON_GRAD_PERIOD : 0f;
+                float span = period > 0f ? period : (float) STATUS_ICON_GRAD_W;
+                if (period > 0f && STATUS_ICON_GRAD_DIR == ClockSecondsConfig.GRADIENT_DIRECTION_WAVE_SLICE) {
+                    float t = (cx - STATUS_ICON_GRAD_LEFT) / period;
+                    t -= (float) Math.floor(t);
+                    return lerpColor(stops[0], stops[stops.length - 1], t);
+                }
+                float t = period > 0f
+                        ? GradientPeriodMath.mirrorPhase(cx - STATUS_ICON_GRAD_LEFT, period)
+                        : GradientPeriodMath.linearPhase(cx - STATUS_ICON_GRAD_LEFT, span);
+                return lerpColor(stops[0], stops[stops.length - 1], t);
             }
         } catch (Throwable ignored) {
         }
@@ -8038,6 +8054,24 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // U-20261122：整排图标复用状态栏时间的同一套渐变形式（方向/色标/特效），
         // 不是固定左→右两色。先把 shader 画进一条窄位图，再按图标中心取色，
         // 这样 0..9 与 10..25 特效方向都能和时间字保持一致。
+        // vc475: 与时间文字同压缩率——线性方向下取时钟文字实测宽度作为色带周期，
+        // 由 MIRROR 自动平铺整排；vc474 之前整排只铺一个周期，单图标内部近乎纯色。
+        float period = 0f;
+        // vc475: 线性 0..7 走 MIRROR 平铺；21 波浪切割位图水平无缝，同样按周期 REPEAT。
+        // 其余特效（8/9 径向扫掠、11..20/22..25）几何与整排相关或不可平铺，保持 vc474。
+        if (sGradientOn && (sGradientDir <= ClockSecondsConfig.GRADIENT_DIRECTION_BLTR
+                || sGradientDir == ClockSecondsConfig.GRADIENT_DIRECTION_WAVE_SLICE)) {
+            try {
+                CharSequence ctext = clock.getText();
+                if (ctext != null && ctext.length() > 0) {
+                    period = clock.getPaint().measureText(ctext.toString());
+                }
+            } catch (Throwable ignored) {
+                // 测量失败回退整排行宽
+            }
+        }
+        if (period < 2f) period = 0f;
+        final float gradPeriod = period;
         final int band = rowRight - rowLeft;
         final int height = Math.max(1, rowBottom - rowTop);
         STATUS_ICON_GRAD_STOPS = stops;
@@ -8047,11 +8081,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         STATUS_ICON_GRAD_TOP = rowTop;
         STATUS_ICON_GRAD_W = band;
         STATUS_ICON_GRAD_H = height;
+        STATUS_ICON_GRAD_PERIOD = gradPeriod;
         Bitmap bandBmp = null;
         try {
             android.graphics.Shader sh = statusIconGradientShader(stops,
                     sGradientOn ? sGradientDir : ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL,
-                    0f, 0f, band, height);
+                    0f, 0f, gradPeriod > 0f ? gradPeriod : band, height);
             if (sh != null) {
                 bandBmp = Bitmap.createBitmap(band, height, Bitmap.Config.ARGB_8888);
                 Canvas cv = new Canvas(bandBmp);
@@ -8110,6 +8145,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         String nextSig = sig.toString();
         boolean changed = !nextSig.equals(sStatusIconLastSignature);
         sStatusIconLastSignature = nextSig;
+        if (BuildConfig.ENABLE_DIAGNOSTICS && (changed || sStatusIconPanelMode)) {
+            XposedBridge.log(LOG_PREFIX + statusIconRowDebug(icons));
+        }
         if (!changed) return;
         // vc410: static icons (signal / battery / charging) may not repaint after a toggle;
         // force a redraw so the new draw-hook tint is visible immediately.
@@ -8679,6 +8717,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         STATUS_ICON_GRAD_W = 0;
         STATUS_ICON_GRAD_H = 0;
+        STATUS_ICON_GRAD_PERIOD = 0f;
         STATUS_ICON_LAYER_PAINT.setShader(null);
         STATUS_ICON_LAYER_PAINT.setColorFilter(null);
         STATUS_ICON_LAYER_PAINT.setXfermode(null);
@@ -8705,6 +8744,61 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return "?";
     }
 
+    /** vc475: 测试包一次性行诊断——成员表 + 跳过原因 + 宿主树两层，用于定位未上色控件（如勿扰铃铛）。 */
+    private static String statusIconRowDebug(List<View> icons) {
+        StringBuilder sb = new StringBuilder("SIC-ROW period=")
+                .append(STATUS_ICON_GRAD_PERIOD).append(" band=").append(STATUS_ICON_GRAD_W)
+                .append("x").append(STATUS_ICON_GRAD_H).append(" dir=").append(STATUS_ICON_GRAD_DIR)
+                .append(" panel=").append(sStatusIconPanelMode)
+                .append(" host=").append(sStatusIconRowHostRes).append('/').append(sStatusIconRowHostCls)
+                .append(" members:");
+        try {
+            for (View v : icons) {
+                Integer col = STATUS_ICON_DRAW_COLORS.get(v);
+                Integer dh = STATUS_ICON_DRAW_HITS.get(v);
+                sb.append(' ').append(statusIconResName(v)).append('/')
+                        .append(v.getClass().getSimpleName())
+                        .append('[').append(v.getWidth()).append('x').append(v.getHeight()).append(']')
+                        .append('#').append(col == null ? "-" : Integer.toHexString(col.intValue()))
+                        .append(':').append(dh == null ? 0 : dh.intValue());
+            }
+        } catch (Throwable ignored) {
+        }
+        sb.append(" skipped:");
+        try {
+            for (java.util.Map.Entry<View, String> e
+                    : new java.util.ArrayList<>(STATUS_ICON_SKIP_REASONS.entrySet())) {
+                View sv = e.getKey();
+                if (sv == null) continue;
+                sb.append(' ').append(statusIconResName(sv)).append('/')
+                        .append(sv.getClass().getSimpleName())
+                        .append('[').append(sv.getWidth()).append('x').append(sv.getHeight()).append(']')
+                        .append('=').append(e.getValue())
+                        .append("@").append(statusIconParentChain(sv));
+            }
+        } catch (Throwable ignored) {
+        }
+        View host = sStatusIconPanelRoot;
+        if (host != null) {
+            sb.append(" hostTree:");
+            dumpIconHostTree(host, 0, 2, sb);
+        }
+        return sb.toString();
+    }
+
+    private static void dumpIconHostTree(View v, int depth, int maxDepth, StringBuilder sb) {
+        if (v == null || depth > maxDepth) return;
+        sb.append(' ').append(depth).append(':').append(statusIconResName(v)).append('/')
+                .append(v.getClass().getSimpleName()).append('[')
+                .append(v.getWidth()).append('x').append(v.getHeight()).append(']');
+        if (v instanceof ViewGroup && depth < maxDepth) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                dumpIconHostTree(g.getChildAt(i), depth + 1, maxDepth, sb);
+            }
+        }
+    }
+
     /** 测试包诊断：元素类名 / 资源名 / 坐标 / 类型 / 采样 t / 是否成功上色。 */
     private static org.json.JSONObject statusIconDiagnosticJson() {
         org.json.JSONObject o = new org.json.JSONObject();
@@ -8715,6 +8809,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         List<View> icons = statusIconList();
         try {
             o.put("switch", sStatusIconGradientOn);
+            o.put("gradPeriod", STATUS_ICON_GRAD_PERIOD);
+            o.put("gradDir", STATUS_ICON_GRAD_DIR);
             o.put("tickerScheduled", sStatusIconTickerScheduled);
         o.put("refreshScheduled", sStatusIconRefreshScheduled);
         o.put("newHits", sStatusIconNewHits);
