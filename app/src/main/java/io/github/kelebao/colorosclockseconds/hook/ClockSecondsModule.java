@@ -245,6 +245,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile boolean sStatusIconGradientOn;
     /** 采集到的状态栏右侧叶子控件（ImageView / TextView），弱引用避免持有系统 View。 */
     private static final WeakIdentitySet<View> STATUS_ICON_VIEWS = new WeakIdentitySet<View>();
+    /** vc474: 只有确认属于状态图标行的 View 才允许在面板里上色；通知正文/磁贴标签天然不在集合里。
+     *  每轮采集重建一次，绘制层只做 O(1) contains，不再逐帧遍历祖先。 */
+    private static final java.util.Set<View> STATUS_ICON_ROW_MEMBERS =
+            java.util.Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
     /** 本轮已成功上色的控件，诊断里区分「抓到了但没上色」。 */
     private static final WeakIdentitySet<View> STATUS_ICON_TINTED = new WeakIdentitySet<View>();
     private static final WeakHashMap<View, Integer> STATUS_ICON_DRAW_COLORS = new WeakHashMap<View, Integer>();
@@ -7541,6 +7545,26 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return statusIconNameHasRowContainer(statusIconIdentity(v));
     }
 
+    /** vc474: 面板内容（磁贴/通知行）的轻量祖先判定，只走资源名与类名短路词，命中即退出。 */
+    private static boolean ancestorHasPanelContentMarker(View v) {
+        if (v == null) return false;
+        android.view.ViewParent p = v.getParent();
+        for (int depth = 0; p != null && depth < 10; depth++) {
+            if (p instanceof View) {
+                View pv = (View) p;
+                String res = statusIconResName(pv).toLowerCase(java.util.Locale.ROOT);
+                if (res.contains("qs_tile") || res.contains("tilecontainer")
+                        || res.contains("notificationrow") || res.contains("notificationcontainer")
+                        || res.contains("notification_stack") || res.contains("qs_panel")) return true;
+                String cls = pv.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT);
+                if (cls.contains("qstile") || cls.contains("tilecontainer")
+                        || cls.contains("notificationrow") || cls.contains("notificationcontainer")) return true;
+            }
+            p = p.getParent();
+        }
+        return false;
+    }
+
     /** Structural exclusions: chrome that shares the row but is not an icon. */
     private static boolean isNonIconChrome(View v) {
         if (v == null) return false;
@@ -7597,6 +7621,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 || v.getVisibility() != View.VISIBLE) return false;
         if (!systemRow && isNotificationIcon(v)) return false;
         if (!systemRow && isNonIconChrome(v)) return false;
+        // vc474: 磁贴/通知行等面板内容容器在入口剪掉；SystemUI 自身状态行成员不受影响。
+        if (!systemRow && !STATUS_ICON_ROW_MEMBERS.contains(v) && ancestorHasPanelContentMarker(v)) return false;
         int w = v.getWidth(), h = v.getHeight();
         if (w < 8 || h < 8 || w > 180 || h > 120) return false;
         if (v instanceof TextView) {
@@ -7779,6 +7805,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     return;
                 }
             }
+            // vc474: 新 View 必须能证明自己住在 SystemUI 自己的状态行里，才允许补上色。
+            // 面板的通知正文/磁贴标签没有 statusicons/quick_qs_status_icons 祖先，天然被挡住。
+            if (!isShadeSystemRowChild(v)) {
+                return;
+            }
             STATUS_ICON_PENDING.add(v);
             sStatusIconNewHits++;
             scheduleStatusIconRefresh(200L);
@@ -7932,6 +7963,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return;
         }
         collectStatusIconGroup(clock, (ViewGroup) root);
+        // vc474: 每轮采集后重建行成员集合；绘制层与复检只查这个集合，O(1)。
+        STATUS_ICON_ROW_MEMBERS.clear();
+        for (View rv : STATUS_ICON_VIEWS) {
+            if (rv != null) STATUS_ICON_ROW_MEMBERS.add(rv);
+        }
         if (!sStatusIconPanelMode && !STATUS_ICON_PENDING.isEmpty()) {
             for (View pv : new ArrayList<View>(STATUS_ICON_PENDING)) {
                 if (pv != null && pv.isAttachedToWindow() && pv.getVisibility() == View.VISIBLE) {
@@ -8336,6 +8372,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 STATUS_ICON_SKIP_REASONS.put(child, "通知图标（App 内容，不上色）");
                 continue;
             }
+            // vc474: 磁贴/通知行等面板内容容器直接整支剪掉，不再递归进去翻叶子。
+            if (!ownRow && ancestorHasPanelContentMarker(child)) {
+                sStatusIconStructuralSkipped++;
+                STATUS_ICON_SKIP_REASONS.put(child, "面板内容容器（磁贴/通知行，不上色）");
+                continue;
+            }
             if (!ownRow && isNonIconChrome(child)) {
                 sStatusIconStructuralSkipped++;
                 STATUS_ICON_SKIP_REASONS.put(child, "面板非图标控件（保守跳过）");
@@ -8344,6 +8386,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (ownRow && (isPanelTopBandLeaf(child, ownRow) || isCompositeStatusIcon(child, true))) {
                 out.add(child);
                 if (child instanceof ViewGroup) collectPanelStatusIcons((ViewGroup) child, out);
+            } else if (!ownRow && ancestorHasPanelContentMarker(child)) {
+                // vc474: 磁贴/通知行容器不再整支递归，剪枝发生在入口。
+                continue;
             } else if (isLeafStatusIcon(child, true)) {
                 out.add(child);
             } else if (child instanceof ViewGroup) {
@@ -8369,6 +8414,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (isNonIconChrome(v)) {
             sStatusIconStructuralSkipped++;
             STATUS_ICON_SKIP_REASONS.put(v, "面板非图标控件（保守跳过）");
+            return false;
+        }
+        // vc474: 不在状态行成员集合里的面板叶子，若祖先命中磁贴/通知行词根直接拒绝。
+        if (!STATUS_ICON_ROW_MEMBERS.contains(v) && ancestorHasPanelContentMarker(v)) {
+            sStatusIconStructuralSkipped++;
+            STATUS_ICON_SKIP_REASONS.put(v, "面板内容容器（磁贴/通知行，不上色）");
             return false;
         }
         if (!isLeafStatusIcon(v, true)) {
