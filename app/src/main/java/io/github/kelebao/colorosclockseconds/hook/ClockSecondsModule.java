@@ -7242,7 +7242,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     private static void clearStaleStatusIconTint(View v, boolean notification) {
         boolean had = STATUS_ICON_DRAW_COLORS.remove(v) != null
-                || STATUS_ICON_TINTED.contains(v);
+                || STATUS_ICON_TINTED.contains(v)
+                || ORIG_STATUS_COLOR_FILTERS.containsKey(v);
         if (!had) return;
         if (notification) sStatusIconNotifTinted++;
         STATUS_ICON_TINTED.remove(v);
@@ -7250,7 +7251,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             Integer orig = STATUS_ICON_ORIG_TEXT_COLORS.get(v);
             if (orig != null) ((TextView) v).setTextColor(orig.intValue());
         }
+        restoreStatusIconColorFilter(v);
         try { v.invalidate(); } catch (Throwable ignored) { }
+    }
+
+    /** vc470: restore an ImageView filter that was replaced by the row-tint fallback. */
+    private static void restoreStatusIconColorFilter(View v) {
+        if (v == null || !ORIG_STATUS_COLOR_FILTERS.containsKey(v)) return;
+        ColorFilter original = ORIG_STATUS_COLOR_FILTERS.remove(v);
+        if (v instanceof ImageView) {
+            try { ((ImageView) v).setColorFilter(original); } catch (Throwable ignored) { }
+        }
     }
 
     private static void handleStatusIconDraw(XC_MethodHook.MethodHookParam param) {
@@ -8478,9 +8489,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (v == null || !v.isAttachedToWindow() || v.getVisibility() != View.VISIBLE) {
                 continue;
             }
-            if (isNotificationIcon(v) || isNonIconChrome(v)
+            boolean systemRowChild = isShadeSystemRowChild(v);
+            if ((!systemRowChild && isNotificationIcon(v)) || isNonIconChrome(v)
                     || !isPlausibleStatusIconShape(v, sStatusIconPanelMode)) {
-                STATUS_ICON_SKIP_REASONS.put(v, isNotificationIcon(v)
+                STATUS_ICON_SKIP_REASONS.put(v, !systemRowChild && isNotificationIcon(v)
                         ? "通知图标（App 内容，不上色）" : "结构复检未通过（保守跳过）");
                 continue;
             }
@@ -8553,9 +8565,36 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
             }
             tv.setTextColor(color);
+        } else if (isDirectSystemRowImageView(v)) {
+            // vc470: a few ColorOS rows use bare ImageView leaves (vibrate, HD/SIM).
+            // Their own draw hook is not reliable here; a structural, reversible
+            // colour filter makes the sampled row colour visible without hardcoding names.
+            ImageView iv = (ImageView) v;
+            if (!ORIG_STATUS_COLOR_FILTERS.containsKey(v)) {
+                ORIG_STATUS_COLOR_FILTERS.put(v, iv.getColorFilter());
+            }
+            try {
+                iv.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+            } catch (Throwable ignored) {
+                // Fall back to the existing draw-hook path.
+            }
         }
         STATUS_ICON_TINTED.add(v);
         return (v instanceof ImageView) || (v instanceof TextView);
+    }
+
+    /** vc470: only bare ImageView leaves directly inside a confirmed SystemUI row host. */
+    private static boolean isDirectSystemRowImageView(View v) {
+        if (!(v instanceof ImageView) || isBatteryIcon(v)
+                || (!isShadeSystemRowChild(v) && isNotificationIcon(v))
+                || isNonIconChrome(v)) return false;
+        android.view.ViewParent parent = v.getParent();
+        if (!(parent instanceof View)) return false;
+        View pv = (View) parent;
+        String res = statusIconResName(pv).toLowerCase(Locale.ROOT);
+        if ("statusicons".equals(res) || "quick_qs_status_icons".equals(res)
+                || "icons".equals(res)) return true;
+        return statusIconNameHasRowContainer(statusIconIdentity(pv));
     }
 
     /** 关闭时清掉绘制色表、共享色带和历史上可能残留的持久 tint（兼容旧包升级）。 */
@@ -8563,6 +8602,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         java.util.ArrayList<View> dirty = new java.util.ArrayList<View>();
         dirty.addAll(STATUS_ICON_DRAW_COLORS.keySet());
         dirty.addAll(STATUS_ICON_ORIG_TEXT_COLORS.keySet());
+        dirty.addAll(ORIG_STATUS_COLOR_FILTERS.keySet());
         dirty.addAll(STATUS_ICON_TINTED);
         for (View v : new java.util.ArrayList<View>(STATUS_ICON_ORIG_TEXT_COLORS.keySet())) {
             if (v instanceof TextView) {
@@ -8572,8 +8612,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
             }
         }
-        // vc408: current implementation never changes ImageView tint/filter; clearing them here
-        // would remove the system white tint and make signal/battery icons black in dark mode.
+        // vc470: restore only the filters this module replaced; untouched ImageViews stay as-is.
+        for (View v : new ArrayList<View>(ORIG_STATUS_COLOR_FILTERS.keySet())) {
+            restoreStatusIconColorFilter(v);
+        }
+        // vc408: signal/battery icons drawn by the hooked parent keep their system tint.
         for (View v : dirty) {
             try { v.invalidate(); } catch (Throwable ignored) { }
         }
