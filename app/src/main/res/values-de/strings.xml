@@ -241,4 +241,14 @@ Quellcode dieses Moduls: MIT © kelebao</string>
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">Statusleisten-Uhrzeit fett</string>
     <string name="settings_clock_bold_desc">Wenn aktiviert, wird die Statusleisten-Uhrzeit (ohne Wochentag-/Tageszeit-Zusatz) fett angezeigt; Breite und Doppelpunktausrichtung werden weiterhin vom System berechnet.</string>
+    <!-- vc469：耗电测试卡 -->
+    <string name="settings_battery_test_switch_title">Batteriverbrauchstest aktivieren</string>
+    <string name="settings_battery_test_switch_desc_off">Im Aus-Zustand wird kein Test ausgeführt; die Färbung der Statusleistensymbole läuft normal.</string>
+    <string name="settings_battery_test_switch_desc_on">Bei Ein-Zustand wähle ein Modus und folge den Anweisungen unten; während des Tests Trennen der Stromversorgung und Bildschirm eingeschaltet halten.</string>
+    <string name="settings_battery_test_mode_label">Testmodus</string>
+    <string name="settings_battery_test_mode_idle">Standby / Ruhe-Leuchtbildschirm-Prüfung (Funktions-Verbrauchsvergleich)</string>
+    <string name="settings_battery_test_mode_usage">Simulation des Verbrauchs bei tatsächlicher Nutzung</string>
+    <string name="settings_battery_test_hint_off">Aus-Zustand: es wird kein Test ausgeführt.</string>
+    <string name="settings_battery_test_hint_idle">Misst den Energieverbrauch der Färbungsfunktion selbst. Bildschirm eingeschaltet lassen, nichts tun, USB-Versorgung trennen und ca. 60 Minuten stehen lassen (30 Min. Färbung an + 30 Min. aus).</string>
+    <string name="settings_battery_test_hint_usage">Misst den Verbrauch bei alltäglicher Nutzung. Bedienen Sie den Bildschirm wie üblich (Statusleiste ziehen, Apps wechseln), trennen Sie die USB-Versorgung und lassen Sie es 2–4 Stunden laufen; gewohnte Handlungen sind besser.</string>
 </resources>

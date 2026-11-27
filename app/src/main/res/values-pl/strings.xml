@@ -241,4 +241,14 @@ Kod źródłowy tego modułu: MIT © kelebao</string>
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">Pogrubienie zegara na pasku stanu</string>
     <string name="settings_clock_bold_desc">Po włączeniu godzina na pasku stanu (bez przyrostka dnia tygodnia / okresu) jest wyświetlana pogrubioną czcionką; szerokość i wyrównanie dwukropka nadal są obliczane przez system.</string>
+    <!-- vc469：耗电测试卡 -->
+    <string name="settings_battery_test_switch_title">Włącz test zużycia energii</string>
+    <string name="settings_battery_test_switch_desc_off">Przy wyłączeniu nie prowadzono żadnego testu; tintowanie symboli paska stanu działa normalnie.</string>
+    <string name="settings_battery_test_switch_desc_on">Przy włączonym wybierz tryb i przeczytaj instrukcje poniżej; podczas testu odłącz zasilanie USB i utrzymaj ekran włączony.</string>
+    <string name="settings_battery_test_mode_label">Tryb testu</string>
+    <string name="settings_battery_test_mode_idle">Stan spoczynku / sprawdzanie spoczynku z włączonym ekranem (porównanie zużycia na poziomu funkcji)</string>
+    <string name="settings_battery_test_mode_usage">Symulowanie zużycia przy prawdziwym użytkowaniu</string>
+    <string name="settings_battery_test_hint_off">Stanie wyłączone: nie prowadzono żadnego testu.</string>
+    <string name="settings_battery_test_hint_idle">Zmierz zużycie funkcji tintowania. Pozostaw ekran włączony, nie wykonuj żadnego działania, odłącz zasilanie USB i pozwól zejść około 60 minut (30 min z tintowaniem + 30 min bez tintowania).</string>
+    <string name="settings_battery_test_hint_usage">Zmierz zużycie przy codziennym użytkowaniu. Operować ekranem jak zwykle (pociągnij pasek powiadomień, zmień aplikacje), odłącz zasilanie USB i pozwól pracować 2–4 godziny; im bardziej typowe czynności, tym lepsze.</string>
 </resources>

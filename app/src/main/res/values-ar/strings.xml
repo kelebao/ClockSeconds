@@ -241,4 +241,14 @@
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">زمن شريط الحالة بخط عريض</string>
     <string name="settings_clock_bold_desc">عند التفعيل، يظهر زمن شريط الحالة (بدون لاحقة اليوم/الفترة) بخط عريض؛ ويظل النظام يحسب العرض ومحاذاة النقطتين تلقائيًا.</string>
+    <!-- vc469：耗电测试卡 -->
+    <string name="settings_battery_test_switch_title">تفعيل اختبار الاستهلاك</string>
+    <string name="settings_battery_test_switch_desc_off">عند الإيقاف لا يُجرى أي اختبار، وتعمل تلوين أيقونات شريط الحالة بشكل طبيعي.</string>
+    <string name="settings_battery_test_switch_desc_on">عند التفعيل، اختر نمطًا واتبع الإرشادات أدناه؛ أثناء الاختبار افصل الشحن واحتفظ بالشاشة مضاءة.</string>
+    <string name="settings_battery_test_mode_label">وضع الاختبار</string>
+    <string name="settings_battery_test_mode_idle">انتظار / فحص الشاشة الساكنة (مقارنة استهلاك على مستوى الوظيفة)</string>
+    <string name="settings_battery_test_mode_usage">محاكاة الاستهلاك في الاستخدام الفعلي</string>
+    <string name="settings_battery_test_hint_off">في حالة الإيقاف: لا يُجرى أي اختبار.</string>
+    <string name="settings_battery_test_hint_idle">يقايس استهلاك ميزة التلوين نفسها. أبقي الشاشة مضاءة ولا تقم بأي إجراء، وافصل شحن USB واتره لمدة 60 دقيقة تقريبًا (30 دقيقة تلوين + 30 دقيقة بدون تلوين).</string>
+    <string name="settings_battery_test_hint_usage">يقايس الاستهلاك في الاستخدام اليومي. شغّل الشاشة كعادتك (سحب لوحة الإشعارات، التنقل بين التطبيقات)، وافصل شحن USB ودعها تعمل 2–4 ساعات؛ وكلما كانت أفعالك اعتيادية كان أفضل.</string>
 </resources>

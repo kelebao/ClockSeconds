@@ -241,4 +241,14 @@
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">زمان نوار وضعیت به خط ضخیم</string>
     <string name="settings_clock_bold_desc">هنگام روشن بودن، زمان نوار وضعیت (بدون پسوند روز/دوره) به خط ضخیم نمایش داده می‌شود؛ عرض و جای دو نقطه همچنان توسط سیستم محاسبه می‌شود.</string>
+    <!-- vc469：耗电测试卡 -->
+    <string name="settings_battery_test_switch_title">فعال‌سازی تست مصرف برق</string>
+    <string name="settings_battery_test_switch_desc_off">در حالت خاموش هیچ تست انجام نمی‌شود؛ رنگ‌آمیزی نوار وضعیت به شکل عادی کار می‌کند.</string>
+    <string name="settings_battery_test_switch_desc_on">در حالت روشن یک حالت را انتخاب و طبق دستورالعمل پایین عمل کنید؛ در حین تست شارژ را قطع و صفحه را روشن نگه دارید.</string>
+    <string name="settings_battery_test_mode_label">حالت تست</string>
+    <string name="settings_battery_test_mode_idle">انتظار / بررسی صفحه روشن و ایستا (مقایسه مصرف در سطح وظیفه)</string>
+    <string name="settings_battery_test_mode_usage">شبیه‌سازی مصرف در استفاده واقعی</string>
+    <string name="settings_battery_test_hint_off">حالت خاموش: هیچ تست انجام نمی‌شود.</string>
+    <string name="settings_battery_test_hint_idle">مصرف خود قابلیت رنگ‌آمیزی را می‌سنجد. صفحه را روشن نگه دارید، چیزی انجام ندهید، شارژ USB را قطع کرده و حدوداً ۶۰ دقیقه رها کنید (۳۰ دقیقه رنگ‌آمیزی + ۳۰ دقیقه بدون رنگ‌آمیزی).</string>
+    <string name="settings_battery_test_hint_usage">مصرف در استفاده روزمره را می‌سنجد. صفحه را عادة خود کار کنید (کشیدن نوار الإعلام، تغییر برنامه و غیره)، شارژ USB را قطع کرده و ۲ تا ۴ ساعت اجرا کنید؛ هرچه الگوهایتان معمولی‌تر باشد، بهتر است.</string>
 </resources>

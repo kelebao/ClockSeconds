@@ -241,4 +241,14 @@ Bu modülün kaynak kodu: MIT © kelebao</string>
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">Durum çubuğu saati kalın</string>
     <string name="settings_clock_bold_desc">Açıkken durum çubuğu saati (gün/dönem eki olmadan) kalın gösterilir; genişlik ve iki nokta hizası sistem tarafından hesaplanmaya devam eder.</string>
+    <!-- vc469：耗电测试卡 -->
+    <string name="settings_battery_test_switch_title">Enerji kullanım testi açılır</string>
+    <string name="settings_battery_test_switch_desc_off">Kapalken hiçbir test yapılmaz; durum çubuğu simgelerinin renklendirmesi normal çalışır.</string>
+    <string name="settings_battery_test_switch_desc_on">Açıkken bir mod seçin ve aşağıdaki yönergileri takip edin; testi süresinde çağrı kesilip ekran açık tutulur.</string>
+    <string name="settings_battery_test_mode_label">Test modu</string>
+    <string name="settings_battery_test_mode_idle">Bekley / durgun aydın ekran kontrolü (fonksiyon düzeyi tüketim karşılaştırması)</string>
+    <string name="settings_battery_test_mode_usage">Gerçek kullanım enerjisi simülasyonu</string>
+    <string name="settings_battery_test_hint_off">Kapı durum: hiçbir test yapılmaz.</string>
+    <string name="settings_battery_test_hint_idle">Renklendirme özelliğinlerin enerjisini ölçer. Ekranı açık bırakın, hiç işlem yapmayın, USB şarjını kesip yaklaşık 60 dakika bekletin (30 dk renkli + 30 dk renksiz).</string>
+    <string name="settings_battery_test_hint_usage">Günlük kullanımdaki enerjiyi ölçer. Ekrana alıştığınız gibi kullanım yapın (bildirim paneli çekme, uygulama değiştirme), USB şarjını kesip 2–4 saat çalıştırın; eylemleriniz ne kadar tipikse o kadar iyi.</string>
 </resources>

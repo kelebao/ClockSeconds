@@ -242,4 +242,14 @@
     <string name="settings_widget_preview">预览</string>
     <string name="settings_clock_bold_title">状态栏时间加粗</string>
     <string name="settings_clock_bold_desc">开启后，状态栏时间（不含周几 / 时段后缀）以粗体显示；系统仍会自动计算宽度和冒号位置。</string>
+    <!-- vc469：耗电测试卡 -->
+    <string name="settings_battery_test_switch_title">启用耗电测试</string>
+    <string name="settings_battery_test_switch_desc_off">关闭时不进行任何耗电测试，状态栏图标上色保持正常运行。</string>
+    <string name="settings_battery_test_switch_desc_on">开启后请选择测试模式，并按下方说明操作；测试期间需断开充电并保持亮屏。</string>
+    <string name="settings_battery_test_mode_label">测试模式</string>
+    <string name="settings_battery_test_mode_idle">待机 / 静止亮屏检测（功能级耗电对照）</string>
+    <string name="settings_battery_test_mode_usage">真实使用耗电模拟</string>
+    <string name="settings_battery_test_hint_off">关闭状态：不进行任何测试。</string>
+    <string name="settings_battery_test_hint_idle">测上色功能本身的耗电。保持亮屏、不做任何操作，断开 USB 充电后静置约 60 分钟（上色 30 分钟 + 不上色 30 分钟）。</string>
+    <string name="settings_battery_test_hint_usage">测日常使用下的耗电。按平时习惯亮屏操作（下拉通知栏、切应用等），断开 USB 充电后建议运行 2–4 小时，操作越接近日常越好。</string>
 </resources>

@@ -241,4 +241,14 @@
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">Ώρα γραμμής κατάστασης με έντονη γραφή</string>
     <string name="settings_clock_bold_desc">Όταν είναι ενεργό, η ώρα στη γραμμή κατάστασης (χωρίς την ημέρα/το πρόθημα περιόδου) εμφανίζεται με έντονη γραφή· το πλάτος και η στοίχιση των άνω τελειών υπολογίζονται ακόμη από το σύστημα.</string>
+    <!-- vc469：耗电测试卡 -->
+    <string name="settings_battery_test_switch_title">Ενεργοποίηση δοκιμής κατανάλωσης</string>
+    <string name="settings_battery_test_switch_desc_off">Όταν εκτό ενεργού, δεν γίνεται κανένα δοκιμή; ο χρωματισμός των συμβολοειδών γραμμής κατάστασης λειτουργεί ακμαία.</string>
+    <string name="settings_battery_test_switch_desc_on">Όταν ενεργό, επιλέξτε έναν τρόπο και ακολουθήστε τις οδηγίες παρακάτω; κατά τη δοκιμή διακόπτετε τη φόρτιση και διατηρήστε την οθόνη φωτεινή.</string>
+    <string name="settings_battery_test_mode_label">Τρόπος δοκιμής</string>
+    <string name="settings_battery_test_mode_idle">Αναμονή / έλεγχος σταθερής φωτεινής οθόνης (σύγκριση κατανάλωσης στο επίπεδο λειτουργίας)</string>
+    <string name="settings_battery_test_mode_usage">Προσομοίωση κατανάλωσης σε πραγματική χρήση</string>
+    <string name="settings_battery_test_hint_off">Εκτό ενεργού: δεν γίνεται κανένα δοκιμή.</string>
+    <string name="settings_battery_test_hint_idle">Μετράει την κατανάλωση της ίδιας της λειτουργίας χρωματισμού. Παραμείνετε την οθόνη φωτεινή, μην κάνετε κανένα χρήση, διακόπτετε τη USB φόρτιση και παρατηρήστε για περίπου 60 λεπτά (30 λεπτά με χρωματισμό + 30 λεπτά χωρίς).</string>
+    <string name="settings_battery_test_hint_usage">Μετράει την κατανάλωση σε συνηθισμένη χρήση. Χειριστείτε την οθόνη όπως συνήθως (σύρστε το πάνελ ειδοποιήσεων, αλλάξτε εφαρμογές), διακόπτετε τη USB φόρτιση και τρέξτε το 2–4 ώρες; όσο πιο τυπικές είναι τα εργασίες, τόσο καλύτερο.</string>
 </resources>

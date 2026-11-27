@@ -116,6 +116,11 @@ public final class ModuleSettingsActivity extends Activity {
 
     private static final String PREFS_NAME = "clock_seconds_settings";
     private static final String KEY_AUTO_UPDATE = "auto_update";
+
+    /** 耗电测试：总开关，关闭表示不进行任何测试。 */
+    private static final String KEY_BATTERY_TEST_ENABLED = "battery_test_enabled";
+    /** 耗电测试：模式，idle = 静止亮屏功能级对照，usage = 真实使用模拟。 */
+    private static final String KEY_BATTERY_TEST_MODE = "battery_test_mode";
     private static final String PREF_SEEN_INTRO = "seen_intro";
     /** 每次安装后 API 102 升级提示只弹一次的记账键（值为该次安装的 lastUpdateTime）。 */
     private static final String PREF_SEEN_API102_INSTALL = "seen_api102_notice_install_at";
@@ -205,6 +210,10 @@ public final class ModuleSettingsActivity extends Activity {
     /** 以代码回填开关状态时置位，避免触发 OnCheckedChangeListener 又写一次盘。 */
     private boolean mMarkSyncing;
     private Switch mMarkSwitch;
+    private Switch mBatteryTestSwitch;
+    private TextView mBatteryTestDesc;
+    private LinearLayout mBatteryTestOptions;
+    private TextView mBatteryTestHint;
     private TextView mMarkTabPeriod;
     private TextView mMarkTabWeekday;
     private LinearLayout mMarkTabsView;
@@ -808,6 +817,7 @@ public final class ModuleSettingsActivity extends Activity {
         if (BuildConfig.ENABLE_DIAGNOSTICS) {
             buildClockTestCard(root);
             buildDiagnosticCard(root);
+            buildBatteryTestCard(root);
         }
         buildUpdateCard(root);
         buildAboutCard(root);
@@ -2145,6 +2155,145 @@ public final class ModuleSettingsActivity extends Activity {
                 toastWriteFailed();
             }
         });
+    }
+
+    // ==================================================================
+    // 耗电测试（仅测试包显示）
+    // ==================================================================
+
+    /** 「耗电测试」卡：总开关关闭 = 不测试；开启后选模式，并按所选模式显示用法与时长。 */
+    private void buildBatteryTestCard(LinearLayout root) {
+        LinearLayout card = card();
+        buildBatteryTestSection(card);
+        root.addView(card);
+    }
+
+    /** 「耗电测试」条目：标题行右侧主开关 + 模式单选 + 按所选模式显示说明与时间。 */
+    private void buildBatteryTestSection(LinearLayout card) {
+        boolean enabled = prefs().getBoolean(KEY_BATTERY_TEST_ENABLED, false);
+
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.settings_battery_test_switch_title);
+        title.setTextSize(15f);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setTextColor(text());
+        titleRow.addView(title);
+
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+        titleRow.addView(spacer);
+
+        Switch sw = new Switch(this);
+        sw.setChecked(enabled);
+        styleSwitch(sw);
+        sw.setOnCheckedChangeListener((button, checked) -> {
+            prefs().edit().putBoolean(KEY_BATTERY_TEST_ENABLED, checked).apply();
+            refreshBatteryTestSection();
+        });
+        titleRow.addView(sw);
+        card.addView(titleRow);
+        mBatteryTestSwitch = sw;
+
+        TextView desc = new TextView(this);
+        desc.setText(enabled
+                ? R.string.settings_battery_test_switch_desc_on
+                : R.string.settings_battery_test_switch_desc_off);
+        desc.setTextSize(11f);
+        desc.setTextColor(text2());
+        desc.setPadding(0, dp(6), 0, 0);
+        mBatteryTestDesc = desc;
+        card.addView(desc);
+
+        TextView modeLabel = new TextView(this);
+        modeLabel.setText(R.string.settings_battery_test_mode_label);
+        modeLabel.setTextSize(11f);
+        modeLabel.setTextColor(text2());
+        modeLabel.setPadding(0, dp(10), 0, dp(4));
+
+        LinearLayout optionsBox = new LinearLayout(this);
+        optionsBox.setOrientation(LinearLayout.VERTICAL);
+        optionsBox.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        optionsBox.addView(modeLabel);
+
+        final RadioGroup group = new RadioGroup(this);
+        group.setOrientation(RadioGroup.VERTICAL);
+
+        final RadioButton rbIdle = makeRadio(R.string.settings_battery_test_mode_idle);
+        rbIdle.setId(View.generateViewId());
+        final RadioButton rbUsage = makeRadio(R.string.settings_battery_test_mode_usage);
+        rbUsage.setId(View.generateViewId());
+
+        group.addView(rbIdle);
+        group.addView(rbUsage);
+
+        if ("usage".equals(batteryTestMode())) {
+            rbUsage.setChecked(true);
+        } else {
+            rbIdle.setChecked(true);
+        }
+
+        group.setOnCheckedChangeListener((g, checkedId) -> {
+            if (checkedId == rbIdle.getId()) {
+                prefs().edit().putString(KEY_BATTERY_TEST_MODE, "idle").apply();
+            } else if (checkedId == rbUsage.getId()) {
+                prefs().edit().putString(KEY_BATTERY_TEST_MODE, "usage").apply();
+            }
+            refreshBatteryTestHint();
+        });
+
+        optionsBox.addView(group);
+        card.addView(optionsBox);
+        mBatteryTestOptions = optionsBox;
+
+        mBatteryTestHint = new TextView(this);
+        mBatteryTestHint.setTextSize(11f);
+        mBatteryTestHint.setTextColor(text2());
+        mBatteryTestHint.setPadding(0, dp(8), 0, 0);
+        card.addView(mBatteryTestHint);
+        refreshBatteryTestHint();
+
+        titleRow.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+        desc.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+    }
+
+    /** 开关切换后同步描述、模式区可见性与说明，避免旧文案残留。 */
+    private void refreshBatteryTestSection() {
+        boolean enabled = prefs().getBoolean(KEY_BATTERY_TEST_ENABLED, false);
+        if (mBatteryTestDesc != null) {
+            mBatteryTestDesc.setText(enabled
+                    ? R.string.settings_battery_test_switch_desc_on
+                    : R.string.settings_battery_test_switch_desc_off);
+        }
+        if (mBatteryTestOptions != null) {
+            mBatteryTestOptions.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        }
+        if (mBatteryTestHint != null) {
+            mBatteryTestHint.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        }
+        refreshBatteryTestHint();
+    }
+
+    private String batteryTestMode() {
+        return prefs().getString(KEY_BATTERY_TEST_MODE, "idle");
+    }
+
+    /** 按开关与所选模式显示使用说明和所需时间。 */
+    private void refreshBatteryTestHint() {
+        if (mBatteryTestHint == null) return;
+        boolean enabled = mBatteryTestSwitch != null && mBatteryTestSwitch.isChecked();
+        if (!enabled) {
+            mBatteryTestHint.setText(R.string.settings_battery_test_hint_off);
+            return;
+        }
+        if ("usage".equals(batteryTestMode())) {
+            mBatteryTestHint.setText(R.string.settings_battery_test_hint_usage);
+        } else {
+            mBatteryTestHint.setText(R.string.settings_battery_test_hint_idle);
+        }
     }
 
     // ==================================================================

@@ -241,4 +241,14 @@ Source code of this module: MIT © kelebao</string>
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">Bold status bar clock</string>
     <string name="settings_clock_bold_desc">When on, the status bar time (not the weekday / period suffix) is shown in bold; width and colon alignment are still computed by the system.</string>
+    <!-- vc469：耗电测试卡 -->
+    <string name="settings_battery_test_switch_title">Enable battery test</string>
+    <string name="settings_battery_test_switch_desc_off">When off, no battery test is run and status bar icon tinting works normally.</string>
+    <string name="settings_battery_test_switch_desc_on">When on, choose a mode and follow the instructions below; during the test disconnect charging and keep the screen on.</string>
+    <string name="settings_battery_test_mode_label">Test mode</string>
+    <string name="settings_battery_test_mode_idle">Standby / idle screen-on check (function-level power comparison)</string>
+    <string name="settings_battery_test_mode_usage">Real-use power simulation</string>
+    <string name="settings_battery_test_hint_off">Off state: no test is performed.</string>
+    <string name="settings_battery_test_hint_idle">Measures the power cost of the tinting feature itself. Keep the screen on, do nothing, disconnect USB charging and leave it for about 60 minutes (30 min tinting on + 30 min off).</string>
+    <string name="settings_battery_test_hint_usage">Measures power under everyday use. Operate the screen as usual (pull the notification shade, switch apps, etc.), disconnect USB charging and run it for 2–4 hours; the more typical your actions, the better.</string>
 </resources>

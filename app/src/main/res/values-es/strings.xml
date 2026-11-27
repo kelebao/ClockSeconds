@@ -241,4 +241,14 @@ Código fuente de este módulo: MIT © kelebao</string>
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">Hora de la barra de estado en negrita</string>
     <string name="settings_clock_bold_desc">Al activarlo, la hora de la barra de estado (sin el sufijo del día o del periodo) se muestra en negrita; el ancho y la alineación de los dos puntos siguen siendo calculados por el sistema.</string>
+    <!-- vc469：耗电测试卡 -->
+    <string name="settings_battery_test_switch_title">Activar la prueba de consumo</string>
+    <string name="settings_battery_test_switch_desc_off">Al estar apagado no se realiza ninguna prueba; el tintar de los iconos de la barra de estado funciona con normalidad.</string>
+    <string name="settings_battery_test_switch_desc_on">Cuando esté encendido, elija un modo y siga las instrucciones de abajo; durante la prueba desconecte la carga y mantenga la pantalla encendida.</string>
+    <string name="settings_battery_test_mode_label">Modo de prueba</string>
+    <string name="settings_battery_test_mode_idle">En espera / comprobación de pantalla encendida en reposo (comparación de consumo a nivel de función)</string>
+    <string name="settings_battery_test_mode_usage">Simulación de consumo en uso real</string>
+    <string name="settings_battery_test_hint_off">Estado apagado: no se realiza ninguna prueba.</string>
+    <string name="settings_battery_test_hint_idle">Mide el consumo de la función de tintar en sí. Mantén la pantalla encendida, no hagas nada, desconecta la carga USB y deja reposar unos 60 minutos (30 min con tinta + 30 min sin tinta).</string>
+    <string name="settings_battery_test_hint_usage">Mide el consumo en uso cotidiano. Usa la pantalla como siempre (arrastra la barra de notificaciones, cambia apps), desconecta la carga USB y deja funcionar 2–4 horas; cuanto más típicas sean tus acciones, mejor.</string>
 </resources>

@@ -241,4 +241,14 @@ Code source de ce module : MIT © kelebao</string>
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">Heure de la barre d’état en gras</string>
     <string name="settings_clock_bold_desc">Lorsque l’option est activée, l’heure de la barre d’état (sans le suffixe du jour ou de la période) s’affiche en gras ; la largeur et l’alignement des deux-points restent calculés par le système.</string>
+    <!-- vc469：耗电测试卡 -->
+    <string name="settings_battery_test_switch_title">Activer le test de consommation</string>
+    <string name="settings_battery_test_switch_desc_off">Lorsque l’option est désactivée, aucun test n’est exécuté ; la coloration des icônes de la barre d’état fonctionne normalement.</string>
+    <string name="settings_battery_test_switch_desc_on">Lorsque l’option est activée, choisissez un mode et suivez les instructions ci-dessous ; pendant le test, débranchez la charge et gardez l’écran allumé.</string>
+    <string name="settings_battery_test_mode_label">Mode de test</string>
+    <string name="settings_battery_test_mode_idle">Veille / vérification avec écran allumé immobile (comparaison de la consommation au niveau fonctionnel)</string>
+    <string name="settings_battery_test_mode_usage">Simulation de la consommation en usage réel</string>
+    <string name="settings_battery_test_hint_off">État désactivé : aucun test n’est exécuté.</string>
+    <string name="settings_battery_test_hint_idle">Mesure la consommation de la coloration elle-même. Gardez l’écran allumé, n’effectuez aucune action, débranchez la charge USB et laissez reposer environ 60 minutes (30 min coloré + 30 min non coloré).</string>
+    <string name="settings_battery_test_hint_usage">Mesure la consommation en usage quotidien. Utilisez l’écran comme d’habitude (tirez le panneau de notifications, changez d’application), débranchez la charge USB et laissez tourner 2–4 heures ; plus vos actions seront typiques, mieux ce sera.</string>
 </resources>

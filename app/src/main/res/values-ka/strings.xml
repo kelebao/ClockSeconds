@@ -241,4 +241,14 @@
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">სტატუსის ზოლის დრო მსქელი</string>
     <string name="settings_clock_bold_desc">ჩართვისას სტატუსის ზოლის დრო (კვირის დღის/პერიოდის სუფიქსის გარეშე) მსქელად ჩანს; სიგანე და ორწერტილის გასწორება კვლავ სისტემა ითვლის.</string>
+    <!-- vc469：耗电测试卡 -->
+    <string name="settings_battery_test_switch_title">ენერგიის ტესტის ჩართვა</string>
+    <string name="settings_battery_test_switch_desc_off">როდესაც გამორთულია, ტესტი არ ჩართულა; სტატუსის ზოლის სიმბოლოების ფერი ნორმალურად მუშაობს.</string>
+    <string name="settings_battery_test_switch_desc_on">ჩართვისას აირჩიეთ რეჟიმი და მიჰყევით ქვემოთ მოცემულ ინსტრუქციას; ტესტის განმავლობაში გადართეთ დატენვა და შეინარჩუნეთ ეკრანი ჩართული.</string>
+    <string name="settings_battery_test_mode_label">ტესტის რეჟიმი</string>
+    <string name="settings_battery_test_mode_idle">რიგი / უბრალოდ ჩართული ეკრანის შემოწმება (ფუნქციური დონის ენერგიის ხარჯვის შეფარდება)</string>
+    <string name="settings_battery_test_mode_usage">რეალური გამოყენების ენერგიის ხარჯვის სიმულაცია</string>
+    <string name="settings_battery_test_hint_off">გამორთულ სტატუსში: ტესტი არ ჩართულა.</string>
+    <string name="settings_battery_test_hint_idle">ფერის ფუნქციის ენერგიის ხარჯვას ზომავს. ეკრანი ჩართული შეინარჩუნეთ, არაფერი მიაკეთეთ, გადართეთ USB დატენვა და დატოვეთ დაახლოებით 60 წუთი (ფერი 30 წთ + ფერის გარეშე 30 წთ).</string>
+    <string name="settings_battery_test_hint_usage">ყოველდღიური გამოყენების ენერგიის ხარჯვას ზომავს. ეკრანი ჩვეულებრივ იყენეთ (გაფანტეთ განცხადებების პანელი, შეცვალეთ აპლიკაციები), გადართეთ USB დატენვა და გაუმკლავდით 2–4 საათით; რაც უფრო ტიპიური ქმედებები, მით უკეთ.</string>
 </resources>

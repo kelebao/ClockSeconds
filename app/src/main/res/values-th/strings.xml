@@ -241,4 +241,14 @@
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">เวลาในแถบสถานะแบบตัวหนา</string>
     <string name="settings_clock_bold_desc">เมื่อเปิดใช้งาน เวลาในแถบสถานะ (ไม่รวมคำต่อท้ายวัน/ช่วงเวลา) จะแสดงแบบตัวหนา ระบบยังคำนวณความกว้างและตำแหน่งของจุดโคลอนอยู่</string>
+    <!-- vc469：耗电测试卡 -->
+    <string name="settings_battery_test_switch_title">เปิดทดสอบการใช้พลังงาน</string>
+    <string name="settings_battery_test_switch_desc_off">เมื่อปิดไม่ทำการทดสอบใด ๆ การระบายสีไอคอนแถบสถานะทำงานตามปกติ</string>
+    <string name="settings_battery_test_switch_desc_on">เมื่อเปิดให้เลือกรูปแบบและปฏิบัติตามคำแนะนำด้านล่าง ระหว่างทดสอบต้องถอดการชาร์จและเปิดหน้าจอไว้</string>
+    <string name="settings_battery_test_mode_label">รูปแบบการทดสอบ</string>
+    <string name="settings_battery_test_mode_idle">รอคอย / ตรวจหน้าจอสว่างนิ่ง (เปรียบเทียบการใช้พลังงานระดับฟังก์ชัน)</string>
+    <string name="settings_battery_test_mode_usage">จำลองการใช้พลังงานแบบใช้งานจริง</string>
+    <string name="settings_battery_test_hint_off">สถานะปิด: ไม่ทำการทดสอบใด ๆ</string>
+    <string name="settings_battery_test_hint_idle">วัดการใช้พลังงานของฟังก์ชันระบายสีเอง เปิดหน้าจอไว้ ไม่ต้องทำอะไร ถอดการชาร์จ USB แล้วปล่อยทิ้งประมาณ 60 นาที (ระบายสี 30 นาที + ไม่ระบายสี 30 นาที)</string>
+    <string name="settings_battery_test_hint_usage">วัดการใช้พลังงานขณะใช้งานปกติ ใช้หน้าจอตามปกติ (ดึงแถบการแจ้งเตือน สลับแอป) ถอดการชาร์จ USB แล้วให้ทำงาน 2–4 ชั่วโมง ยิ่งใกล้พฤติกรรมปกติยิ่งดี</string>
 </resources>

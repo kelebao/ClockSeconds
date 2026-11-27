@@ -241,4 +241,14 @@
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">상태 표시줄 시각 굵게</string>
     <string name="settings_clock_bold_desc">켜면 상태 표시줄 시각(요일/오전오후 접미사 제외)이 굵게 표시됩니다. 폭과 콜론 위치는 시스템이 자동으로 계산합니다.</string>
+    <!-- vc469：耗电测试卡 -->
+    <string name="settings_battery_test_switch_title">배터리 테스트 켜기</string>
+    <string name="settings_battery_test_switch_desc_off">끄면 어떤 테스트도 진행하지 않고 상태 표시줄 아이콘 색상이 정상 동작합니다.</string>
+    <string name="settings_battery_test_switch_desc_on">켜면 모드를 선택하고 아래 안내를 따르세요. 테스트 중에는 충전을 끊고 화면을 켜진 상태로 유지하세요.</string>
+    <string name="settings_battery_test_mode_label">테스트 모드</string>
+    <string name="settings_battery_test_mode_idle">대기 / 정지 화면 점검(기능 수준 전력 비교)</string>
+    <string name="settings_battery_test_mode_usage">실제 사용 전력 소모 시뮬레이션</string>
+    <string name="settings_battery_test_hint_off">꺼진 상태에서는 테스트를 하지 않습니다.</string>
+    <string name="settings_battery_test_hint_idle">색상 기능 자체의 전력 소모를 측정합니다. 화면을 켠 채로 가만히 두고, USB 충전을 끊은 후 약 60분 방치하세요(색상 30분 + 무색상 30분).</string>
+    <string name="settings_battery_test_hint_usage">일상 사용 시 전력 소모를 측정합니다. 평소처럼 화면을 조작(알림창 내리기, 앱 전환 등)하고 USB 충전을 끊은 후 2~4시간 운영하세요. 평소와 비슷할수록 좋습니다.</string>
 </resources>

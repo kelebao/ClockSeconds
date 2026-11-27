@@ -241,4 +241,14 @@
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">ステータスバー時刻を太字に</string>
     <string name="settings_clock_bold_desc">オンにすると、ステータスバーの時刻（曜日・午前午後の接尾辞を除く）が太字で表示されます。幅とコロンの位置はシステムが自動計算します。</string>
+    <!-- vc469：耗电测试卡 -->
+    <string name="settings_battery_test_switch_title">バッテリーテストを有効化</string>
+    <string name="settings_battery_test_switch_desc_off">オフのときはどのテストも行わず、ステータスバーのアイコンの着色は通常どおり動作します。</string>
+    <string name="settings_battery_test_switch_desc_on">オンにしたらモードを選び、下の手順に従ってください。テスト中は充電を切り、画面を起動のままにします。</string>
+    <string name="settings_battery_test_mode_label">テストモード</string>
+    <string name="settings_battery_test_mode_idle">待機 / 静止点灯チェック（機能レベルの消費比較）</string>
+    <string name="settings_battery_test_mode_usage">実際使用の消費シミュレーション</string>
+    <string name="settings_battery_test_hint_off">オフの状態ではテストは実行されません。</string>
+    <string name="settings_battery_test_hint_idle">着色機能自体の消費を測ります。画面を起動のままにし、操作せず、USB 充電を切って約 60 分放置します（着色 30 分 + 無着色 30 分）。</string>
+    <string name="settings_battery_test_hint_usage">日常使用時の消費を測ります。普段通り画面を操作し（通知パネルの引き下げ、アプリ切替など）、USB 充電を切って 2〜4 時間動かしてください。普段らしければよいです。</string>
 </resources>

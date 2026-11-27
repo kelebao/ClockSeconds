@@ -241,4 +241,14 @@ Código-fonte deste módulo: MIT © kelebao</string>
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">Horário da barra de status em negrito</string>
     <string name="settings_clock_bold_desc">Quando ativado, o horário da barra de status (sem o sufixo de dia da semana/período) é exibido em negrito; a largura e o alinhamento dos dois-pontos continuam sendo calculados pelo sistema.</string>
+    <!-- vc469：耗电测试卡 -->
+    <string name="settings_battery_test_switch_title">Ativar teste de consumo</string>
+    <string name="settings_battery_test_switch_desc_off">Com o recurso desativado, nenhum teste é feito e a coloração dos ícones da barra de status funciona normalmente.</string>
+    <string name="settings_battery_test_switch_desc_on">Com o recurso ativado, escolha um modo e siga as instruções abaixo; durante o teste desconecte a carga e mantenha a tela acesa.</string>
+    <string name="settings_battery_test_mode_label">Modo de teste</string>
+    <string name="settings_battery_test_mode_idle">Em espera / verificação com tela acesa parada (comparação de consumo no nível funcional)</string>
+    <string name="settings_battery_test_mode_usage">Simulação de consumo em uso real</string>
+    <string name="settings_battery_test_hint_off">Estado desligado: nenhum teste é realizado.</string>
+    <string name="settings_battery_test_hint_idle">Mede o consumo da função de coloração em si. Mantenha a tela acesa, não faça nada, desconecte a carga USB e deixe descansar por cerca de 60 minutos (30 min colorida + 30 min sem coloração).</string>
+    <string name="settings_battery_test_hint_usage">Mede o consumo no uso cotidiano. Use a tela como sempre (puxar o painel de notificações, trocar apps), desconecte a carga USB e mantenha rodando 2–4 horas; quanto mais típicas as ações, melhor.</string>
 </resources>

@@ -241,4 +241,14 @@ Codice sorgente di questo modulo: MIT © kelebao</string>
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">Ora della barra di stato in grassetto</string>
     <string name="settings_clock_bold_desc">Quando attivo, l’ora nella barra di stato (senza il suffisso del giorno o del periodo) viene mostrata in grassetto; larghezza e allineamento dei due punti restano calcolati dal sistema.</string>
+    <!-- vc469：耗电测试卡 -->
+    <string name="settings_battery_test_switch_title">Attiva prova consumo</string>
+    <string name="settings_battery_test_switch_desc_off">Quando spento non viene eseguito alcun test; la tinta delle icone della barra di stato funziona normalmente.</string>
+    <string name="settings_battery_test_switch_desc_on">Quando attivo, scegli un modo e segui le istruzioni seguenti; durante il test scollega la carica e mantieni lo schermo acceso.</string>
+    <string name="settings_battery_test_mode_label">Modalità di prova</string>
+    <string name="settings_battery_test_mode_idle">Standby / verifica con schermo acceso e fermo (comparazione del consumo a livello di funzione)</string>
+    <string name="settings_battery_test_mode_usage">Simulazione del consumo in uso reale</string>
+    <string name="settings_battery_test_hint_off">Stato spento: non viene eseguito alcun test.</string>
+    <string name="settings_battery_test_hint_idle">Misura il consumo della funzione di tinta in sé. Mantieni lo schermo acceso, non fare nulla, scollega la carica USB e lascia riposare circa 60 minuti (30 min tintate + 30 min non tintate).</string>
+    <string name="settings_battery_test_hint_usage">Misura il consumo in uso quotidiano. Utilizza lo schermo come sempre (trascina la tendina delle notifiche, cambia app), scollega la carica USB e tienilo attivo 2–4 ore; più le azioni sono tipiche, meglio è.</string>
 </resources>

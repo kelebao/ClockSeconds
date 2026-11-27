@@ -241,4 +241,14 @@
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">Час у рядку стану жирним</string>
     <string name="settings_clock_bold_desc">Увімкнено: час у рядку стану (без суфікса дня тижня/періоду) відображається жирним; ширину й вирівнювання двокрапки й надалі обчислює система.</string>
+    <!-- vc469：耗电测试卡 -->
+    <string name="settings_battery_test_switch_title">Увімкнути тест енергоспоживання</string>
+    <string name="settings_battery_test_switch_desc_off">Коли виключено, тест не проводиться; фарбування значків рядка стану працює звичайно.</string>
+    <string name="settings_battery_test_switch_desc_on">При увімкненні виберіть режим і слідуйте інструкціям нижче; під час тесту вимкніть зарядку і тримайте екран увімкненим.</string>
+    <string name="settings_battery_test_mode_label">Режим тесту</string>
+    <string name="settings_battery_test_mode_idle">Очікування / перевірка нерухомого включеного екрана (функціональне порівняння споживання)</string>
+    <string name="settings_battery_test_mode_usage">Спроба споживання при реальному використанні</string>
+    <string name="settings_battery_test_hint_off">Вимкнено: тест не проводиться.</string>
+    <string name="settings_battery_test_hint_idle">Вимірює споживання власне функції фарбування. Підтримуйте екран увімкненим, не виконуйте жодних дій, вимкніть USB-зарядку і залиште на приблизно 60 хвилин (30 хв фарбування + 30 хв без фарбування).</string>
+    <string name="settings_battery_test_hint_usage">Вимірює споживання при звичайному використанні. Працюйте з екраном як звичайно (спускайте панель сповіщення, перемикайте застосунки), вимкніть USB-зарядку і дозволіть працювати 2–4 години; чим ближче до звичайного — тим краще.</string>
 </resources>
