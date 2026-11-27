@@ -7445,7 +7445,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** vc445: user app notification icons must never join the system-icon row gradient. */
     /** vc451:地名/类名双判定；StatusBarIconView 只有在通知容器里才判为 App 通知图标。 */
     private static boolean statusIconNameHasNotification(String s) {
-        return StatusIconExclusions.hasNotificationName(s);
+        if (s == null || s.isEmpty()) return false;
+        String n = s.toLowerCase(java.util.Locale.ROOT);
+        // 根容器 NotificationShadeWindowView 包含整个状态栏，不能因为它跳过所有系统图标。
+        if (n.contains("notificationshade")) return false;
+        return n.contains("notificationicon") || n.contains("notificationarea")
+                || n.contains("notificationcontainer") || n.contains("notificationrow")
+                || n.contains("notificationview") || n.contains("notificationbubble")
+                || n.equals("notification") || n.contains("notification_");
     }
 
     private static boolean parentChainHasNotification(View v) {
@@ -7466,17 +7473,18 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     private static boolean isNotificationIcon(View v) {
         if (v == null) return false;
+        boolean statusBarIconView = false;
         for (Class<?> c = v.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             String n = c.getName();
+            if (n.equals("com.android.systemui.statusbar.StatusBarIconView")
+                    || n.endsWith(".StatusBarIconView")) {
+                statusBarIconView = true;
+            }
             String simple = c.getSimpleName();
             if (statusIconNameHasNotification(n) || statusIconNameHasNotification(simple)) return true;
         }
         if (statusIconNameHasNotification(statusIconResName(v))) return true;
-        // vc473: a notification title / line is usually a plain TextView, not a
-        // StatusBarIconView. Checking the ancestor chain only for icon classes let those
-        // text views pass the panel top-band geometry gate. Check every view; a proven
-        // SystemUI status-row child is still protected by isShadeSystemRowChild() callers.
-        if (parentChainHasNotification(v)) return true;
+        if (statusBarIconView && parentChainHasNotification(v)) return true;
         CharSequence desc = v.getContentDescription();
         if (desc != null && statusIconNameHasNotification(String.valueOf(desc))) return true;
         return false;
@@ -7533,43 +7541,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return statusIconNameHasRowContainer(statusIconIdentity(v));
     }
 
-    /** Structural exclusions: chrome / tiles / interactive controls sharing the top band. */
+    /** Structural exclusions: chrome that shares the row but is not an icon. */
     private static boolean isNonIconChrome(View v) {
         if (v == null) return false;
+        String s = statusIconIdentity(v).toLowerCase(Locale.ROOT);
         CharSequence cd = v.getContentDescription();
-        String desc = cd == null ? "" : cd.toString();
-        if (StatusIconExclusions.hasNonIconIdentity(statusIconIdentity(v))
-                || StatusIconExclusions.hasNonIconIdentity(desc)) return true;
-        for (String ancestor : statusIconAncestorIdentities(v)) {
-            if (StatusIconExclusions.hasNonIconIdentity(ancestor)) return true;
+        if (cd != null) s += ' ' + cd.toString().toLowerCase(Locale.ROOT);
+        String[] excluded = {
+                "cutout", "operatorname", "operator_name", "ongoingactivitychip",
+                "chronometer", "progressbar", "space"
+        };
+        for (String k : excluded) {
+            if (s.contains(k)) return true;
         }
-        return isInteractiveNonIcon(v);
-    }
-
-    /** vc473: ancestor class / resource / content-description identities, without phone models. */
-    private static java.util.List<String> statusIconAncestorIdentities(View v) {
-        java.util.List<String> out = new ArrayList<String>();
-        android.view.ViewParent p = v == null ? null : v.getParent();
-        for (int depth = 0; p != null && depth < 12 && out.size() < 24; depth++) {
-            if (p instanceof View) {
-                View pv = (View) p;
-                out.add(statusIconIdentity(pv));
-                CharSequence d = pv.getContentDescription();
-                if (d != null) out.add(d.toString());
-            }
-            p = p.getParent();
-        }
-        return out;
-    }
-
-    /** vc473: buttons / switches / tiles are user content even when geometry says "icon". */
-    private static boolean isInteractiveNonIcon(View v) {
-        if (v == null || isShadeSystemRowChild(v)) return false;
-        if (v instanceof android.widget.Button || v instanceof android.widget.CompoundButton
-                || v instanceof android.widget.SeekBar || v instanceof android.widget.ImageButton
-                || v instanceof android.widget.Spinner) return true;
-        try { return v.isClickable() || v.isLongClickable(); }
-        catch (Throwable ignored) { return false; }
+        return false;
     }
 
     private static boolean isStatusBarIconViewClass(View v) {
@@ -7610,10 +7595,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static boolean isPanelTopBandLeaf(View v, boolean systemRow) {
         if (v == null || v == sClockView || !v.isAttachedToWindow()
                 || v.getVisibility() != View.VISIBLE) return false;
-        // vc473: the old systemRow bypass let quick-setting tiles through whenever they sat in
-        // a container named like a status row. Notification/tile/chrome exclusions now always win.
-        if (isNotificationIcon(v)) return false;
-        if (isNonIconChrome(v)) return false;
+        if (!systemRow && isNotificationIcon(v)) return false;
+        if (!systemRow && isNonIconChrome(v)) return false;
         int w = v.getWidth(), h = v.getHeight();
         if (w < 8 || h < 8 || w > 180 || h > 120) return false;
         if (v instanceof TextView) {
@@ -7650,8 +7633,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static boolean isPlausibleStatusIconShape(View v, boolean panel) {
         if (v == null || v == sClockView || !v.isAttachedToWindow()
                 || v.getVisibility() != View.VISIBLE) return false;
-        if (isShadeSystemRowChild(v) && isSystemRowRelaxedShape(v)
-                && !isNotificationIcon(v) && !isNonIconChrome(v)) return true;
+        if (isShadeSystemRowChild(v) && isSystemRowRelaxedShape(v)) return true;
         if (panel && isPanelTopBandLeaf(v)) return true;
         int maxW = panel ? 180 : 120;
         int maxH = panel ? 120 : 80;
@@ -8343,8 +8325,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             boolean ownRow = hostIsSystemRow || isShadeSystemRowChild(child);
             if (hostIsSystemRow && child.getVisibility() == View.VISIBLE) {
                 int cw = child.getWidth(), ch = child.getHeight();
-                if (cw >= 8 && ch >= 8 && cw <= 180 && ch <= 120
-                        && !isNotificationIcon(child) && !isNonIconChrome(child)) {
+                if (cw >= 8 && ch >= 8 && cw <= 180 && ch <= 120) {
                     out.add(child);
                     if (child instanceof ViewGroup) collectPanelStatusIcons((ViewGroup) child, out);
                     continue;
@@ -8471,8 +8452,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 || v.getVisibility() != View.VISIBLE) {
             return false;
         }
-        if (isShadeSystemRowChild(v) && isSystemRowRelaxedShape(v)
-                && !isNotificationIcon(v) && !isNonIconChrome(v)) return true;
+        if (isShadeSystemRowChild(v) && isSystemRowRelaxedShape(v)) return true;
         if (isNotificationIcon(v)) {
             sStatusIconNotifBlocked++;
             STATUS_ICON_SKIP_REASONS.put(v, "通知图标（App 内容，不上色）");
