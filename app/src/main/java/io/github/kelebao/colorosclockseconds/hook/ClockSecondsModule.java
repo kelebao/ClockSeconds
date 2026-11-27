@@ -260,6 +260,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** vc433: charging bolt is painted as near-black pixels inside the battery View.
      *  Remember the row colour applied there so the diagnostic can prove the bolt is tinted. */
     private static final WeakHashMap<View, Integer> STATUS_ICON_BOLT_COLORS = new WeakHashMap<View, Integer>();
+    /** vc476: 充电态 number/TextView 与电池体分离，单独缓存后在绘制时压暗，恢复数字对比。 */
+    private static final WeakIdentitySet<View> STATUS_ICON_BATTERY_NUMBERS = new WeakIdentitySet<View>();
     private static final Paint STATUS_ICON_LAYER_PAINT = new Paint();
     private static final WeakHashMap<View, Integer> STATUS_ICON_ORIG_TEXT_COLORS = new WeakHashMap<View, Integer>();
     /** vc403：整排共享的色带配置；绘制层按各 View 的 canvas 偏移重建 shader，图标内部也是同一条渐变。 */
@@ -315,6 +317,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             java.util.Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
     private static int sStatusIconInitAttempts;
     private static volatile String sStatusIconLastSignature;
+    /** vc476: 颜色/预设类广播到达后置位，强制下一轮采集即使签名未变也重绘整行（静态电池 View 不会自己 invalidate）。 */
+    private static volatile boolean sStatusIconForceRepaint;
     // 诊断用：记录最近一次按下的坐标、时间与命中结论（供「运行诊断」一次性输出，无需逐条翻 logcat）。
     private static float sLastTouchX = -1, sLastTouchY = -1;
     private static long sLastTouchTime = 0L;
@@ -4350,6 +4354,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // 读取失败保持上一次值，不影响上色。
         }
         sDigitColors = colors;
+        // vc476: 颜色/预设配置变更 → 强制下一轮图标行重绘（静态电池 View 不会自己重绘）；
+        // 120ms 后触发一次采集，签名未变也照常 invalidate + requestLayout。
+        sStatusIconForceRepaint = true;
+        scheduleStatusIconRefresh(120L);
         // 后缀配置（周几 / 时段）与颜色同批失效：下次渲染时按需重读，避免渲染路径打 binder。
         sMarkLoaded = false;
         return colors;
@@ -7196,7 +7204,71 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return false;
     }
 
-    /** vc466: cheap geometry gate before any parent-chain/name work. Container helpers identify
+    /** vc476: 电池本体（画电量数字的那块）与充电闪电是同一宿主下的不同 View。
+     *  闪电独立 ImageView 走整排 DST_IN 即可；本体必须保留原亮度，数字才不会被同色淹没。 */
+    private static boolean isBatteryBodyIcon(View v) {
+        if (!isBatteryIcon(v)) return false;
+        try {
+            String rn = statusIconResName(v).toLowerCase(Locale.ROOT);
+            if (rn.contains("charge") || rn.contains("bolt") || rn.contains("reverse")) return false;
+            String cn = v.getClass().getName().toLowerCase(Locale.ROOT);
+            if (cn.contains("charge") || cn.contains("bolt")) return false;
+            CharSequence cd = v.getContentDescription();
+            if (cd != null) {
+                String d = cd.toString().toLowerCase(Locale.ROOT);
+                if (d.contains("充电") || d.contains("charge")) return false;
+            }
+        } catch (Throwable ignored) {
+        }
+        return true;
+    }
+
+    /** vc476: ColorOS charging battery exposes the percentage as a child TextView named "number".
+     *  It is NOT a row member, so the collection pass never sees it; recognise it in the draw
+     *  path (TextView gate first) and cache the verdict in STATUS_ICON_BATTERY_NUMBERS. */
+    private static boolean isBatteryNumberText(View v) {
+        if (!(v instanceof TextView)) return false;
+        try {
+            String rn = statusIconResName(v).toLowerCase(Locale.ROOT);
+            if (!("number".equals(rn) || rn.contains("battery_number") || rn.contains("batterynumber"))) {
+                return false;
+            }
+            String chain = statusIconParentChain(v).toLowerCase(Locale.ROOT);
+            return chain.contains("battery") || chain.contains("charge");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** vc476-fix2: 充电态百分比数字直接画进 battery_icon_view 位图（无独立 number TextView，
+     *  uiautomator 证据：ColorOS15 battery LinearLayout 只有 battery_icon_view/battery_charge_icon）。
+     *  白色数字 lum=1.0 经 k=0.48+0.52*lum 变满色带色，比本体(k≈0.73)亮 1.37 倍看不清。
+     *  充电判定用宿主 content-desc（真机:"充电中, 剩余电量百分之72"），数字像素用 lum 阈值挑选。 */
+    private static boolean isChargingBatteryBody(View v) {
+        try {
+            CharSequence cd = v.getContentDescription();
+            if (cd != null) {
+                String d = cd.toString().toLowerCase(Locale.ROOT);
+                if (d.contains("充电") || d.contains("charging")) return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            android.view.ViewParent p = v.getParent();
+            for (int depth = 0; p instanceof View && depth < 3; depth++) {
+                CharSequence cd = ((View) p).getContentDescription();
+                if (cd != null) {
+                    String d = cd.toString().toLowerCase(Locale.ROOT);
+                    if (d.contains("充电") || d.contains("charging")) return true;
+                }
+                p = p.getParent();
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /** vc466: cheap geometry gate before any parent-chain or name work. Container helpers identify
      *  SystemUI's own statusIcons row; individual icon names are never used. */
     private static final int SIC_CLASS_SYSTEM_ROW = 1;
     private static final int SIC_CLASS_SYSTEM_ROW_NO_COLOR = 2;
@@ -7413,7 +7485,48 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     STATUS_ICON_GRAD_DIR,
                     STATUS_ICON_GRAD_LEFT - loc[0], STATUS_ICON_GRAD_TOP - loc[1],
                     periodW > 0f ? periodW : STATUS_ICON_GRAD_W, STATUS_ICON_GRAD_H);
-            if (sh != null) {
+            if (isBatteryBodyIcon(v)) {
+                // vc476: 电池本体的电量数字画在 body 内部。整排 DST_IN 会把 body 和数字压成同一色，
+                // 数字因此消失（真机 SIC-ROW: number/TextView 与 battery_icon_view 采样色几乎相同）。
+                // 恢复 vc433 的亮度调制：色带色 × (0.48 + 0.52*原亮度)，本体跟随行色、数字保留明暗差。
+                Bitmap band = STATUS_ICON_GRAD_BAND;
+                boolean boltHit = false;
+                int boltColour = mappedColor;
+                // vc476-fix2: 充电态数字直接画在 battery_icon_view 位图里（白色字形 lum≈1.0），
+                // k=1.0 取满色带色，比本体只差一级明度看不清；充电时对白色字形像素(lum≥0.85)
+                // 改用 k=0.25 压深数字，本体/闪电/描边像素亮度低于阈值完全不受影响。
+                boolean chargingDigits = isChargingBatteryBody(v);
+                for (int by = 0; by < h; by++) {
+                    for (int bx = 0; bx < w; bx++) {
+                        int i = by * w + bx;
+                        int a = (pix[i] >>> 24) & 0xff;
+                        if (a < 24) { pix[i] = 0; continue; }
+                        int r = (pix[i] >> 16) & 0xff;
+                        int g = (pix[i] >> 8) & 0xff;
+                        int bl = pix[i] & 0xff;
+                        float lum = (0.299f * r + 0.587f * g + 0.114f * bl) / 255f;
+                        boolean digitPx = chargingDigits && lum >= 0.85f;
+                        float k = digitPx ? 0.25f : (0.48f + 0.52f * lum);
+                        int col = 0;
+                        if (band != null && !band.isRecycled()
+                                && STATUS_ICON_GRAD_W > 0 && STATUS_ICON_GRAD_H > 0) {
+                            int sx = loc[0] + bx - STATUS_ICON_GRAD_LEFT;
+                            int sy = loc[1] + by - STATUS_ICON_GRAD_TOP;
+                            if (sx >= 0 && sy >= 0 && sx < band.getWidth() && sy < band.getHeight()) {
+                                col = band.getPixel(sx, sy);
+                            }
+                        }
+                        if (col == 0) col = mappedColor;
+                        int rr = Math.min(255, Math.round(((col >> 16) & 0xff) * k));
+                        int gg = Math.min(255, Math.round(((col >> 8) & 0xff) * k));
+                        int bb = Math.min(255, Math.round((col & 0xff) * k));
+                        pix[i] = (a << 24) | (rr << 16) | (gg << 8) | bb;
+                        if (!digitPx && ((r < 85 && g < 85 && bl < 85) || k < 0.62f)) { boltHit = true; boltColour = col; }
+                    }
+                }
+                tinted.setPixels(pix, 0, w, 0, 0, w, h);
+                if (boltHit) STATUS_ICON_BOLT_COLORS.put(v, boltColour);
+            } else if (sh != null) {
                 android.graphics.Paint fill = SIC_FILL_PAINT.get();
                 fill.setShader(sh);
                 tc.drawRect(0f, 0f, (float) w, (float) h, fill);
@@ -8109,9 +8222,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         STATUS_ICON_DRAW_CLASS.clear();
         STATUS_ICON_SCRATCH.clear();
         STATUS_ICON_BOLT_COLORS.clear();
+        STATUS_ICON_BATTERY_NUMBERS.clear();
         StringBuilder sig = new StringBuilder();
         try {
             for (View v : icons) {
+                if (isBatteryNumberText(v)) STATUS_ICON_BATTERY_NUMBERS.add(v);
                 v.getLocationOnScreen(loc);
                 int centerX = loc[0] + v.getWidth() / 2;
                 int centerY = loc[1] + v.getHeight() / 2;
@@ -8141,18 +8256,47 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // vc418: bandBmp lives in STATUS_ICON_GRAD_BAND until the next pass.
         }
         if (sStatusIconPanelMode) captureStatusIconPanelSnapshot(icons);
-        // vc411: skip repaint when icon set / positions / sampled colors are unchanged.
+        // vc411/vc476: 签名未变时跳过重绘；但颜色/预设广播置位的强制标记必须照常重绘——
+        // 真机证据：换预设后新色已映射，wifi 等普通 View 会重绘，唯独静态电池 View drawHits=0。
         String nextSig = sig.toString();
         boolean changed = !nextSig.equals(sStatusIconLastSignature);
+        boolean force = sStatusIconForceRepaint;
+        sStatusIconForceRepaint = false;
         sStatusIconLastSignature = nextSig;
-        if (BuildConfig.ENABLE_DIAGNOSTICS && (changed || sStatusIconPanelMode)) {
+        if (BuildConfig.ENABLE_DIAGNOSTICS && (changed || force || sStatusIconPanelMode)) {
             XposedBridge.log(LOG_PREFIX + statusIconRowDebug(icons));
         }
-        if (!changed) return;
+        if (!changed && !force) return;
         // vc410: static icons (signal / battery / charging) may not repaint after a toggle;
         // force a redraw so the new draw-hook tint is visible immediately.
         for (View v : icons) {
             try { v.invalidate(); } catch (Throwable ignored) { }
+        }
+        if (force) {
+            // vc476: 下拉状态栏之所以能刷新，是因为整行重新布局让“电池容器 + 其子 ImageView”
+            // 都重新 draw；单 invalidate 容器或 root.requestLayout 不够（真机 SIC-ROW 电池 drawHits=0）。
+            // 颜色/预设广播时递归失效容器与子节点，并请求整根布局，等价于用户下拉一次。
+            for (View fv : icons) invalidateStatusIconTree(fv, 0);
+            try {
+                View anchorRoot = clock.getRootView();
+                if (anchorRoot instanceof ViewGroup) {
+                    ((ViewGroup) anchorRoot).invalidate();
+                    anchorRoot.requestLayout();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** vc476: 强制刷新时连同静态复合 View（电池）的子节点一起失效，避免只刷父容器不重绘。 */
+    private static void invalidateStatusIconTree(View v, int depth) {
+        if (v == null || depth > 4) return;
+        try { v.invalidate(); } catch (Throwable ignored) { }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                invalidateStatusIconTree(vg.getChildAt(i), depth + 1);
+            }
         }
     }
 
