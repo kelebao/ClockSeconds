@@ -260,6 +260,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      *  drawn hue class differs from the newly mapped colour's class the signature must
      *  change so the ticker forces a real invalidate. */
     private static final WeakHashMap<View, Integer> STATUS_ICON_DRAWN_HUE = new WeakHashMap<View, Integer>();
+    /** G22: the row members that were actually painted last.  On the switch pass the shade
+     *  rebuild empties and refills STATUS_ICON_VIEWS (proved: views=23->6), so the fresh list
+     *  is not what is on screen; a repaint has to target these instead. */
+    private static volatile List<View> sStatusIconPaintedMembers = new ArrayList<View>();
     /** G21: on-screen rect of the battery container for the current row pass. Any View whose
      *  bitmap overlaps this rect paints the battery the user actually sees; logging its real
      *  hue proves WHO draws the red battery region instead of inferring it from the row list. */
@@ -6673,13 +6677,52 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 boolean iconOn = intent.getIntExtra(
                                         ClockSecondsConfig.EXTRA_ENABLED, 0) == 1;
                                 ClockSecondsConfig.setStatusIconGradientEnabled(cr, iconOn);
+                                boolean prevOn = sStatusIconGradientOn;
                                 sStatusIconGradientOn = iconOn;
+                                // G22 link-level trace of the switch itself (see kLogSicToggle).
+                                long togAt = SystemClock.uptimeMillis();
+                                int togViews = STATUS_ICON_VIEWS.size();
+                                int togBatt = 0;
+                                int togDirtyBefore = 0;
+                                for (View tv : new ArrayList<View>(STATUS_ICON_VIEWS)) {
+                                    if (tv == null || !isBatteryIcon(tv)) continue;
+                                    togBatt++;
+                                    try { if (tv.isDirty()) togDirtyBefore++; } catch (Throwable ignored) { }
+                                }
                                 if (iconOn) {
                                     applyStatusIconGradient(ctx);
                                     startStatusIconTicker();
                                 } else {
                                     stopStatusIconTicker();
                                     restoreStatusIconTints(ctx);
+                                }
+                                // G22 fix: the switch pass above rebuilds the row list and ends up
+                                // NOT repainting the battery (proved: dirtyBefore=0 dirtyAfter=1 and
+                                // views 23->6, no pixel frame). Repaint the members that were really
+                                // on screen -- tree invalidate + root relayout. Both the collected
+                                // clock and sClockView are covered, so this works even if the pass
+                                // above aborted before touching sClockView.
+                                repaintPaintedStatusIconRow(sClockView, iconOn ? "toggle-on" : "toggle-off");
+                                if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                                    int togDirtyAfter = 0;
+                                    for (View tv : new ArrayList<View>(STATUS_ICON_VIEWS)) {
+                                        if (tv == null || !isBatteryIcon(tv)) continue;
+                                        try { if (tv.isDirty()) togDirtyAfter++; } catch (Throwable ignored) { }
+                                    }
+                                    XposedBridge.log(LOG_PREFIX + "SIC-TOG on=" + iconOn
+                                            + " prev=" + prevOn
+                                            + " dt=" + (SystemClock.uptimeMillis() - togAt)
+                                            + " views=" + togViews + "->" + STATUS_ICON_VIEWS.size()
+                                            + " batt=" + togBatt
+                                            + " dirtyBefore=" + togDirtyBefore
+                                            + " dirtyAfter=" + togDirtyAfter
+                                            + " forceFlag=" + sStatusIconForceRepaint
+                                            + " band=" + (STATUS_ICON_GRAD_BAND == null ? "null" : "live")
+                                            + " stops=" + (STATUS_ICON_GRAD_STOPS == null
+                                                    ? "null" : STATUS_ICON_GRAD_STOPS.length)
+                                            + " tickerSched=" + sStatusIconTickerScheduled
+                                            + " sig=" + (sStatusIconLastSignature == null
+                                                    ? "null" : sStatusIconLastSignature.length()));
                                 }
                             } else if (ClockSecondsConfig.ACTION_SET_CLOCK_BOLD.equals(action)) {
                                 // vc448：状态栏时间加粗——写配置 + 更新缓存 + 强制重写一次时钟文本。
@@ -8234,6 +8277,36 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /** 采集 + 上色；广播开启和每秒兜底共用。 */
+    /** G22: repaint the row members that are really on screen after the switch flips.
+     *  The switch pass rebuilds STATUS_ICON_VIEWS (proved: 23->6) and only plain-invalidates
+     *  them, which the static battery ignores (vc476); repainting the previous member
+     *  snapshot via invalidateStatusIconTree + root requestLayout is what a screen change
+     *  or a gradient-form switch was silently doing for the user. */
+    private static void repaintPaintedStatusIconRow(TextView anchorClock, String why) {
+        int n = 0;
+        for (View pv : new ArrayList<View>(sStatusIconPaintedMembers)) {
+            if (pv == null || !pv.isAttachedToWindow()) continue;
+            invalidateStatusIconTree(pv, 0);
+            n++;
+        }
+        View root = null;
+        if (anchorClock != null) {
+            root = anchorClock.getRootView();
+        } else if (sClockView != null) {
+            root = sClockView.getRootView();
+        }
+        if (root instanceof ViewGroup) {
+            try {
+                ((ViewGroup) root).invalidate();
+                root.requestLayout();
+            } catch (Throwable ignored) {
+            }
+        }
+        if (BuildConfig.ENABLE_DIAGNOSTICS) {
+            XposedBridge.log(LOG_PREFIX + "SIC-REPAINT " + why + " members=" + n
+                    + " root=" + (root == null ? "null" : root.getClass().getSimpleName()));
+        }
+    }
     private static void applyStatusIconGradient(Context ctx) {
         TextView clock = sClockView;
         if (clock == null || !clock.isAttachedToWindow()) {
@@ -8535,6 +8608,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (BuildConfig.ENABLE_DIAGNOSTICS && (changed || force || sStatusIconPanelMode)) {
             XposedBridge.log(LOG_PREFIX + statusIconRowDebug(icons));
         }
+        // G22: remember what this pass considered the row, for the next toggle repaint.
+        sStatusIconPaintedMembers = new ArrayList<View>(icons);
         if (!changed && !force) return;
         // vc410: static icons (signal / battery / charging) may not repaint after a toggle;
         // force a redraw so the new draw-hook tint is visible immediately.
