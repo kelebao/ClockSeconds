@@ -5303,12 +5303,28 @@ public final class ModuleSettingsActivity extends Activity {
             try {
                 JSONObject merged = new JSONObject(json);
                 merged.put("widgetCheck", io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.healthJson(this));
+                merged.put("weatherWidgetCheck", io.github.kelebao.colorosclockseconds.widget.WeatherClockWidgetProvider.buildWidgetReport());
                 mDiagJson = merged.toString();
             } catch (Throwable ignored) {}
             StringBuilder sb = new StringBuilder();
             String doneTime = new java.text.SimpleDateFormat("HH:mm:ss",
                     java.util.Locale.getDefault()).format(new java.util.Date());
             sb.append("✅ 诊断完成 ").append(doneTime).append("\n\n");
+            try {
+                String weatherWidget = new JSONObject(mDiagJson).optString("weatherWidgetCheck", "");
+                if (!weatherWidget.isEmpty()) {
+                    sb.append("【天气组件空白检测】\n");
+                    for (String line : weatherWidget.split("\n")) {
+                        if (line.startsWith("VERDICT=") || line.startsWith("WIDGET_IDS=")
+                                || line.startsWith("WIDGET id=") || line.startsWith("DENSITY=")
+                                || line.startsWith("SIC-WIDGET-RAW") || line.startsWith("SIC-WIDGET-FAIL")
+                                || line.startsWith("(empty)")) {
+                            sb.append(line).append("\n");
+                        }
+                    }
+                    sb.append("\n");
+                }
+            } catch (Throwable ignored) {}
             sb.append("【环境与版本】\n");
             sb.append("应用：").append(d.optString("appVersion", "?")).append(" (vc")
                     .append(d.optInt("appVersionCode", 0)).append(")\n");

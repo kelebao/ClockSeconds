@@ -395,8 +395,120 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
 
     private static final String WIDGET_TAG = "ColorOSClockSeconds";
 
+    /** 诊断缓冲区：只保留最近若干行，供「天气组件」设置页一键导出给支持方。 */
+    private static final int WIDGET_TRACE_MAX = 120;
+    private static final java.util.ArrayDeque<String> sWidgetTrace =
+            new java.util.ArrayDeque<String>();
+    private static final Object sWidgetTraceLock = new Object();
+
+    private static void trace(String line) {
+        synchronized (sWidgetTraceLock) {
+            while (sWidgetTrace.size() >= WIDGET_TRACE_MAX) sWidgetTrace.pollFirst();
+            sWidgetTrace.addLast(line);
+        }
+    }
+
+    /** 设置页「诊断」用：返回最近若干条诊断记录，每行以换行结尾。 */
+    public static String dumpWidgetTrace() {
+        return buildWidgetReport();
+    }
+
+    /**
+     * 把一次空白排查需要的事实全部收集成纯文本：设备参数、组件注册与实例、
+     * 最近几帧的几何与体积、以及超过 1MB 的结论。用户在本机即可取，不需要 adb。
+     */
+    public static String buildWidgetReport() {
+        if (!BuildConfig.ENABLE_DIAGNOSTICS) {
+            return "=== ClockSeconds 天气组件诊断 ===\n"
+                    + "当前是 release 包，逐帧诊断已被裁掉，无法判定 W1~W4。\n"
+                    + "请安装带 -test.clockprobe 的 debug 包后再点「运行诊断」。\n";
+        }
+        StringBuilder sb = new StringBuilder(4096);
+        try {
+            Context ctx = sReportContext;
+            sb.append("=== ClockSeconds 天气组件诊断 ===\n");
+            sb.append("time=").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+                    .format(new Date())).append("\n");
+            sb.append("build=DEBUG (diagnostics only; release has none)\n");
+            if (ctx != null) {
+                android.content.pm.PackageInfo pi =
+                        ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+                sb.append("APP_PKG=").append(ctx.getPackageName())
+                  .append(" vc=").append(pi.versionCode)
+                  .append(" vn=").append(pi.versionName).append("\n");
+                android.util.DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+                sb.append("DENSITY=").append(dm.density).append(" dpi=").append(dm.densityDpi)
+                  .append(" screen=").append(dm.widthPixels).append("x").append(dm.heightPixels)
+                  .append("\n");
+                sb.append("ANDROID=").append(Build.VERSION.RELEASE)
+                  .append(" sdk=").append(Build.VERSION.SDK_INT).append("\n");
+                sb.append("DEVICE=").append(Build.BRAND).append("/").append(Build.MODEL)
+                  .append("/").append(Build.DEVICE).append("\n");
+                AppWidgetManager m = AppWidgetManager.getInstance(ctx);
+                ComponentName me = new ComponentName(ctx, WeatherClockWidgetProvider.class);
+                int[] ids = m.getAppWidgetIds(me);
+                sb.append("WIDGET_IDS=").append(ids == null ? 0 : ids.length).append("\n");
+                if (ids != null) {
+                    for (int id : ids) {
+                        Bundle o = m.getAppWidgetOptions(id);
+                        int w = o == null ? -1
+                                : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, -1);
+                        int h = o == null ? -1
+                                : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, -1);
+                        sb.append("WIDGET id=").append(id)
+                          .append(" minWidth=").append(w)
+                          .append(" minHeight=").append(h).append("\n");
+                        int[] sz = sizeDp(m, id, null);
+                        sb.append("WIDGET id=").append(id)
+                          .append(" sizeDp=").append(sz[0]).append("x").append(sz[1])
+                          .append(" (>=240x110 clamps)\n");
+                    }
+                }
+            } else {
+                sb.append("APP_PKG=<unavailable: provider never ran>\n");
+            }
+            sb.append("--- 自动判定 ---\n");
+            if (sReportContext == null) {
+                sb.append("VERDICT=W1 组件从未被调用：应用可能处于 stopped/被冻结，先手动打开一次 App\n");
+            } else if (sLastFrameKb < 0) {
+                sb.append("VERDICT=W2/W1 组件被调用但没有任何一帧完成渲染（看下面记录里有没有失败行）\n");
+            } else if (sLastFrameOver1m == 1) {
+                sb.append("VERDICT=W3 单帧超过 1MB Binder 预算，RemoteViews 会被系统丢弃\n");
+            } else if (!sLastFrameDrawnOk) {
+                sb.append("VERDICT=W3/W4 帧已生成但提交失败，请看 FAIL 行\n");
+            } else {
+                sb.append("VERDICT=OK 本机提交成功（").append(sLastFrameKb)
+                  .append("k / over1m=0）；若屏幕仍空白则是 Launcher 侧问题 W4\n");
+            }
+            sb.append("--- 最近渲染记录（新→旧）---\n");
+            synchronized (sWidgetTraceLock) {
+                if (sWidgetTrace.isEmpty()) {
+                    sb.append("(empty) provider was never entered on this device\n");
+                }
+                java.util.Iterator<String> it = sWidgetTrace.descendingIterator();
+                int n = 0;
+                while (it.hasNext() && n++ < WIDGET_TRACE_MAX) {
+                    sb.append(it.next()).append("\n");
+                }
+            }
+        } catch (Throwable t) {
+            sb.append("REPORT_ERROR=").append(t.getClass().getSimpleName())
+              .append(": ").append(t.getMessage()).append("\n");
+        }
+        return sb.toString();
+    }
+
+    /** 渲染时记住 context，供诊断报告读取包信息与密度；不持有 Activity。 */
+    private static volatile Context sReportContext;
+    private static volatile long sLastFrameKb = -1;
+    private static volatile int sLastFrameOver1m = -1;
+    private static volatile boolean sLastFrameDrawnOk;
+
     private static void wlog(String msg) {
-        if (BuildConfig.ENABLE_DIAGNOSTICS) Log.i(WIDGET_TAG, msg);
+        if (BuildConfig.ENABLE_DIAGNOSTICS) {
+            Log.i(WIDGET_TAG, msg);
+            trace(msg);
+        }
     }
 
     private static void logBit(String name, Bitmap bmp) {
@@ -411,13 +523,18 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     private static void logRaw(String where, Bitmap... bits) {
         long bytes = 0;
         for (Bitmap b : bits) if (b != null) bytes += b.getAllocationByteCount();
+        boolean over = bytes > 1048576L;
+        sLastFrameKb = bytes / 1024;
+        sLastFrameOver1m = over ? 1 : 0;
+        sLastFrameDrawnOk = false;
         wlog("SIC-WIDGET-RAW " + where + " total=" + (bytes / 1024) + "k"
-                + " over1m=" + (bytes > 1048576L ? 1 : 0));
+                + " over1m=" + (over ? 1 : 0));
     }
 
     private static void putViews(AppWidgetManager manager, int id, RemoteViews views, String path) {
         try {
             manager.updateAppWidget(id, views);
+            sLastFrameDrawnOk = true;
             wlog("SIC-WIDGET-PUT id=" + id + " path=" + path + " ok=1");
         } catch (Throwable t) {
             wlog("SIC-WIDGET-FAIL id=" + id + " path=" + path + " "
@@ -428,6 +545,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     // ---------------- 渲染 ----------------
 
     private static void updateOne(Context context, AppWidgetManager manager, int id, Bundle options) {
+        sReportContext = context.getApplicationContext();
         wlog("SIC-WIDGET-UPDATE id=" + id
                 + " opts=" + (options == null ? 0 : options.keySet().size()));
         try {
