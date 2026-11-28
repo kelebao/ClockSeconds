@@ -19,11 +19,13 @@ import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.TextPaint;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import android.widget.TextView;
 
+import io.github.kelebao.colorosclockseconds.BuildConfig;
 import io.github.kelebao.colorosclockseconds.GradientTextSpan;
 import io.github.kelebao.colorosclockseconds.R;
 import io.github.kelebao.colorosclockseconds.settings.WeatherWidgetActivity;
@@ -136,6 +138,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     /** 组件被 Launcher 添加、尺寸变化、系统广播或闹钟到点，都走同一条渲染路径。 */
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
+        wlog("SIC-WIDGET-IN ids=" + (appWidgetIds == null ? 0 : appWidgetIds.length));
         for (int id : appWidgetIds) updateOne(context, manager, id, null);
         if (hasWidgets(context)) {
             ensureService(context);
@@ -272,6 +275,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         for (int id : all) {
             try {
                 int[] size = sizeDp(manager, id, null);
+                wlog("SIC-WIDGET-SIZE fast id=" + id + " dp=" + size[0] + "x" + size[1]);
                 String key = size[0] + "x" + size[1];
                 Bitmap timeBitmap = timeBitmaps.get(key);
                 if (timeBitmap == null) {
@@ -281,7 +285,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                     timeBitmap = textBitmap(context, hms, timeSize, look, innerWpx);
                     timeBitmaps.put(key, timeBitmap);
                 }
-                manager.updateAppWidget(id, buildViews(context, size[0], size[1], timeBitmap));
+                putViews(manager, id, buildViews(context, size[0], size[1], timeBitmap), "fast");
             } catch (Throwable ignored) {
                 // 单个组件渲染失败不能拖垮其余组件；下一次 tick 或定时刷新会重试。
             }
@@ -389,15 +393,52 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         if (alarms != null) alarms.cancel(fetchPending(context));
     }
 
+    private static final String WIDGET_TAG = "ColorOSClockSeconds";
+
+    private static void wlog(String msg) {
+        if (BuildConfig.ENABLE_DIAGNOSTICS) Log.i(WIDGET_TAG, msg);
+    }
+
+    private static void logBit(String name, Bitmap bmp) {
+        if (bmp == null) {
+            wlog("SIC-WIDGET-BMP " + name + " null=1");
+            return;
+        }
+        wlog("SIC-WIDGET-BMP " + name + " px=" + bmp.getWidth() + "x" + bmp.getHeight()
+                + " kb=" + (bmp.getAllocationByteCount() / 1024));
+    }
+
+    private static void logRaw(String where, Bitmap... bits) {
+        long bytes = 0;
+        for (Bitmap b : bits) if (b != null) bytes += b.getAllocationByteCount();
+        wlog("SIC-WIDGET-RAW " + where + " total=" + (bytes / 1024) + "k"
+                + " over1m=" + (bytes > 1048576L ? 1 : 0));
+    }
+
+    private static void putViews(AppWidgetManager manager, int id, RemoteViews views, String path) {
+        try {
+            manager.updateAppWidget(id, views);
+            wlog("SIC-WIDGET-PUT id=" + id + " path=" + path + " ok=1");
+        } catch (Throwable t) {
+            wlog("SIC-WIDGET-FAIL id=" + id + " path=" + path + " "
+                    + t.getClass().getSimpleName() + ": " + t.getMessage());
+        }
+    }
+
     // ---------------- 渲染 ----------------
 
     private static void updateOne(Context context, AppWidgetManager manager, int id, Bundle options) {
+        wlog("SIC-WIDGET-UPDATE id=" + id
+                + " opts=" + (options == null ? 0 : options.keySet().size()));
         try {
             int[] size = sizeDp(manager, id, options);
+            wlog("SIC-WIDGET-SIZE id=" + id + " dp=" + size[0] + "x" + size[1]
+                    + " density=" + context.getResources().getDisplayMetrics().density);
             RemoteViews views = buildViews(context, size[0], size[1]);
-            manager.updateAppWidget(id, views);
-        } catch (Throwable ignored) {
-            // 单个组件渲染失败不能拖垮其余组件；下一秒 tick 会重试。
+            putViews(manager, id, views, "update");
+        } catch (Throwable t) {
+            wlog("SIC-WIDGET-FAIL id=" + id + " render "
+                    + t.getClass().getSimpleName() + ": " + t.getMessage());
         }
     }
 
@@ -442,14 +483,17 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         Bitmap monthBmp = cachedBit(bitsKey + "|month");
         if (monthBmp == null) monthBmp = putBit(bitsKey + "|month",
                 textBitmap(context, monthText, monthSize, look, innerWpx));
+        logBit("month", monthBmp);
         views.setImageViewBitmap(R.id.widget_weather_month, monthBmp);
         Bitmap dayBmp = cachedBit(bitsKey + "|day");
         if (dayBmp == null) dayBmp = putBit(bitsKey + "|day",
                 textBitmap(context, dayText, daySize, look, Math.round(innerWpx * 0.68f)));
+        logBit("day", dayBmp);
         views.setImageViewBitmap(R.id.widget_weather_day, dayBmp);
-        views.setImageViewBitmap(R.id.widget_weather_time,
-                timeBitmapOverride != null ? timeBitmapOverride
-                        : textBitmap(context, hms, timeSize, look, innerWpx));
+        Bitmap timeBmp = timeBitmapOverride != null ? timeBitmapOverride
+                : textBitmap(context, hms, timeSize, look, innerWpx);
+        logBit("time", timeBmp);
+        views.setImageViewBitmap(R.id.widget_weather_time, timeBmp);
         views.setTextViewText(R.id.widget_weather_weekday, weekday);
         if (lunar == null || lunar.isEmpty()) {
             views.setTextViewText(R.id.widget_weather_lunar, "");
@@ -463,6 +507,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         views.setTextViewTextSize(R.id.widget_weather_lunar, TypedValue.COMPLEX_UNIT_SP, 12f * scale);
         Bitmap divBmp = cachedBit(bitsKey + "|divider");
         if (divBmp == null) divBmp = putBit(bitsKey + "|divider", dashedDivider(density, innerHpx));
+        logBit("divider", divBmp);
         views.setImageViewBitmap(R.id.widget_weather_divider, divBmp);
 
         boolean located = WeatherFetcher.hasLocation(context);
@@ -473,6 +518,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                     located ? R.string.weather_widget_failed : R.string.weather_widget_get_location));
             views.setTextViewTextSize(R.id.widget_weather_hint,
                     TypedValue.COMPLEX_UNIT_SP, 12f * scale);
+            logRaw("hint", monthBmp, dayBmp, timeBmp, divBmp);
             return views;
         }
         views.setViewVisibility(R.id.widget_weather_body, View.VISIBLE);
@@ -515,13 +561,16 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         int iconPx = Math.max(16, Math.round(18f * density * scale));
         Bitmap iconBmp = cachedBit(bitsKey + "|icon");
         if (iconBmp == null) iconBmp = putBit(bitsKey + "|icon", weatherIcon(code, iconPx, density));
+        logBit("icon", iconBmp);
         views.setImageViewBitmap(R.id.widget_weather_icon, iconBmp);
         int chartW = Math.max(60, Math.round((widthDp * 0.43f) * density));
         int chartH = Math.max(24, Math.round(26f * density));
         Bitmap chart = cachedBit(bitsKey + "|chart");
         if (chart == null) chart = putBit(bitsKey + "|chart",
                 chartBitmap(cache.optJSONArray("hourly"), chartW, chartH, density));
+        logBit("chart", chart);
         views.setImageViewBitmap(R.id.widget_weather_chart, chart);
+        logRaw("full", monthBmp, dayBmp, timeBmp, divBmp, iconBmp, chart);
         return views;
     }
 
