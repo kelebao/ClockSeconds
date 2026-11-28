@@ -254,6 +254,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final WeakHashMap<View, Integer> STATUS_ICON_DRAW_COLORS = new WeakHashMap<View, Integer>();
     /** vc457: per-icon draw-hit count. Mapping a colour is NOT proof it reached the screen. */
     private static final WeakHashMap<View, Integer> STATUS_ICON_DRAW_HITS = new WeakHashMap<View, Integer>();
+    /** G20: hue class of the LAST actually-drawn composed bitmap per View.
+     *  0 = not colourful, 1 = red-dominant, 2 = blue-dominant, 3 = other hue.
+     *  Mapping colour drifting back does NOT repaint a static battery View; when the
+     *  drawn hue class differs from the newly mapped colour's class the signature must
+     *  change so the ticker forces a real invalidate. */
+    private static final WeakHashMap<View, Integer> STATUS_ICON_DRAWN_HUE = new WeakHashMap<View, Integer>();
     /** vc466: cheap-gate / cached-classification counters for honest performance diagnosis. */
     private static volatile long sStatusIconDrawCheapSkips;
     private static volatile long sStatusIconDrawClassFastHits;
@@ -7526,11 +7532,98 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 tc.drawBitmap(icon, 0f, 0f, solid);
             }
             canvas.drawBitmap(tinted, 0f, 0f, null);
+            // G20: hue histogram of the finally composed bitmap — proves the on-canvas
+            // battery colour from module internals instead of inferring from mapped colour.
+            logSicPixelHue(v, tinted, mappedColor);
             Integer dh = STATUS_ICON_DRAW_HITS.get(v);
             STATUS_ICON_DRAW_HITS.put(v, dh == null ? 1 : dh.intValue() + 1);
             param.setResult(null);
         } catch (Throwable ignored) {
             // A single failed draw must fall back to the system draw.
+        }
+    }
+
+    /** G20: hue class of a mapped colour, same thresholds as logSicPixelHue so the
+     *  signature comparison matches what the draw path records. */
+    private static int mappedHueClass(int color) {
+        int a = Color.alpha(color);
+        if (a < 180) return 0;
+        int r = Color.red(color), g = Color.green(color), b = Color.blue(color);
+        if (r > g * 4 / 3 + 8 && r > b * 4 / 3 + 8) return 1;
+        if (b > r * 4 / 3 + 8) return 2;
+        return 3;
+    }
+
+    /** G20 diagnostic: rate-limited hue histogram of the finally composed battery bitmap.
+     *  Counts real on-canvas pixels (alpha>=180) so a red battery is proven from module
+     *  internals rather than inferred from the mapped colour or a screenshot. */
+    private static long SIC_PIXEL_LOG_AT = 0L;
+    private static long SIC_HUE_RECORD_AT = 0L;
+    private static void logSicPixelHue(View v, Bitmap bmp, Integer mapped) {
+        try {
+            if (!BuildConfig.ENABLE_DIAGNOSTICS || !isBatteryIcon(v)) return;
+            long now = android.os.SystemClock.uptimeMillis();
+            boolean logAllowed = now - SIC_PIXEL_LOG_AT >= 1000L;
+            if (logAllowed) SIC_PIXEL_LOG_AT = now;
+            boolean hueRecordAllowed = now - SIC_HUE_RECORD_AT >= 100L;
+            if (hueRecordAllowed) SIC_HUE_RECORD_AT = now;
+            if (!logAllowed && !hueRecordAllowed) return;
+            int w = bmp.getWidth(), h = bmp.getHeight();
+            int[] pix = new int[w * h];
+            bmp.getPixels(pix, 0, w, 0, 0, w, h);
+            int blue = 0, red = 0, other = 0;
+            int redSample = 0, blueSample = 0;
+            for (int p : pix) {
+                if ((p >>> 24) < 180) continue;
+                int r = (p >> 16) & 0xff, g = (p >> 8) & 0xff, b = p & 0xff;
+                if (r > g * 4 / 3 + 8 && r > b * 4 / 3 + 8) {
+                    red++;
+                    if (redSample == 0) redSample = p;
+                } else if (b > r * 4 / 3 + 8) {
+                    blue++;
+                    if (blueSample == 0) blueSample = p;
+                } else {
+                    other++;
+                }
+            }
+            // G20: 1 = MONO red (the pathology: whole icon sampled one side of the
+            // wave), 2 = MONO blue, 4 = mixed (the designed wave-slice look), 0 = none.
+            int hue;
+            if (red > 0 && blue == 0) hue = 1;
+            else if (blue > 0 && red == 0) hue = 2;
+            else if (red > 0 || blue > 0 || other > 0) hue = 4;
+            else hue = 0;
+            if (hueRecordAllowed) STATUS_ICON_DRAWN_HUE.put(v, Integer.valueOf(hue));
+            if (!logAllowed) return;
+            String m = mapped == null ? "-"
+                    : String.format(java.util.Locale.US, "#%08X", mapped.intValue());
+            String rs = redSample == 0 ? "-"
+                    : String.format(java.util.Locale.US, "#%08X", redSample);
+            String bs = blueSample == 0 ? "-"
+                    : String.format(java.util.Locale.US, "#%08X", blueSample);
+            int[] loc2 = new int[2];
+            v.getLocationOnScreen(loc2);
+            int ty0 = loc2[1] - STATUS_ICON_GRAD_TOP;
+            int ty1 = ty0 + h;
+            float phase = STATUS_ICON_GRAD_PERIOD > 0f
+                    ? ((loc2[0] + w / 2f) - STATUS_ICON_GRAD_LEFT) % STATUS_ICON_GRAD_PERIOD
+                    : -1f;
+            XposedBridge.log(LOG_PREFIX + "SIC-PIX res=" + statusIconResName(v)
+                    + " cls=" + v.getClass().getSimpleName()
+                    + " panel=" + sStatusIconPanelMode
+                    + " mapped=" + m
+                    + " " + w + "x" + h
+                    + " blue=" + blue + " red=" + red + " other=" + other
+                    + " redSample=" + rs + " blueSample=" + bs
+                    + " tile[Left=" + STATUS_ICON_GRAD_LEFT
+                    + " Top=" + STATUS_ICON_GRAD_TOP
+                    + " W=" + STATUS_ICON_GRAD_W
+                    + " H=" + STATUS_ICON_GRAD_H
+                    + " P=" + STATUS_ICON_GRAD_PERIOD
+                    + "] view[x=" + loc2[0] + " y=" + loc2[1]
+                    + "] tileY=" + ty0 + ".." + ty1
+                    + " phase=" + String.format(java.util.Locale.US, "%.0f", phase));
+        } catch (Throwable ignored) {
         }
     }
 
@@ -8118,7 +8211,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (!(root instanceof ViewGroup)) {
             return;
         }
+        boolean prevPanel = sStatusIconPanelMode;
         collectStatusIconGroup(clock, (ViewGroup) root);
+        if (BuildConfig.ENABLE_DIAGNOSTICS && prevPanel != sStatusIconPanelMode) {
+            XposedBridge.log(LOG_PREFIX + "SIC-MODE panel=" + sStatusIconPanelMode
+                    + " host=" + sStatusIconRowHostRes + "/" + sStatusIconRowHostCls);
+        }
         // vc474: 每轮采集后重建行成员集合；绘制层与复检只查这个集合，O(1)。
         STATUS_ICON_ROW_MEMBERS.clear();
         for (View rv : STATUS_ICON_VIEWS) {
@@ -8287,6 +8385,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         STATUS_ICON_BOLT_COLORS.clear();
         STATUS_ICON_BATTERY_NUMBERS.clear();
         StringBuilder sig = new StringBuilder();
+        boolean hueMismatch = false;
         try {
             for (View v : icons) {
                 if (isBatteryNumberText(v)) STATUS_ICON_BATTERY_NUMBERS.add(v);
@@ -8303,9 +8402,23 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     color = lerpColor(start, end, Math.max(0f, Math.min(1f, t)));
                 }
                 color = visibleStatusIconColor(color);
+                // G20: include the on-canvas hue class in the signature. A battery whose
+                // last real draw was the red half of the wave must invalidate even when
+                // the geometry and mapped colour are identical to the pre-shade frame.
+                int drawnHue = STATUS_ICON_DRAWN_HUE.containsKey(v)
+                        ? STATUS_ICON_DRAWN_HUE.get(v).intValue() : -1;
+                int mappedHue = mappedHueClass(color);
+                // Only a MONO-hue draw that disagrees with the mapping is the pathology
+                // (whole icon stuck on one side of the wave / stale band).  A mixed draw
+                // is the designed wave-slice look and must never force-repaint, or the
+                // ticker would relayout every second.
+                if ((drawnHue == 1 || drawnHue == 2) && drawnHue != mappedHue) {
+                    hueMismatch = true;
+                }
                 sig.append(v.hashCode()).append('@').append(loc[0]).append(',')
                         .append(loc[1]).append(',').append(v.getWidth()).append('x')
-                        .append(v.getHeight()).append('#').append(color).append(';');
+                        .append(v.getHeight()).append('#').append(color)
+                        .append('~').append(drawnHue).append('/').append(mappedHue).append(';');
                 STATUS_ICON_DRAW_COLORS.put(v, color);
                 if (tintStatusIcon(v, color)) {
                     STATUS_ICON_TINTED.add(v);
@@ -8325,6 +8438,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         boolean changed = !nextSig.equals(sStatusIconLastSignature);
         boolean force = sStatusIconForceRepaint;
         sStatusIconForceRepaint = false;
+        // G20: a hue-class mismatch means the composed on-canvas colour disagrees with
+        // the current mapping (panel tile hijack during the shade animation).  Only the
+        // force path (recursive invalidate + root requestLayout) actually repaints the
+        // static battery, so promote it just like a preset-colour broadcast.
+        if (hueMismatch) force = true;
         sStatusIconLastSignature = nextSig;
         if (BuildConfig.ENABLE_DIAGNOSTICS && (changed || force || sStatusIconPanelMode)) {
             XposedBridge.log(LOG_PREFIX + statusIconRowDebug(icons));
