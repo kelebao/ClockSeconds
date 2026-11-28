@@ -7507,15 +7507,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         float lum = (0.299f * r + 0.587f * g + 0.114f * bl) / 255f;
                         boolean digitPx = chargingDigits && lum >= 0.85f;
                         float k = digitPx ? 0.25f : (0.48f + 0.52f * lum);
-                        int col = 0;
-                        if (band != null && !band.isRecycled()
-                                && STATUS_ICON_GRAD_W > 0 && STATUS_ICON_GRAD_H > 0) {
-                            int sx = loc[0] + bx - STATUS_ICON_GRAD_LEFT;
-                            int sy = loc[1] + by - STATUS_ICON_GRAD_TOP;
-                            if (sx >= 0 && sy >= 0 && sx < band.getWidth() && sy < band.getHeight()) {
-                                col = band.getPixel(sx, sy);
-                            }
-                        }
+                        // vc477: 行色带不一定覆盖电池（PHK110 上电池在 statusIcons 容器外）。
+                        // 越界时按 vc475 同口径周期续算，保持电池体横向渐变，禁止回退单色。
+                        int col = statusIconBandColorAt(
+                                loc[0] + bx - STATUS_ICON_GRAD_LEFT,
+                                loc[1] + by - STATUS_ICON_GRAD_TOP, mappedColor);
                         if (col == 0) col = mappedColor;
                         int rr = Math.min(255, Math.round(((col >> 16) & 0xff) * k));
                         int gg = Math.min(255, Math.round(((col >> 8) & 0xff) * k));
@@ -7975,6 +7971,44 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         } catch (Throwable ignored) {
         }
         return 0;
+    }
+
+    /** vc477: 电池位于状态栏图标行色带之外时，按时钟同口径的周期相位续算色带色。
+     *  周期方向(0..7 / WAVE_SLICE 21)用 mirror/repeat 折回并走完整色标；其余特效方向只夹到边界。 */
+    private static int statusIconBandColorAt(int sx, int sy, int fallback) {
+        Bitmap band = STATUS_ICON_GRAD_BAND;
+        if (band != null && !band.isRecycled() && STATUS_ICON_GRAD_W > 0 && STATUS_ICON_GRAD_H > 0) {
+            if (sx >= 0 && sy >= 0 && sx < band.getWidth() && sy < band.getHeight()) {
+                return band.getPixel(sx, sy);
+            }
+            int dir = STATUS_ICON_GRAD_DIR;
+            int[] stops = STATUS_ICON_GRAD_STOPS;
+            boolean periodic = dir >= ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL
+                    && dir <= ClockSecondsConfig.GRADIENT_DIRECTION_BLTR
+                    || dir == ClockSecondsConfig.GRADIENT_DIRECTION_WAVE_SLICE;
+            if (periodic && stops != null && stops.length >= 2) {
+                boolean horizontal = dir != ClockSecondsConfig.GRADIENT_DIRECTION_VERTICAL
+                        && dir != ClockSecondsConfig.GRADIENT_DIRECTION_BTT;
+                float dx = horizontal ? (float) sx : (float) sy;
+                float period = STATUS_ICON_GRAD_PERIOD;
+                float span = period > 0f ? period
+                        : (horizontal ? (float) STATUS_ICON_GRAD_W : (float) STATUS_ICON_GRAD_H);
+                float t;
+                if (dir == ClockSecondsConfig.GRADIENT_DIRECTION_WAVE_SLICE && span > 0f) {
+                    t = dx / span;
+                    t -= (float) Math.floor(t);
+                } else if (period > 0f) {
+                    t = GradientPeriodMath.mirrorPhase(dx, period);
+                } else {
+                    t = GradientPeriodMath.linearPhase(dx, span);
+                }
+                return sampleStopColor(stops, t);
+            }
+            int cx = Math.max(0, Math.min(band.getWidth() - 1, sx));
+            int cy = Math.max(0, Math.min(band.getHeight() - 1, sy));
+            return band.getPixel(cx, cy);
+        }
+        return fallback;
     }
 
     /** vc453: one immediate recolour on top-edge panel gesture; keep the 1s tick for power saving. */
