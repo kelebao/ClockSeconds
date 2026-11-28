@@ -8158,12 +8158,48 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         int[] loc = new int[2];
         int rowLeft = Integer.MAX_VALUE, rowRight = Integer.MIN_VALUE;
         int rowTop = Integer.MAX_VALUE, rowBottom = Integer.MIN_VALUE;
+        View batteryAnchor = null;
+        int batteryAnchorH = 0;
         for (View v : icons) {
-            v.getLocationOnScreen(loc);
-            rowLeft = Math.min(rowLeft, loc[0]);
-            rowRight = Math.max(rowRight, loc[0] + v.getWidth());
-            rowTop = Math.min(rowTop, loc[1]);
-            rowBottom = Math.max(rowBottom, loc[1] + v.getHeight());
+            // The row's vertical reference is the battery container (70px in the status
+            // bar, 112px in the panel), never the 56px battery_icon_view child.  Picking
+            // the tallest battery candidate makes that choice explicit.
+            if (isBatteryIcon(v) && !isBatteryNumberText(v)
+                    && v.getHeight() > batteryAnchorH) {
+                batteryAnchor = v;
+                batteryAnchorH = v.getHeight();
+            }
+        }
+        // vc478-fix: the icon row must be anchored to the battery container, not to the
+        // tallest view in the list.  During a shade transition ColorOS keeps panel-header
+        // views (86/112px tall) attached for a few frames; using their min/max made the
+        // row 119px tall and 31px wider, moved the wave-slice split away from the battery
+        // centre and tinted the battery with the red half of the gradient.
+        if (batteryAnchor != null) {
+            batteryAnchor.getLocationOnScreen(loc);
+            int bh = Math.max(1, batteryAnchor.getHeight());
+            int bc = loc[1] + bh / 2;
+            rowTop = bc - bh / 2;
+            rowBottom = rowTop + bh;
+            int maxH = Math.max(8, bh * 6 / 5);
+            for (View v : icons) {
+                v.getLocationOnScreen(loc);
+                int vh = v.getHeight();
+                int vc = loc[1] + vh / 2;
+                if (v != batteryAnchor && (vh > maxH || vc < rowTop || vc > rowBottom)) {
+                    continue;
+                }
+                rowLeft = Math.min(rowLeft, loc[0]);
+                rowRight = Math.max(rowRight, loc[0] + v.getWidth());
+            }
+        } else {
+            for (View v : icons) {
+                v.getLocationOnScreen(loc);
+                rowLeft = Math.min(rowLeft, loc[0]);
+                rowRight = Math.max(rowRight, loc[0] + v.getWidth());
+                rowTop = Math.min(rowTop, loc[1]);
+                rowBottom = Math.max(rowBottom, loc[1] + v.getHeight());
+            }
         }
         if (rowRight <= rowLeft) {
             return;

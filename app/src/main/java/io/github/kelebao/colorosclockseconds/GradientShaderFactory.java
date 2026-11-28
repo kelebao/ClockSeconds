@@ -283,7 +283,12 @@ public final class GradientShaderFactory {
         final Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         final Canvas cv = new Canvas(b);
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final float amp = h * 0.18f;
+        // vc478-fix: amplitude must follow the icon scale, not the row height.  A panel
+        // row is 112..175px tall while the status bar row is 70px; h*0.18 gave 20..31px
+        // waves in the panel and 12.6px in the status bar, so the two "wave slice"
+        // gradients looked different.  The wave is drawn for icons ~56px high, so cap
+        // the amplitude at the status-bar icon scale.
+        final float amp = Math.min(h * 0.18f, 14f);
         final float wl = Math.max(w * 0.5f, 24f);
         final int steps = 36;
         final Path top = new Path();
