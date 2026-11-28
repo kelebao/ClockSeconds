@@ -7240,6 +7240,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    /** vc478: charging battery body, excluding the separate bolt/charge icon.
+     *  Unlike isBatteryBodyIcon(), this does not reject a charging contentDescription;
+     *  the parent container is how ColorOS labels the whole charging battery. */
+    private static boolean isChargingBatteryBodyView(View v) {
+        if (!isBatteryIcon(v) || !isChargingBatteryBody(v)) return false;
+        try {
+            String rn = statusIconResName(v).toLowerCase(java.util.Locale.ROOT);
+            if (rn.contains("charge") || rn.contains("bolt") || rn.contains("reverse")) return false;
+            String cn = v.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (cn.contains("charge") || cn.contains("bolt")) return false;
+        } catch (Throwable ignored) {
+        }
+        return true;
+    }
+
     /** vc476-fix2: 充电态百分比数字直接画进 battery_icon_view 位图（无独立 number TextView，
      *  uiautomator 证据：ColorOS15 battery LinearLayout 只有 battery_icon_view/battery_charge_icon）。
      *  白色数字 lum=1.0 经 k=0.48+0.52*lum 变满色带色，比本体(k≈0.73)亮 1.37 倍看不清。
@@ -7485,44 +7500,22 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     STATUS_ICON_GRAD_DIR,
                     STATUS_ICON_GRAD_LEFT - loc[0], STATUS_ICON_GRAD_TOP - loc[1],
                     periodW > 0f ? periodW : STATUS_ICON_GRAD_W, STATUS_ICON_GRAD_H);
-            if (isBatteryBodyIcon(v)) {
-                // vc476: 电池本体的电量数字画在 body 内部。整排 DST_IN 会把 body 和数字压成同一色，
-                // 数字因此消失（真机 SIC-ROW: number/TextView 与 battery_icon_view 采样色几乎相同）。
-                // 恢复 vc433 的亮度调制：色带色 × (0.48 + 0.52*原亮度)，本体跟随行色、数字保留明暗差。
-                Bitmap band = STATUS_ICON_GRAD_BAND;
-                boolean boltHit = false;
-                int boltColour = mappedColor;
-                // vc476-fix2: 充电态数字直接画在 battery_icon_view 位图里（白色字形 lum≈1.0），
-                // k=1.0 取满色带色，比本体只差一级明度看不清；充电时对白色字形像素(lum≥0.85)
-                // 改用 k=0.25 压深数字，本体/闪电/描边像素亮度低于阈值完全不受影响。
-                boolean chargingDigits = isChargingBatteryBody(v);
-                for (int by = 0; by < h; by++) {
-                    for (int bx = 0; bx < w; bx++) {
-                        int i = by * w + bx;
-                        int a = (pix[i] >>> 24) & 0xff;
-                        if (a < 24) { pix[i] = 0; continue; }
-                        int r = (pix[i] >> 16) & 0xff;
-                        int g = (pix[i] >> 8) & 0xff;
-                        int bl = pix[i] & 0xff;
-                        float lum = (0.299f * r + 0.587f * g + 0.114f * bl) / 255f;
-                        boolean digitPx = chargingDigits && lum >= 0.85f;
-                        float k = digitPx ? 0.25f : (0.48f + 0.52f * lum);
-                        // vc477: 行色带不一定覆盖电池（PHK110 上电池在 statusIcons 容器外）。
-                        // 越界时按 vc475 同口径周期续算，保持电池体横向渐变，禁止回退单色。
-                        int col = statusIconBandColorAt(
-                                loc[0] + bx - STATUS_ICON_GRAD_LEFT,
-                                loc[1] + by - STATUS_ICON_GRAD_TOP, mappedColor);
-                        if (col == 0) col = mappedColor;
-                        int rr = Math.min(255, Math.round(((col >> 16) & 0xff) * k));
-                        int gg = Math.min(255, Math.round(((col >> 8) & 0xff) * k));
-                        int bb = Math.min(255, Math.round((col & 0xff) * k));
-                        pix[i] = (a << 24) | (rr << 16) | (gg << 8) | bb;
-                        if (!digitPx && ((r < 85 && g < 85 && bl < 85) || k < 0.62f)) { boltHit = true; boltColour = col; }
-                    }
+            // vc478: 回到 vc472 的色带 + DST_IN 口径。ColorOS15/16 的电量数字都是独立 TextView，
+            // 充电闪电是独立 ImageView；vc476 的整块亮度乘法会同时把数字拖灰，属于负优化。
+            // 唯一保留的修复：充电态 TextView 变为不透明后，DST_IN 会把数字与电池体压成同色；
+            // 因此在充电态把不透明且半透明的白色字形像素 alpha 下调，形成透明缺口。
+            if (isChargingBatteryBodyView(v)) {
+                for (int i = 0; i < w * h; i++) {
+                    int p = pix[i];
+                    int a = (p >>> 24) & 0xff;
+                    if (a < 24) continue;
+                    int r = (p >> 16) & 0xff, g = (p >> 8) & 0xff, b = p & 0xff;
+                    int lum = (299 * r + 587 * g + 114 * b) / 1000;
+                    if (lum >= 217) pix[i] = (64 << 24) | (r << 16) | (g << 8) | b;
                 }
-                tinted.setPixels(pix, 0, w, 0, 0, w, h);
-                if (boltHit) STATUS_ICON_BOLT_COLORS.put(v, boltColour);
-            } else if (sh != null) {
+                icon.setPixels(pix, 0, w, 0, 0, w, h);
+            }
+            if (sh != null) {
                 android.graphics.Paint fill = SIC_FILL_PAINT.get();
                 fill.setShader(sh);
                 tc.drawRect(0f, 0f, (float) w, (float) h, fill);
