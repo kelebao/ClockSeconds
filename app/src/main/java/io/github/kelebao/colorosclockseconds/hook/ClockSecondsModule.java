@@ -260,6 +260,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      *  drawn hue class differs from the newly mapped colour's class the signature must
      *  change so the ticker forces a real invalidate. */
     private static final WeakHashMap<View, Integer> STATUS_ICON_DRAWN_HUE = new WeakHashMap<View, Integer>();
+    /** G21: on-screen rect of the battery container for the current row pass. Any View whose
+     *  bitmap overlaps this rect paints the battery the user actually sees; logging its real
+     *  hue proves WHO draws the red battery region instead of inferring it from the row list. */
+    private static final android.graphics.Rect STATUS_ICON_BATTERY_RECT = new android.graphics.Rect();
+    private static volatile boolean sStatusIconBatteryRectValid = false;
     /** vc466: cheap-gate / cached-classification counters for honest performance diagnosis. */
     private static volatile long sStatusIconDrawCheapSkips;
     private static volatile long sStatusIconDrawClassFastHits;
@@ -7504,7 +7509,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             float periodW = STATUS_ICON_GRAD_PERIOD;
             android.graphics.Shader sh = statusIconGradientShader(stops,
                     STATUS_ICON_GRAD_DIR,
-                    STATUS_ICON_GRAD_LEFT - loc[0], STATUS_ICON_GRAD_TOP - loc[1],
+                    STATUS_ICON_GRAD_LEFT - loc[0], statusIconBandOffsetY(loc[1], h),
                     periodW > 0f ? periodW : STATUS_ICON_GRAD_W, STATUS_ICON_GRAD_H);
             // vc478: 回到 vc472 的色带 + DST_IN 口径。ColorOS15/16 的电量数字都是独立 TextView，
             // 充电闪电是独立 ImageView；vc476 的整块亮度乘法会同时把数字拖灰，属于负优化。
@@ -7543,6 +7548,36 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    /** G21: the cached row band only lines up with the battery while the row is settled.
+     *  During the shade transition the battery slides up (proved internally: view y=6 while
+     *  band Top=39), the band-relative offset then pushes the icon ABOVE the band and the
+     *  vertical CLAMP paints it with the wave's top half only — a solid red battery
+     *  (proved: red=2026 blue=0, mapped #FFDA3D4C, tileY=-33..23).
+     *  When the icon does not fit the band vertically, re-anchor the band onto the icon
+     *  instead of clamping outside it; the healthy settled frame looks exactly like that
+     *  (tileY=7..63, mixed blue/red). */
+    private static boolean statusIconStopsHaveTwoColors() {
+        int[] st = STATUS_ICON_GRAD_STOPS;
+        if (st == null || st.length < 2) return false;
+        return st[0] != st[st.length - 1];
+    }
+
+    private static boolean statusIconBandFitsVertically(int viewTop, int viewH) {
+        return viewH > 0 && STATUS_ICON_GRAD_H > 0
+                && viewTop >= STATUS_ICON_GRAD_TOP
+                && viewTop + viewH <= STATUS_ICON_GRAD_TOP + STATUS_ICON_GRAD_H;
+    }
+
+    /** Vertical shader translation for this icon: unchanged when the icon sits inside the
+     *  band, otherwise centred inside the band so both wave halves are sampled. */
+    private static float statusIconBandOffsetY(int viewTop, int viewH) {
+        if (statusIconBandFitsVertically(viewTop, viewH)) {
+            return STATUS_ICON_GRAD_TOP - viewTop;
+        }
+        int bandH = STATUS_ICON_GRAD_H > 0 ? STATUS_ICON_GRAD_H : viewH;
+        return -(Math.max(0, (bandH - viewH)) / 2);
+    }
+
     /** G20: hue class of a mapped colour, same thresholds as logSicPixelHue so the
      *  signature comparison matches what the draw path records. */
     private static int mappedHueClass(int color) {
@@ -7561,13 +7596,23 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static long SIC_HUE_RECORD_AT = 0L;
     private static void logSicPixelHue(View v, Bitmap bmp, Integer mapped) {
         try {
-            if (!BuildConfig.ENABLE_DIAGNOSTICS || !isBatteryIcon(v)) return;
+            if (!BuildConfig.ENABLE_DIAGNOSTICS) return;
+            // G21: a View that paints inside the battery's on-screen rect IS what the user
+            // sees as "the battery"; log it too, so the red region is attributed to the
+            // real painter instead of being inferred from the row member list.
+            boolean isBatt = isBatteryIcon(v);
+            if (!isBatt) {
+                if (!sStatusIconBatteryRectValid) return;
+                int[] vloc = new int[2];
+                v.getLocationOnScreen(vloc);
+                if (!STATUS_ICON_BATTERY_RECT.intersects(vloc[0], vloc[1],
+                        vloc[0] + bmp.getWidth(), vloc[1] + bmp.getHeight())) {
+                    return;
+                }
+            }
             long now = android.os.SystemClock.uptimeMillis();
             boolean logAllowed = now - SIC_PIXEL_LOG_AT >= 1000L;
             if (logAllowed) SIC_PIXEL_LOG_AT = now;
-            boolean hueRecordAllowed = now - SIC_HUE_RECORD_AT >= 100L;
-            if (hueRecordAllowed) SIC_HUE_RECORD_AT = now;
-            if (!logAllowed && !hueRecordAllowed) return;
             int w = bmp.getWidth(), h = bmp.getHeight();
             int[] pix = new int[w * h];
             bmp.getPixels(pix, 0, w, 0, 0, w, h);
@@ -7593,7 +7638,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             else if (blue > 0 && red == 0) hue = 2;
             else if (red > 0 || blue > 0 || other > 0) hue = 4;
             else hue = 0;
-            if (hueRecordAllowed) STATUS_ICON_DRAWN_HUE.put(v, Integer.valueOf(hue));
+            if (isBatt) STATUS_ICON_DRAWN_HUE.put(v, Integer.valueOf(hue));
             if (!logAllowed) return;
             String m = mapped == null ? "-"
                     : String.format(java.util.Locale.US, "#%08X", mapped.intValue());
@@ -7608,7 +7653,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             float phase = STATUS_ICON_GRAD_PERIOD > 0f
                     ? ((loc2[0] + w / 2f) - STATUS_ICON_GRAD_LEFT) % STATUS_ICON_GRAD_PERIOD
                     : -1f;
-            XposedBridge.log(LOG_PREFIX + "SIC-PIX res=" + statusIconResName(v)
+            XposedBridge.log(LOG_PREFIX + "SIC-PIX batt=" + (isBatt ? 1 : 0)
+                    + " res=" + statusIconResName(v)
                     + " cls=" + v.getClass().getSimpleName()
                     + " panel=" + sStatusIconPanelMode
                     + " mapped=" + m
@@ -8258,6 +8304,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         int rowTop = Integer.MAX_VALUE, rowBottom = Integer.MIN_VALUE;
         View batteryAnchor = null;
         int batteryAnchorH = 0;
+        View batteryLeaf = null;
+        int batteryLeafH = 0;
         for (View v : icons) {
             // The row's vertical reference is the battery container (70px in the status
             // bar, 112px in the panel), never the 56px battery_icon_view child.  Picking
@@ -8268,6 +8316,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 batteryAnchorH = v.getHeight();
             }
         }
+        // G19: the wave band's vertical scale must follow the battery ICON, not the row
+        // container — the same 56px icon covered 80% of a 70px status-bar band but only 50%
+        // of the 112px shade band, which is the reported "shade gradient looks different".
+        // Any battery candidate shorter than the container is that icon leaf.
+        for (View v : icons) {
+            if (v != batteryAnchor && isBatteryIcon(v) && !isBatteryNumberText(v)
+                    && v.getHeight() > batteryLeafH && v.getHeight() <= batteryAnchorH) {
+                batteryLeaf = v;
+                batteryLeafH = v.getHeight();
+            }
+        }
         // vc478-fix: the icon row must be anchored to the battery container, not to the
         // tallest view in the list.  During a shade transition ColorOS keeps panel-header
         // views (86/112px tall) attached for a few frames; using their min/max made the
@@ -8275,8 +8334,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // centre and tinted the battery with the red half of the gradient.
         if (batteryAnchor != null) {
             batteryAnchor.getLocationOnScreen(loc);
-            int bh = Math.max(1, batteryAnchor.getHeight());
-            int bc = loc[1] + bh / 2;
+            int anchorH = Math.max(1, batteryAnchor.getHeight());
+            STATUS_ICON_BATTERY_RECT.set(loc[0], loc[1], loc[0] + batteryAnchor.getWidth(), loc[1] + anchorH);
+            sStatusIconBatteryRectValid = true;
+            // G19: 5/4 of the battery icon height reproduces the status-bar band exactly
+            // (56 -> 70) and collapses the shade's 112px band to the same scale.
+            int bh = anchorH;
+            if (batteryLeafH > 0) {
+                bh = Math.max(8, Math.min(anchorH, Math.round(batteryLeafH * 5f / 4f)));
+            }
+            int bc = loc[1] + anchorH / 2;
             rowTop = bc - bh / 2;
             rowBottom = rowTop + bh;
             int maxH = Math.max(8, bh * 6 / 5);
@@ -8395,7 +8462,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 int color;
                 if (bandBmp != null) {
                     int px = Math.max(0, Math.min(band - 1, centerX - rowLeft));
-                    int py = Math.max(0, Math.min(height - 1, centerY - rowTop));
+                    // G21: same vertical re-anchoring as the draw path, otherwise the mapped
+                    // colour gets clamped to the band's top row (the wave's red half) while the
+                    // composed bitmap is re-anchored — mapping and pixels must agree.
+                    int py = statusIconBandFitsVertically(loc[1], v.getHeight())
+                            ? Math.max(0, Math.min(height - 1, centerY - rowTop))
+                            : Math.max(0, Math.min(height - 1, height / 2));
                     color = bandBmp.getPixel(px, py);
                 } else {
                     float t = (centerX - rowLeft) / (float) band;
@@ -8413,6 +8485,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 // is the designed wave-slice look and must never force-repaint, or the
                 // ticker would relayout every second.
                 if ((drawnHue == 1 || drawnHue == 2) && drawnHue != mappedHue) {
+                    hueMismatch = true;
+                }
+                // G21: a two-colour wave-slice icon is never legitimately mono. When the band
+                // itself got hijacked the mapped colour is ALSO red, so the mismatch test above
+                // cannot see the pathology (proved: drawnHue=1, mappedHue=1, force=false, while
+                // the battery was red=2026/blue=0). Treat mono as a defect on its own.
+                if ((drawnHue == 1 || drawnHue == 2) && statusIconStopsHaveTwoColors()) {
                     hueMismatch = true;
                 }
                 sig.append(v.hashCode()).append('@').append(loc[0]).append(',')
@@ -8442,8 +8521,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // the current mapping (panel tile hijack during the shade animation).  Only the
         // force path (recursive invalidate + root requestLayout) actually repaints the
         // static battery, so promote it just like a preset-colour broadcast.
-        if (hueMismatch) force = true;
+        if (hueMismatch) {
+            force = true;
+            if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                XposedBridge.log(LOG_PREFIX + "SIC-FORCE hue-mismatch -> recursive repaint");
+            }
+        }
         sStatusIconLastSignature = nextSig;
+        if (BuildConfig.ENABLE_DIAGNOSTICS) {
+            XposedBridge.log(LOG_PREFIX + "SIC-GATE changed=" + changed + " force=" + force
+                    + " panel=" + sStatusIconPanelMode + " icons=" + icons.size());
+        }
         if (BuildConfig.ENABLE_DIAGNOSTICS && (changed || force || sStatusIconPanelMode)) {
             XposedBridge.log(LOG_PREFIX + statusIconRowDebug(icons));
         }
@@ -9081,9 +9169,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             for (View v : icons) {
                 Integer col = STATUS_ICON_DRAW_COLORS.get(v);
                 Integer dh = STATUS_ICON_DRAW_HITS.get(v);
+                int[] ml = new int[2];
+                v.getLocationOnScreen(ml);
                 sb.append(' ').append(statusIconResName(v)).append('/')
                         .append(v.getClass().getSimpleName())
                         .append('[').append(v.getWidth()).append('x').append(v.getHeight()).append(']')
+                        .append('@').append(ml[0]).append(',').append(ml[1])
                         .append('#').append(col == null ? "-" : Integer.toHexString(col.intValue()))
                         .append(':').append(dh == null ? 0 : dh.intValue());
             }
