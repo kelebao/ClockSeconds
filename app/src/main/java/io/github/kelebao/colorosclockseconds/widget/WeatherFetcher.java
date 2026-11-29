@@ -121,18 +121,26 @@ public final class WeatherFetcher {
                     // 空气质量失败不影响温度缓存：保留 pm25 = -1，UI 自动省略空气质量文字。
                 }
                 JSONObject compact = buildCache(forecast, air);
-                // vc436：反地理名称失败不能影响天气本身；失败时沿用旧缓存里的 place。
+                // vc483：反地理名称失败不能影响天气本身；失败时沿用旧缓存里的 place/district。
                 String place = "";
+                String district = "";
                 try {
-                    place = reverseGeocode(fLat, fLon);
+                    String[] geo = reverseGeocode(fLat, fLon);
+                    place = geo[0];
+                    district = geo[1];
                 } catch (Throwable ignoredPlace) {
                 }
                 if (place != null && place.length() > 0) {
                     compact.put("place", place);
+                    compact.put("district", district == null ? "" : district);
                 } else {
                     JSONObject old = cache(app);
                     String oldPlace = old == null ? "" : old.optString("place", "");
+                    String oldDistrict = old == null ? "" : old.optString("district", "");
                     if (oldPlace != null && oldPlace.length() > 0) compact.put("place", oldPlace);
+                    if (oldDistrict != null && oldDistrict.length() > 0) {
+                        compact.put("district", oldDistrict);
+                    }
                 }
                 sp.edit()
                         .putString(KEY_CACHE, compact.toString())
@@ -186,12 +194,35 @@ public final class WeatherFetcher {
     }
 
     /** BigDataCloud 反地理：城市 → 一级行政区 → 街区，全部为空则返回空串。 */
-    private static String reverseGeocode(String lat, String lon) throws Exception {
+    /**
+     * 反查地名。vc483 起返回 {城市, 区县}：设计稿要显示「深圳市 · 宝安区」，
+     * 原来只取 city 一层。区县优先取 locality，取不到再从 localityInfo.administrative
+     * 里挑行政级别较高的一项（adminLevel 越大越细）。
+     */
+    private static String[] reverseGeocode(String lat, String lon) throws Exception {
         JSONObject j = new JSONObject(http(String.format(PLACE, lat, lon)));
-        String place = j.optString("city", "").trim();
-        if (place.isEmpty()) place = j.optString("principalSubdivision", "").trim();
-        if (place.isEmpty()) place = j.optString("locality", "").trim();
-        return place;
+        String city = j.optString("city", "").trim();
+        if (city.isEmpty()) city = j.optString("principalSubdivision", "").trim();
+        if (city.isEmpty()) city = j.optString("locality", "").trim();
+        String district = j.optString("locality", "").trim();
+        if (district.equals(city)) district = "";
+        if (district.isEmpty()) {
+            JSONObject info = j.optJSONObject("localityInfo");
+            JSONArray admin = info == null ? null : info.optJSONArray("administrative");
+            if (admin != null) {
+                for (int i = 0; i < admin.length(); i++) {
+                    JSONObject o = admin.optJSONObject(i);
+                    if (o == null) continue;
+                    String nm = o.optString("name", "").trim();
+                    int lvl = o.optInt("adminLevel", 0);
+                    if (!nm.isEmpty() && !nm.equals(city) && lvl >= 5) {
+                        district = nm;
+                        break;
+                    }
+                }
+            }
+        }
+        return new String[]{city, district};
     }
 
     /** 把两份 API 响应压成一份紧凑缓存：当前值 + 未来 12 小时温度 + 未来 24 小时范围。 */

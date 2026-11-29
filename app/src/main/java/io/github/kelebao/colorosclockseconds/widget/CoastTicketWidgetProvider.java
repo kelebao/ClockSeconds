@@ -168,7 +168,9 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
         // 徽章：地点
         String place = cache == null ? "" : cache.optString("place", "").trim();
-        String badgeText = place.isEmpty() ? "定位中" : place;
+        String district = cache == null ? "" : cache.optString("district", "").trim();
+        String badgeText = place.isEmpty() ? "定位中"
+                : (district.isEmpty() ? place : place + " · " + district);
         Bitmap badge = put("badge|" + s + "|" + badgeText, badgeBitmap(badgeText, s, density));
         v.setImageViewBitmap(R.id.coast_badge, badge);
         v.setContentDescription(R.id.coast_badge, badgeText);
@@ -186,6 +188,12 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
                 textBitmap("明日 " + tomorrow, 11f * s * density,
                         inkPaint(11f * s * density), 0.06f));
         v.setImageViewBitmap(R.id.coast_tomorrow, tmr);
+
+        // 中部小波浪点缀
+        int waveW = Math.round(72f * density), waveH = Math.round(12f * density);
+        Bitmap waves = put("waves|" + waveW + "x" + waveH,
+                squiggleBitmap(waveW, waveH, density));
+        v.setImageViewBitmap(R.id.coast_waves, waves);
 
         // 指标：湿度 / 风速
         int humidity = cache == null ? -1 : cache.optInt("humidity", -1);
@@ -223,8 +231,10 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
             if (hourly != null && hourly.length() > i + 1) {
                 t = Math.round(hourly.optDouble(i + 1, Double.NaN)) + "°";
             }
-            Bitmap row = put("h|" + s + "|" + label + t,
-                    hourlyBitmap(label, t, s, density));
+            int hourOfRow = (hourNow + 1 + i) % 24;
+            boolean night = hourOfRow < 6 || hourOfRow >= 18;
+            Bitmap row = put("h|" + s + "|" + label + t + "|" + night,
+                    hourlyBitmap(label, t, night, s, density));
             v.setImageViewBitmap(hid[i], row);
         }
 
@@ -290,8 +300,8 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         float by = -fm.ascent;
         c.drawText(hhmm, 0f, by, main);
         if (!ss.isEmpty()) {
-            Paint.FontMetrics sf = sec.getFontMetrics();
-            c.drawText(ss, w1, by - (fm.ascent - sf.ascent) - px * 0.02f, sec);
+            // 秒数与主时间共用同一条基线（此前用 ascent 差偏移，导致秒数掉到下方一行）
+            c.drawText(ss, w1 + px * 0.04f, by, sec);
         }
         return b;
     }
@@ -323,41 +333,58 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         Paint pu = base(fsU, INK2, true);
         Paint.FontMetrics fl = pl.getFontMetrics(), fv = pv.getFontMetrics();
         float lh = fl.descent - fl.ascent, vh = fv.descent - fv.ascent;
-        float w = Math.max(pv.measureText(value) + pu.measureText(unit), pl.measureText(label)) + 2f;
+        float gap = 2f * density;
+        float w = Math.max(pv.measureText(value) + pu.measureText(unit) + 2f * density,
+                pl.measureText(label)) + 2f;
         int iw = Math.max(2, (int) Math.ceil(w));
-        int ih = Math.max(2, (int) Math.ceil(lh + vh * 0.9f));
+        // 高度必须容纳「标签行 + 数值行」的完整字形，否则数值下沿会被位图裁断
+        int ih = Math.max(2, (int) Math.ceil(lh + gap + vh));
         Bitmap b = Bitmap.createBitmap(iw, ih, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         c.drawText(label, 0f, -fl.ascent, pl);
-        float vy = lh + vh * 0.86f - fv.descent + vh * 0.72f;
+        float vy = lh + gap - fv.ascent;
         c.drawText(value, 0f, vy, pv);
-        c.drawText(unit, pv.measureText(value) + 1f * density, vy - vh * 0.30f, pu);
+        // 设计稿里单位紧贴数值且更淡，这里把间距收到 0.6dp、透明度降到 70%
+        pu.setAlpha(180);
+        c.drawText(unit, pv.measureText(value) + 0.6f * density, vy - vh * 0.22f, pu);
         return b;
     }
 
-    private static Bitmap hourlyBitmap(String label, String temp, float s, float density) {
+    private static Bitmap hourlyBitmap(String label, String temp, boolean night,
+                                       float s, float density) {
         float fsL = 10f * s * density, fsT = 13f * s * density;
         Paint pl = base(fsL, INK, true), pt = base(fsT, NAVY, true);
         Paint.FontMetrics fl = pl.getFontMetrics(), ft = pt.getFontMetrics();
         float lh = fl.descent - fl.ascent, th = ft.descent - ft.ascent;
-        float icon = 3f * s * density;
-        float gap = 5f * s * density;
-        float w = icon * 2 + gap + pl.measureText(label) + gap + pt.measureText(temp) + 2f;
+        float icon = 4.6f * s * density;
+        float gap = 4f * s * density;
+        float w = icon * 2f + gap + pl.measureText(label) + gap + pt.measureText(temp) + 2f;
         int iw = Math.max(2, (int) Math.ceil(w));
-        int ih = Math.max(2, (int) Math.ceil(Math.max(lh, th)));
+        int ih = Math.max(2, (int) Math.ceil(Math.max(Math.max(lh, th), icon * 2.2f)));
         Bitmap b = Bitmap.createBitmap(iw, ih, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint ps = new Paint(Paint.ANTI_ALIAS_FLAG);
         ps.setStyle(Paint.Style.STROKE);
-        ps.setStrokeWidth(Math.max(0.8f, 0.9f * density));
-        ps.setColor(INK3);
-        float cx = icon, cy = ih / 2f;
-        c.drawCircle(cx, cy, icon, ps);
-        for (int k = 0; k < 4; k++) {
-            double a = k * Math.PI / 4;
-            float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
-            c.drawLine(cx + dx * icon * 1.35f, cy + dy * icon * 1.35f,
-                    cx + dx * icon * 1.9f, cy + dy * icon * 1.9f, ps);
+        ps.setStrokeWidth(Math.max(0.8f, 0.85f * density));
+        ps.setColor(INK2);
+        float cx = icon, cy = ih / 2f, r = icon * 0.52f;
+        if (night) {
+            // 夜间：实心圆挖掉一块成月牙
+            Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+            fill.setColor(INK2);
+            c.drawCircle(cx, cy, r, fill);
+            Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
+            clear.setXfermode(new android.graphics.PorterDuffXfermode(
+                    android.graphics.PorterDuff.Mode.CLEAR));
+            c.drawCircle(cx + r * 0.62f, cy - r * 0.34f, r * 0.86f, clear);
+        } else {
+            c.drawCircle(cx, cy, r, ps);
+            for (int k = 0; k < 8; k++) {
+                double a = k * Math.PI / 4;
+                float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
+                c.drawLine(cx + dx * r * 1.35f, cy + dy * r * 1.35f,
+                        cx + dx * r * 1.95f, cy + dy * r * 1.95f, ps);
+            }
         }
         c.drawText(label, icon * 2f + gap, ih / 2f + lh * 0.32f, pl);
         c.drawText(temp, icon * 2f + gap + pl.measureText(label) + gap,
@@ -421,30 +448,85 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         return b;
     }
 
+    /**
+     * vc483：灯塔重画。原来的梯形 + 两笔弧线在 46dp 下会被读成「塔 + 风」，
+     * 现在补上灯笼室与圆顶、塔身分节、基座石台，海鸥改成左右对称的两段弧。
+     */
     private static Bitmap lighthouseBitmap(int w, int h, float density) {
-        int iw = Math.max(8, w), ih = Math.max(8, h);
+        int iw = Math.max(12, w), ih = Math.max(12, h);
         Bitmap b = Bitmap.createBitmap(iw, ih, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(Math.max(1f, 1.1f * density));
+        p.setStrokeWidth(Math.max(1f, 0.9f * density));
         p.setColor(INK3);
-        float lw = iw * 0.34f, lx = iw * 0.5f;
+
+        float cx = iw * 0.52f;
+        float topW = iw * 0.28f, botW = iw * 0.46f;
+        float topY = ih * 0.40f, botY = ih * 0.80f;
+
+        // 塔身：上窄下宽
         Path tower = new Path();
-        tower.moveTo(lx - lw * 0.42f, ih * 0.18f);
-        tower.lineTo(lx + lw * 0.42f, ih * 0.18f);
-        tower.lineTo(lx + lw * 0.62f, ih * 0.82f);
-        tower.lineTo(lx - lw * 0.62f, ih * 0.82f);
+        tower.moveTo(cx - topW / 2f, topY);
+        tower.lineTo(cx + topW / 2f, topY);
+        tower.lineTo(cx + botW / 2f, botY);
+        tower.lineTo(cx - botW / 2f, botY);
         tower.close();
         c.drawPath(tower, p);
-        c.drawLine(lx - lw * 0.10f, ih * 0.34f, lx + lw * 0.10f, ih * 0.34f, p);
-        c.drawLine(lx - lw * 0.16f, ih * 0.58f, lx + lw * 0.16f, ih * 0.58f, p);
-        c.drawRect(lx - lw * 0.30f, ih * 0.82f, lx + lw * 0.30f, ih * 0.90f, p);
-        c.drawRect(lx - lw * 0.15f, ih * 0.06f, lx + lw * 0.15f, ih * 0.18f, p);
+
+        // 塔身分节横线
+        for (int i = 1; i <= 2; i++) {
+            float t = i / 3f;
+            float y = topY + (botY - topY) * t;
+            float halfW = (topW + (botW - topW) * t) / 2f;
+            c.drawLine(cx - halfW, y, cx + halfW, y, p);
+        }
+
+        // 灯笼室 + 圆顶 + 灯窗
+        float lW = iw * 0.32f, lH = ih * 0.13f, lY = topY - lH;
+        c.drawRect(cx - lW / 2f, lY, cx + lW / 2f, topY, p);
+        c.drawArc(new RectF(cx - lW / 2f, lY - lH * 0.9f, cx + lW / 2f, lY + lH * 0.2f),
+                180f, 180f, false, p);
+        c.drawCircle(cx, lY + lH * 0.5f, lH * 0.24f, p);
+
+        // 基座石台
+        c.drawRect(cx - botW * 0.72f, botY, cx + botW * 0.72f, botY + ih * 0.06f, p);
+
         // 两只海鸥
-        for (float[] g : new float[][]{{0.06f, 0.30f}, {0.10f, 0.46f}}) {
-            RectF r = new RectF(iw * g[0], ih * g[1], iw * (g[0] + 0.22f), ih * (g[1] + 0.10f));
-            c.drawArc(r, 200f, 140f, false, p);
+        gull(c, iw * 0.10f, ih * 0.16f, iw * 0.26f, p);
+        gull(c, iw * 0.06f, ih * 0.34f, iw * 0.18f, p);
+        return b;
+    }
+
+    /** 一只海鸥：左右两段下弯的弧，拼成一个展翅的形状。 */
+    private static void gull(Canvas c, float x, float y, float w, Paint p) {
+        float half = w / 2f, h = w * 0.42f;
+        c.drawArc(new RectF(x, y, x + half, y + h), 190f, 130f, false, p);
+        c.drawArc(new RectF(x + half, y, x + w, y + h), 220f, 130f, false, p);
+    }
+
+    /** vc483：主券中部的两道小波浪点缀，避免日期与指标之间太空。 */
+    private static Bitmap squiggleBitmap(int w, int h, float density) {
+        int iw = Math.max(8, w), ih = Math.max(6, h);
+        Bitmap b = Bitmap.createBitmap(iw, ih, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(Math.max(0.9f, 0.85f * density));
+        p.setColor(INK3);
+        p.setAlpha(150);
+        float amp = ih * 0.20f;
+        for (int row = 0; row < 2; row++) {
+            float baseY = ih * (0.32f + row * 0.38f);
+            Path path = new Path();
+            int steps = 48;
+            for (int i = 0; i <= steps; i++) {
+                float t = i / (float) steps;
+                float x = t * iw;
+                float y = baseY + (float) Math.sin(t * Math.PI * 4.0 + row * 1.4) * amp;
+                if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
+            }
+            c.drawPath(path, p);
         }
         return b;
     }
