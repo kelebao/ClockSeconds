@@ -270,7 +270,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         Bitmap perf = put("v489|perf|" + sx + "|" + sy,
                 perforationBitmap(Math.round(259f * sy * density), sx, sy, density));
         v.setImageViewBitmap(R.id.coast_perf, perf);
-        marginTop(v, R.id.coast_perf, 16f * sy);
+        marginTop(v, R.id.coast_perf, 16f * sx);
 
         Bitmap notch = put("v489|notch|" + sx + "|" + sy,
                 notchBitmap(Math.round(24f * sx * density)));
@@ -861,10 +861,10 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         clear.setXfermode(new android.graphics.PorterDuffXfermode(
                 android.graphics.PorterDuff.Mode.CLEAR));
         float holeX = main ? iw : 0f;
+        // 参考图缺口是边缘咬入的半圆：圆心在票边，半径 12 设计 px。
         float holeR = 12f * sx * density;
-        float holeY = 12f * sy * density;
-        c.drawCircle(holeX, holeY, holeR, clear);
-        c.drawCircle(holeX, ih - holeY, holeR, clear);
+        c.drawCircle(holeX, 0f, holeR, clear);
+        c.drawCircle(holeX, ih, holeR, clear);
         return b;
     }
 
