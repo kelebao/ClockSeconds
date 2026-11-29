@@ -177,17 +177,19 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         Date d = new Date(now);
 
         String hms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(d);
-        Bitmap clock = put("v489|clock|" + sx + "|" + lookSig + "|" + hms,
+        Bitmap clock = put("v500|clock|" + sx + "|" + lookSig + "|" + hms,
                 clockBitmap(context, hms, 104f * sx * density, look, density));
         v.setImageViewBitmap(R.id.coast_clock, clock);
         v.setContentDescription(R.id.coast_clock, hms);
         place(v, R.id.coast_clock, 37f * sx, 70f * sy);
 
-        String place = cache == null ? "" : cache.optString("place", "").trim();
-        String district = cache == null ? "" : cache.optString("district", "").trim();
+        String place = toSimplifiedChinese(
+                cache == null ? "" : cache.optString("place", "").trim());
+        String district = toSimplifiedChinese(
+                cache == null ? "" : cache.optString("district", "").trim());
         String badgeText = place.isEmpty() ? "定位中"
                 : (district.isEmpty() ? place : place + " · " + district);
-        Bitmap badge = put("v489|badge|" + sx + "|" + sy + "|" + badgeText,
+        Bitmap badge = put("v500|badge|" + sx + "|" + sy + "|" + badgeText,
                 badgeBitmap(badgeText, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_badge, badge);
         v.setContentDescription(R.id.coast_badge, badgeText);
@@ -195,38 +197,38 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
         String dateText = new SimpleDateFormat("yyyy.MM.dd", Locale.US).format(d)
                 + " " + new SimpleDateFormat("EEE", Locale.getDefault()).format(d);
-        Bitmap date = put("v489|date|" + sx + "|" + lookSig + "|" + dateText,
+        Bitmap date = put("v500|date|" + sx + "|" + lookSig + "|" + dateText,
                 lookTextBitmap(context, dateText, 28f * sx * density, look, 0.02f));
         v.setImageViewBitmap(R.id.coast_date, date);
         v.setContentDescription(R.id.coast_date, dateText);
         place(v, R.id.coast_date, 43f * sx, 181f * sy);
 
         String tomorrow = tomorrowText(context, now);
-        Bitmap tmr = put("v489|fest|" + sx + "|" + tomorrow,
+        Bitmap tmr = put("v500|fest|" + sx + "|" + tomorrow,
                 festBitmap(tomorrow, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_tomorrow, tmr);
         place(v, R.id.coast_tomorrow, 271f * sx, 180f * sy);
 
         int humidity = cache == null ? -1 : cache.optInt("humidity", -1);
         double wind = cache == null ? -1 : cache.optDouble("wind", -1);
-        Bitmap m1 = put("v489|m1|" + sx + "|" + humidity,
-                metricBitmap("湿度", humidity >= 0 ? String.valueOf(humidity) : "--",
+        Bitmap m1 = put("v500|m1|" + sx + "|" + humidity,
+                metricBitmap("湿度·", humidity >= 0 ? String.valueOf(humidity) : "--",
                         "%", sx, density));
         v.setImageViewBitmap(R.id.coast_m1, m1);
         place(v, R.id.coast_m1, 43f * sx, 224f * sy);
         String windText = wind >= 0
                 ? String.format(Locale.US, "%.1f", wind / 3.6d) : "--";
-        Bitmap m2 = put("v489|m2|" + sx + "|" + windText,
-                metricBitmap("风速", windText, "m/s", sx, density));
+        Bitmap m2 = put("v500|m2|" + sx + "|" + windText,
+                metricBitmap("风速·", windText, "m/s", sx, density));
         v.setImageViewBitmap(R.id.coast_m2, m2);
         place(v, R.id.coast_m2, 271f * sx, 224f * sy);
 
-        Bitmap art = put("v489|art|" + sx + "|" + sy,
+        Bitmap art = put("v500|art|" + sx + "|" + sy,
                 artBitmap(Math.round(96f * sx * density), Math.round(59f * sy * density)));
         v.setImageViewBitmap(R.id.coast_lighthouse, art);
         place(v, R.id.coast_lighthouse, (PANEL_W - 38f - 96f) * sx, 24f * sy);
 
-        Bitmap beach = put("v489|beach|" + sx + "|" + sy,
+        Bitmap beach = put("v500|beach|" + sx + "|" + sy,
                 beachBitmap(Math.round(PANEL_W * sx * density), Math.round(100f * sy * density)));
         v.setImageViewBitmap(R.id.coast_beach, beach);
 
@@ -235,12 +237,12 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         String cond = WeatherCodes.label(code);
         String tempText = Double.isNaN(temp) ? "--°" : Math.round(temp) + "°";
         int iconKind = WeatherCodes.iconKind(code);
-        Bitmap sun = put("v489|stubicon|" + sx + "|" + iconKind,
+        Bitmap sun = put("v500|stubicon|" + sx + "|" + iconKind,
                 stubIconBitmap(iconKind, Math.round(70f * sx * density), density));
         v.setImageViewBitmap(R.id.coast_sun, sun);
         marginTop(v, R.id.coast_sun, 19f * sy);
 
-        Bitmap st = put("v489|stubtemp|" + sx + "|" + tempText + cond,
+        Bitmap st = put("v500|stubtemp|" + sx + "|" + tempText + cond,
                 stubTempBitmap(tempText, cond, sx, density));
         v.setImageViewBitmap(R.id.coast_stubtemp, st);
         v.setContentDescription(R.id.coast_stubtemp, tempText + " " + cond);
@@ -248,22 +250,22 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
         JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
         int hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        Bitmap hours = put("v489|hours|" + sx + "|" + sy + "|" + hourNow + "|" + hourly,
+        Bitmap hours = put("v500|hours|" + sx + "|" + sy + "|" + hourNow + "|" + hourly,
                 hourlyRowsBitmap(hourly, hourNow, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_hours, hours);
         marginTop(v, R.id.coast_hours, 148f * sy);
 
-        Bitmap barcode = put("v489|barcode|" + sx + "|" + sy,
+        Bitmap barcode = put("v500|barcode|" + sx + "|" + sy,
                 barcodeBitmap(Math.round(74f * sx * density), Math.round(24f * sy * density)));
         v.setImageViewBitmap(R.id.coast_barcode, barcode);
         marginTop(v, R.id.coast_barcode, 260f * sy);
 
-        Bitmap perf = put("v489|perf|" + sx + "|" + sy,
+        Bitmap perf = put("v500|perf|" + sx + "|" + sy,
                 perforationBitmap(Math.round(259f * sy * density), sx, sy, density));
         v.setImageViewBitmap(R.id.coast_perf, perf);
         marginTop(v, R.id.coast_perf, 16f * sx);
 
-        Bitmap notch = put("v489|notch|" + sx + "|" + sy,
+        Bitmap notch = put("v500|notch|" + sx + "|" + sy,
                 notchBitmap(Math.round(24f * sx * density)));
         v.setImageViewBitmap(R.id.coast_notch_top, notch);
         v.setImageViewBitmap(R.id.coast_notch_bottom, notch);
@@ -379,6 +381,25 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         return sb.toString();
     }
 
+    /** 反地理结果可能是繁体，统一转简体；失败时按常见字形兜底。 */
+    private static String toSimplifiedChinese(String text) {
+        if (text == null || text.isEmpty()) return "";
+        try {
+            android.icu.text.Transliterator t =
+                    android.icu.text.Transliterator.getInstance("Traditional-Simplified");
+            String out = t.transliterate(text);
+            if (out != null && !out.isEmpty()) return out;
+        } catch (Throwable ignored) {}
+        return text.replace("龍", "龙").replace("華", "华").replace("區", "区")
+                .replace("寶", "宝").replace("長", "长").replace("國", "国")
+                .replace("陽", "阳").replace("東", "东").replace("門", "门")
+                .replace("馬", "马").replace("鳥", "鸟").replace("風", "风")
+                .replace("雲", "云").replace("電", "电").replace("視", "视")
+                .replace("現", "现").replace("縣", "县").replace("鎮", "镇")
+                .replace("鄉", "乡").replace("開", "开").replace("關", "关")
+                .replace("樓", "楼").replace("總", "总").replace("數", "数");
+    }
+
     private static Bitmap badgeBitmap(String text, float sx, float sy, float density) {
         float fs = 36f * sx * density;
         Paint p = base(fs, NAVY, true);
@@ -395,37 +416,21 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         return b;
     }
 
-    private static Bitmap festBitmap(String tomorrow, float sx, float sy, float density) {
-        String small = "明日";
-        String big = tomorrow;
-        if (tomorrow.startsWith("下一节日 ")) {
-            small = "下一节日";
-            big = tomorrow.substring(tomorrow.indexOf(' ') + 1);
-        }
-        float fs1 = 14f * sx * density;
-        float fs2 = 29f * sx * density;
-        Paint p1 = navyPaint(fs1);
-        Paint p2 = navyPaint(fs2);
-        p1.setLetterSpacing(0.10f);
-        p2.setLetterSpacing(0.06f);
-        float gap = 9f * sx * density;
-        float w1 = p1.measureText(small);
-        float w2 = p2.measureText(big);
-        Paint.FontMetrics f1 = p1.getFontMetrics(), f2 = p2.getFontMetrics();
-        int w = Math.max(2, (int) Math.ceil(w1 + gap + w2) + 2);
-        int h = Math.max(2, (int) Math.ceil(Math.max(f1.descent - f1.ascent,
-                f2.descent - f2.ascent)));
+    private static Bitmap festBitmap(String text, float sx, float sy, float density) {
+        Paint p = navyPaint(29f * sx * density);
+        p.setLetterSpacing(0.02f);
+        Paint.FontMetrics fm = p.getFontMetrics();
+        int w = Math.max(2, (int) Math.ceil(p.measureText(text)) + 2);
+        int h = Math.max(2, (int) Math.ceil(fm.descent - fm.ascent));
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(b);
-        c.drawText(small, 0f, centerBaseline(f1, h), p1);
-        c.drawText(big, w1 + gap, centerBaseline(f2, h), p2);
+        new Canvas(b).drawText(text, 0f, -fm.ascent, p);
         return b;
     }
 
     private static Bitmap metricBitmap(String label, String value, String unit,
                                        float sx, float density) {
-        float fsL = 13f * sx * density;
         float fsV = 30f * sx * density;
+        float fsL = fsV;
         float fsU = fsV * 0.56f;
         Paint pl = inkPaint(fsL);
         Paint pv = navyPaint(fsV);
@@ -607,9 +612,9 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         line.setColor(INK);
         line.setAlpha(Math.round(0.18f * 255f));
         line.setStrokeWidth(Math.max(1f, density));
-        Paint label = base(16f * sx * density, INK, true);
+        Paint label = base(27f * sx * density, INK, true);
         Paint temp = base(27f * sx * density, NAVY, true);
-        float iconSize = 18f * sx * density;
+        float iconSize = 27f * sx * density;
         for (int i = 0; i < 3; i++) {
             float y = i * rowH;
             c.drawLine(0f, y, iw, y, line);
@@ -796,20 +801,28 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
     static String tomorrowText(Context context, long now) {
         try {
-            Calendar cal = Calendar.getInstance();
-            cal.setTimeInMillis(now);
-            cal.add(Calendar.DAY_OF_MONTH, 1);
+            Calendar today = Calendar.getInstance();
+            today.setTimeInMillis(now);
             android.icu.util.ChineseCalendar lunar = new android.icu.util.ChineseCalendar();
-            String holiday = holidayOf(cal, lunar);
-            if (holiday != null) return holiday;
 
-            // vc493：明天无节日时，倒计时下一个真实节日，不伪造节日。
+            String todayHoliday = holidayOf(today, lunar);
+            if (todayHoliday != null) return "距离 " + todayHoliday + " 今天";
+
+            Calendar tomorrow = Calendar.getInstance();
+            tomorrow.setTimeInMillis(now);
+            tomorrow.add(Calendar.DAY_OF_MONTH, 1);
+            String tomorrowHoliday = holidayOf(tomorrow, lunar);
+            if (tomorrowHoliday != null) return "距离 " + tomorrowHoliday + " 明天";
+
+            // 今天和明天都不是节日时，显示距离下一个真实节日的天数；两天内隐藏天数。
             Calendar scan = Calendar.getInstance();
-            scan.setTimeInMillis(cal.getTimeInMillis());
-            for (int days = 1; days <= 400; days++) {
+            scan.setTimeInMillis(tomorrow.getTimeInMillis());
+            for (int days = 2; days <= 400; days++) {
                 scan.add(Calendar.DAY_OF_MONTH, 1);
                 String next = holidayOf(scan, lunar);
-                if (next != null) return "下一节日 " + next + " " + days + "天";
+                if (next == null) continue;
+                String when = days == 2 ? "后天" : days + "天";
+                return "距离 " + next + " " + when;
             }
             return "";
         } catch (Throwable t) {
