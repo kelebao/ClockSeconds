@@ -251,4 +251,6 @@ Codice sorgente di questo modulo: MIT © kelebao</string>
     <string name="settings_battery_test_hint_off">Stato spento: non viene eseguito alcun test.</string>
     <string name="settings_battery_test_hint_idle">Misura il consumo della funzione di tinta in sé. Mantieni lo schermo acceso, non fare nulla, scollega la carica USB e lascia riposare circa 60 minuti (30 min tintate + 30 min non tintate).</string>
     <string name="settings_battery_test_hint_usage">Misura il consumo in uso quotidiano. Utilizza lo schermo come sempre (trascina la tendina delle notifiche, cambia app), scollega la carica USB e tienilo attivo 2–4 ore; più le azioni sono tipiche, meglio è.</string>
+    <string name="coast_ticket_label">Biglietto costiero</string>
+    <string name="coast_ticket_desc">Widget orologio meteo in stile biglietto</string>
 </resources>

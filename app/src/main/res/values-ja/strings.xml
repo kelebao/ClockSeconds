@@ -251,4 +251,6 @@
     <string name="settings_battery_test_hint_off">オフの状態ではテストは実行されません。</string>
     <string name="settings_battery_test_hint_idle">着色機能自体の消費を測ります。画面を起動のままにし、操作せず、USB 充電を切って約 60 分放置します（着色 30 分 + 無着色 30 分）。</string>
     <string name="settings_battery_test_hint_usage">日常使用時の消費を測ります。普段通り画面を操作し（通知パネルの引き下げ、アプリ切替など）、USB 充電を切って 2〜4 時間動かしてください。普段らしければよいです。</string>
+    <string name="coast_ticket_label">海岸チケット</string>
+    <string name="coast_ticket_desc">チケット風の天気時計ウィジェット</string>
 </resources>

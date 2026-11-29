@@ -251,4 +251,6 @@ Kode sumber modul ini: MIT © kelebao</string>
     <string name="settings_battery_test_hint_off">Status mati: tidak ada tes yang dijalankan.</string>
     <string name="settings_battery_test_hint_idle">Mengukur konsumsi daya fitur pewarnaan itu sendiri. Jaga layar menyala, jangan lakukan apa pun, cabut pengisian USB lalu biarkan sekitar 60 menit (30 menit pewarnaan + 30 menit tanpa pewarnaan).</string>
     <string name="settings_battery_test_hint_usage">Mengukur konsumsi dalam pemakaian sehari-hari. Operasikan layar seperti biasa (tarik panel notifikasi, ganti aplikasi), cabut pengisian USB lalu jalankan selama 2–4 jam; makin mirip kebiasaan, makin baik.</string>
+    <string name="coast_ticket_label">Tiket Pesisir</string>
+    <string name="coast_ticket_desc">Widget jam cuaca bergaya tiket</string>
 </resources>

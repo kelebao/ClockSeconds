@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 副券：竖直渐变 #FEFAEC → #FDF8E6 → #FBF2DB，右侧圆角 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:topRightRadius="14dp" android:bottomRightRadius="14dp" />
+    <gradient
+        android:angle="270"
+        android:startColor="#FEFAEC"
+        android:centerColor="#FDF8E6"
+        android:endColor="#FBF2DB"
+        android:type="linear" />
+</shape>

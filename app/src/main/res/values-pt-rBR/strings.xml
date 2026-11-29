@@ -251,4 +251,6 @@ Código-fonte deste módulo: MIT © kelebao</string>
     <string name="settings_battery_test_hint_off">Estado desligado: nenhum teste é realizado.</string>
     <string name="settings_battery_test_hint_idle">Mede o consumo da função de coloração em si. Mantenha a tela acesa, não faça nada, desconecte a carga USB e deixe descansar por cerca de 60 minutos (30 min colorida + 30 min sem coloração).</string>
     <string name="settings_battery_test_hint_usage">Mede o consumo no uso cotidiano. Use a tela como sempre (puxar o painel de notificações, trocar apps), desconecte a carga USB e mantenha rodando 2–4 horas; quanto mais típicas as ações, melhor.</string>
+    <string name="coast_ticket_label">Bilhete costeiro</string>
+    <string name="coast_ticket_desc">Widget de relógio do tempo estilo bilhete</string>
 </resources>

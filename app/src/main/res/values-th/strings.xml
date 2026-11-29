@@ -251,4 +251,6 @@
     <string name="settings_battery_test_hint_off">สถานะปิด: ไม่ทำการทดสอบใด ๆ</string>
     <string name="settings_battery_test_hint_idle">วัดการใช้พลังงานของฟังก์ชันระบายสีเอง เปิดหน้าจอไว้ ไม่ต้องทำอะไร ถอดการชาร์จ USB แล้วปล่อยทิ้งประมาณ 60 นาที (ระบายสี 30 นาที + ไม่ระบายสี 30 นาที)</string>
     <string name="settings_battery_test_hint_usage">วัดการใช้พลังงานขณะใช้งานปกติ ใช้หน้าจอตามปกติ (ดึงแถบการแจ้งเตือน สลับแอป) ถอดการชาร์จ USB แล้วให้ทำงาน 2–4 ชั่วโมง ยิ่งใกล้พฤติกรรมปกติยิ่งดี</string>
+    <string name="coast_ticket_label">ตั๋วชายทะเล</string>
+    <string name="coast_ticket_desc">วิดเจ็ตนาฬิกาสภาพอากาศสไตล์ตั๋ว</string>
 </resources>

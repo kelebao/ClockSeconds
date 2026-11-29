@@ -251,4 +251,6 @@ Bu modülün kaynak kodu: MIT © kelebao</string>
     <string name="settings_battery_test_hint_off">Kapı durum: hiçbir test yapılmaz.</string>
     <string name="settings_battery_test_hint_idle">Renklendirme özelliğinlerin enerjisini ölçer. Ekranı açık bırakın, hiç işlem yapmayın, USB şarjını kesip yaklaşık 60 dakika bekletin (30 dk renkli + 30 dk renksiz).</string>
     <string name="settings_battery_test_hint_usage">Günlük kullanımdaki enerjiyi ölçer. Ekrana alıştığınız gibi kullanım yapın (bildirim paneli çekme, uygulama değiştirme), USB şarjını kesip 2–4 saat çalıştırın; eylemleriniz ne kadar tipikse o kadar iyi.</string>
+    <string name="coast_ticket_label">Kıyı Bileti</string>
+    <string name="coast_ticket_desc">Bilet tarzı hava durumu saat widget</string>
 </resources>

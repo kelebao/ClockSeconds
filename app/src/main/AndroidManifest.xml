@@ -128,6 +128,22 @@
                 android:resource="@xml/weather_clock_widget_info" />
         </receiver>
 
+        <!-- vc483 桌面海岸票组件：票券造型的天气时钟，用户在桌面长按从组件选择器添加 -->
+        <receiver
+            android:name=".widget.CoastTicketWidgetProvider"
+            android:exported="false"
+            android:label="@string/coast_ticket_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.USER_UNLOCKED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/coast_ticket_widget_info" />
+        </receiver>
+
         <service
             android:name=".widget.DesktopClockWidgetService"
             android:exported="false"

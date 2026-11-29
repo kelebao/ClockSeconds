@@ -39,7 +39,7 @@ public final class WeatherFetcher {
     private static final int TIMEOUT_MS = 8000;
     private static final String FORECAST =
             "https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
-                    + "&current=temperature_2m,relative_humidity_2m,weather_code"
+                    + "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
                     + "&hourly=temperature_2m&forecast_days=2&timezone=auto";
     private static final String AIR =
             "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%s&longitude=%s"
@@ -202,6 +202,8 @@ public final class WeatherFetcher {
             out.put("temp", current.optDouble("temperature_2m", Double.NaN));
             out.put("humidity", current.optInt("relative_humidity_2m", -1));
             out.put("code", current.optInt("weather_code", -1));
+            // vc483：海岸票组件要显示风速；Open-Meteo 的 current.wind_speed_10m 单位是 km/h
+            out.put("wind", current.optDouble("wind_speed_10m", -1));
         }
         out.put("pm25", -1.0);
         if (air != null) {
