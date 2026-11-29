@@ -27,6 +27,7 @@ import android.widget.RemoteViews;
 import android.widget.TextView;
 
 import io.github.kelebao.colorosclockseconds.BuildConfig;
+import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
 import io.github.kelebao.colorosclockseconds.GradientTextSpan;
 import io.github.kelebao.colorosclockseconds.R;
 import io.github.kelebao.colorosclockseconds.settings.WeatherWidgetActivity;
@@ -506,6 +507,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     private static volatile long sLastFrameKb = -1;
     private static volatile int sLastFrameOver1m = -1;
     private static volatile boolean sLastFrameDrawnOk;
+    /** vc480：上次打印的颜色签名，只在颜色变化时打一行，避免每秒刷日志。 */
+    private static volatile String sLastColorSig;
 
     private static void wlog(String msg) {
         if (BuildConfig.ENABLE_DIAGNOSTICS) {
@@ -581,6 +584,22 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         float density = context.getResources().getDisplayMetrics().density;
         float scale = Math.max(0.75f, Math.min(1.45f, widthDp / 320f));
         DesktopClockWidgetProvider.Look look = DesktopClockWidgetProvider.buildLook(context);
+        // vc480：把组件实际采用的最终色打进诊断，色差问题不再靠肉眼/截图判断。
+        // 蓝色端应打印 ffff8282（旧的一刀切实现是 ffffb7b7）。
+        if (BuildConfig.ENABLE_DIAGNOSTICS) {
+            int probeEnd = look.gradient ? look.stops[look.stops.length - 1]
+                    : (look.mono != null && look.mono.length > 0 ? look.mono[0] : 0xFFFFFFFF);
+            int probeStart = look.gradient && look.stops.length > 0
+                    ? look.stops[0] : probeEnd;
+            String colorSig = (look.gradient ? "grad" : "mono")
+                    + " start=" + Integer.toHexString(readable(probeStart))
+                    + " end=" + Integer.toHexString(readable(probeEnd))
+                    + " card=" + Integer.toHexString(CARD_REF_COLOR);
+            if (!colorSig.equals(sLastColorSig)) {
+                sLastColorSig = colorSig;
+                wlog("SIC-WIDGET-COLOR " + colorSig);
+            }
+        }
 
         long now = System.currentTimeMillis();
         Date date = new Date(now);
@@ -725,16 +744,19 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         return new int[]{Math.max(240, w), Math.max(110, h)};
     }
 
-    /** 与状态栏同色带；深紫卡片上过暗的颜色提亮，保证在目标视口可读。 */
+    /** 天气卡片渐变中位色（#241D63→#6D3FBE 的中点），作为对比度校正的基准底。 */
+    private static final int CARD_REF_COLOR = 0xFF3B2A91;
+
+    /**
+     * vc480：与状态栏共用同一套 WCAG 校正，只把基准底从「纯黑」换成卡片中位色。
+     *
+     * <p>旧实现按固定亮度一刀切（&lt;0.55 就推到 0.75），把纯蓝 #0000FF 推成
+     * #B7B7FF——对卡片 5.83:1，远超 3:1 的需要，表现为组件数字发白、与状态栏
+     * 不同色。改用 {@link ClockSecondsConfig#adaptColorAgainst} 后只提到刚好达标：
+     * 同一条蓝色得到 #8282FF（3.42:1），黄绿端亮度本就够、保持原样。</p>
+     */
     private static int readable(int color) {
-        int r = Color.red(color), g = Color.green(color), b = Color.blue(color);
-        float lum = (0.299f * r + 0.587f * g + 0.114f * b) / 255f;
-        if (lum >= 0.55f) return color;
-        float k = (0.75f - lum) / (1f - lum);
-        return Color.rgb(
-                Math.round(r + (255 - r) * k),
-                Math.round(g + (255 - g) * k),
-                Math.round(b + (255 - b) * k));
+        return ClockSecondsConfig.adaptColorAgainst(color, CARD_REF_COLOR, 3.0f);
     }
 
     private static Bitmap textBitmap(Context context, String text, float sizePx,

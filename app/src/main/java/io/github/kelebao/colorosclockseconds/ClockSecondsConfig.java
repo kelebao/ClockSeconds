@@ -760,9 +760,26 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
      * 逐步靠近到达标。颜色会变，但保证在撞色页面上看得清——纯计算、零额外线程/唤醒。</p>
      */
     public static int adaptColorForBackground(int color, int systemTextColor) {
-        final boolean lightBackground = Color.luminance(systemTextColor) < 0.5f;
-        final float bgL = lightBackground ? 1.0f : 0.0f; // 浅底≈白(1.0)、深底≈黑(0.0)
-        final float minContrast = 3.0f;                  // 状态栏大字标准
+        final boolean lightBackground = relativeLuminance(systemTextColor) < 0.5f;
+        // 浅底≈纯白(1.0)、深底≈纯黑(0.0)
+        return adaptColorAgainst(color, lightBackground ? 0xFFFFFFFF : 0xFF000000, 3.0f);
+    }
+
+    /**
+     * 按**任意指定背景色**做 WCAG 对比度校正（vc480）。
+     *
+     * <p>天气组件卡片是深紫渐变（#241D63→#6D3FBE），既非纯黑也非纯白，套不了
+     * {@link #adaptColorForBackground} 的黑白近似。此前组件自己另写了一份
+     * 「亮度&lt;0.55 就推到 0.75」的一刀切提亮，把纯蓝 #0000FF 推成 #B7B7FF
+     * （对卡片 5.83:1，远超 3:1 的需要），表现为组件数字发白、与状态栏不同色。
+     * 这里以卡片中位色为基准跑同一套迭代：只提到刚好达标，色相与饱和度尽量保留。</p>
+     *
+     * <p>纯位运算实现，不依赖 android.graphics.Color，可直接在 JVM 单测。</p>
+     */
+    public static int adaptColorAgainst(int color, int background, float minContrast) {
+        final float bgL = relativeLuminance(background);
+        final boolean lightBackground = bgL >= 0.5f;
+        final int alpha = color & 0xFF000000;
         int c = color;
         for (int i = 0; i < 40; i++) {
             final float l = relativeLuminance(c);
@@ -770,7 +787,7 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
             if (contrast >= minContrast) {
                 break;
             }
-            int r = Color.red(c), g = Color.green(c), b = Color.blue(c);
+            int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
             if (lightBackground) {
                 r = (int) (r * 0.92f);
                 g = (int) (g * 0.92f);
@@ -780,7 +797,7 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
                 g = (int) (g + (255 - g) * 0.10f);
                 b = (int) (b + (255 - b) * 0.10f);
             }
-            final int next = Color.argb(Color.alpha(color), r, g, b);
+            final int next = alpha | (r << 16) | (g << 8) | b;
             if (next == c) {
                 break;
             }
@@ -789,11 +806,11 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         return c;
     }
 
-    /** WCAG 相对亮度（sRGB 线性化，0..1）。 */
-    private static float relativeLuminance(int color) {
-        return 0.2126f * wcagChannel(Color.red(color))
-                + 0.7152f * wcagChannel(Color.green(color))
-                + 0.0722f * wcagChannel(Color.blue(color));
+    /** WCAG 相对亮度（sRGB 线性化，0..1）。纯位运算，不依赖 android.graphics.Color。 */
+    public static float relativeLuminance(int color) {
+        return 0.2126f * wcagChannel((color >> 16) & 0xFF)
+                + 0.7152f * wcagChannel((color >> 8) & 0xFF)
+                + 0.0722f * wcagChannel(color & 0xFF);
     }
 
     private static float wcagChannel(int v) {

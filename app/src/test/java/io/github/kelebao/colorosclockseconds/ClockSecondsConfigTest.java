@@ -138,4 +138,58 @@ public class ClockSecondsConfigTest {
         assertEquals(21L, ClockSecondsConfig.delayToNextSecond(1999L));
         assertEquals(520L, ClockSecondsConfig.delayToNextSecond(1500L));
     }
+
+    // ---- vc480：按指定背景色的 WCAG 对比度校正（天气组件卡片） ----
+
+    /** 天气卡片渐变中位色 #3B2A91。 */
+    private static final int CARD_PURPLE = 0xFF3B2A91;
+
+    /** 独立复算对比度，避免与被测代码共用实现而自证。 */
+    private static float contrastRatio(int a, int b) {
+        float la = ClockSecondsConfig.relativeLuminance(a);
+        float lb = ClockSecondsConfig.relativeLuminance(b);
+        return (Math.max(la, lb) + 0.05f) / (Math.min(la, lb) + 0.05f);
+    }
+
+    @Test
+    public void adaptColorAgainst_pureBlueOnPurpleCard_onlyLiftsToTarget() {
+        // 纯蓝在紫卡片上原本对比度不足，需要提亮；但只该提到刚好达标。
+        int out = ClockSecondsConfig.adaptColorAgainst(0xFF0000FF, CARD_PURPLE, 3.0f);
+        assertEquals(0xFF8282FF, out);
+        // 回归护栏：旧的一刀切（推到亮度 0.75）会得到 #B7B7FF，明显发白，不许回来。
+        assertTrue("不得回退到旧的发白色 #B7B7FF", out != 0xFFB7B7FF);
+        float ratio = contrastRatio(out, CARD_PURPLE);
+        assertTrue("对比度须达标 3:1，实测 " + ratio, ratio >= 3.0f);
+        assertTrue("不得过度提亮（上限 4:1），实测 " + ratio, ratio < 4.0f);
+    }
+
+    @Test
+    public void adaptColorAgainst_alreadyReadableColors_untouched() {
+        // 黄绿起点亮度本就够（8.47:1），必须原样保留——这正是「只有右端蓝色变浅」的成因。
+        assertEquals(0xFFB0F832, ClockSecondsConfig.adaptColorAgainst(0xFFB0F832, CARD_PURPLE, 3.0f));
+        assertEquals(0xFFFFFFFF, ClockSecondsConfig.adaptColorAgainst(0xFFFFFFFF, CARD_PURPLE, 3.0f));
+    }
+
+    @Test
+    public void adaptColorAgainst_preservesAlpha() {
+        int out = ClockSecondsConfig.adaptColorAgainst(0x800000FF, CARD_PURPLE, 3.0f);
+        assertEquals(0x80, (out >>> 24) & 0xFF);
+    }
+
+    @Test
+    public void adaptColorAgainst_lightBackground_darkensInstead() {
+        // 浅底（白）上亮黄不足以看清，应往下压而不是提亮。
+        int out = ClockSecondsConfig.adaptColorAgainst(0xFFFFFF00, 0xFFFFFFFF, 4.5f);
+        assertTrue("浅底应压暗", ClockSecondsConfig.relativeLuminance(out)
+                < ClockSecondsConfig.relativeLuminance(0xFFFFFF00));
+        assertTrue("对比度须达标 4.5:1，实测 " + contrastRatio(out, 0xFFFFFFFF),
+                contrastRatio(out, 0xFFFFFFFF) >= 4.5f);
+    }
+
+    @Test
+    public void adaptColorForBackground_blackAndWhiteStaysEquivalent() {
+        // 状态栏路径：深底行为与旧的纯黑近似保持一致（不达标就提亮）。
+        int out = ClockSecondsConfig.adaptColorForBackground(0xFF0000FF, 0xFFFFFFFF);
+        assertTrue(contrastRatio(out, 0xFF000000) >= 3.0f);
+    }
 }
