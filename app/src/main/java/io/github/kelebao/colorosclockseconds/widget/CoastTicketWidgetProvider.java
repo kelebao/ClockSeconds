@@ -247,13 +247,13 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         Bitmap sun = put("v489|stubicon|" + sx + "|" + iconKind,
                 stubIconBitmap(iconKind, Math.round(70f * sx * density), density));
         v.setImageViewBitmap(R.id.coast_sun, sun);
-        marginTop(v, R.id.coast_sun, 38f * sy);
+        marginTop(v, R.id.coast_sun, 19f * sy);
 
         Bitmap st = put("v489|stubtemp|" + sx + "|" + tempText + cond,
                 stubTempBitmap(tempText, cond, sx, density));
         v.setImageViewBitmap(R.id.coast_stubtemp, st);
         v.setContentDescription(R.id.coast_stubtemp, tempText + " " + cond);
-        marginTop(v, R.id.coast_stubtemp, 104f * sy);
+        marginTop(v, R.id.coast_stubtemp, 85f * sy);
 
         JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
         int hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
@@ -265,7 +265,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         Bitmap barcode = put("v489|barcode|" + sx + "|" + sy,
                 barcodeBitmap(Math.round(74f * sx * density), Math.round(24f * sy * density)));
         v.setImageViewBitmap(R.id.coast_barcode, barcode);
-        marginTop(v, R.id.coast_barcode, 252f * sy);
+        marginTop(v, R.id.coast_barcode, 260f * sy);
 
         Bitmap perf = put("v489|perf|" + sx + "|" + sy,
                 perforationBitmap(Math.round(259f * sy * density), sx, sy, density));
@@ -405,6 +405,12 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     }
 
     private static Bitmap festBitmap(String tomorrow, float sx, float sy, float density) {
+        String small = "明日";
+        String big = tomorrow;
+        if (tomorrow.startsWith("下一节日 ")) {
+            small = "下一节日";
+            big = tomorrow.substring(tomorrow.indexOf(' ') + 1);
+        }
         float fs1 = 14f * sx * density;
         float fs2 = 29f * sx * density;
         Paint p1 = navyPaint(fs1);
@@ -412,16 +418,16 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         p1.setLetterSpacing(0.10f);
         p2.setLetterSpacing(0.06f);
         float gap = 9f * sx * density;
-        float w1 = p1.measureText("明日");
-        float w2 = p2.measureText(tomorrow);
+        float w1 = p1.measureText(small);
+        float w2 = p2.measureText(big);
         Paint.FontMetrics f1 = p1.getFontMetrics(), f2 = p2.getFontMetrics();
         int w = Math.max(2, (int) Math.ceil(w1 + gap + w2) + 2);
         int h = Math.max(2, (int) Math.ceil(Math.max(f1.descent - f1.ascent,
                 f2.descent - f2.ascent)));
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
-        c.drawText("明日", 0f, centerBaseline(f1, h), p1);
-        c.drawText(tomorrow, w1 + gap, centerBaseline(f2, h), p2);
+        c.drawText(small, 0f, centerBaseline(f1, h), p1);
+        c.drawText(big, w1 + gap, centerBaseline(f2, h), p2);
         return b;
     }
 
@@ -625,16 +631,16 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     private static Bitmap hourlyRowsBitmap(JSONArray hourly, int hourNow,
                                            float sx, float sy, float density) {
         int iw = Math.max(16, Math.round((STUB_W - 28f) * sx * density));
-        int rowH = Math.max(12, Math.round(33f * sy * density));
+        int rowH = Math.max(12, Math.round(36f * sy * density));
         Bitmap b = Bitmap.createBitmap(iw, rowH * 3, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
         line.setColor(INK);
         line.setAlpha(Math.round(0.18f * 255f));
         line.setStrokeWidth(Math.max(1f, density));
-        Paint label = base(14f * sx * density, INK, true);
-        Paint temp = base(24f * sx * density, NAVY, true);
-        float iconSize = 16f * sx * density;
+        Paint label = base(16f * sx * density, INK, true);
+        Paint temp = base(27f * sx * density, NAVY, true);
+        float iconSize = 18f * sx * density;
         for (int i = 0; i < 3; i++) {
             float y = i * rowH;
             c.drawLine(0f, y, iw, y, line);
@@ -824,21 +830,33 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
             Calendar cal = Calendar.getInstance();
             cal.setTimeInMillis(now);
             cal.add(Calendar.DAY_OF_MONTH, 1);
-            int month = cal.get(Calendar.MONTH) + 1;
-            int day = cal.get(Calendar.DAY_OF_MONTH);
-            int dow = cal.get(Calendar.DAY_OF_WEEK);
             android.icu.util.ChineseCalendar lunar = new android.icu.util.ChineseCalendar();
-            lunar.setTimeInMillis(cal.getTimeInMillis());
-            int lm = lunar.get(android.icu.util.ChineseCalendar.MONTH) + 1;
-            int ld = lunar.get(android.icu.util.ChineseCalendar.DAY_OF_MONTH);
-            boolean leap = lunar.get(android.icu.util.ChineseCalendar.IS_LEAP_MONTH) != 0;
-            String t = HolidayCalendar.tomorrowText(month, day, dow, lm, ld, leap);
-            if (t == null || t.isEmpty()) return "";
-            boolean isHoliday = HolidayCalendar.of(month, day, dow, lm, ld, leap) != null;
-            return isHoliday ? t : "农历" + t;
+            String holiday = holidayOf(cal, lunar);
+            if (holiday != null) return holiday;
+
+            // vc493：明天无节日时，倒计时下一个真实节日，不伪造节日。
+            Calendar scan = Calendar.getInstance();
+            scan.setTimeInMillis(cal.getTimeInMillis());
+            for (int days = 1; days <= 400; days++) {
+                scan.add(Calendar.DAY_OF_MONTH, 1);
+                String next = holidayOf(scan, lunar);
+                if (next != null) return "下一节日 " + next + " " + days + "天";
+            }
+            return "";
         } catch (Throwable t) {
             return "";
         }
+    }
+
+    private static String holidayOf(Calendar cal, android.icu.util.ChineseCalendar lunar) {
+        int month = cal.get(Calendar.MONTH) + 1;
+        int day = cal.get(Calendar.DAY_OF_MONTH);
+        int dow = cal.get(Calendar.DAY_OF_WEEK);
+        lunar.setTimeInMillis(cal.getTimeInMillis());
+        int lm = lunar.get(android.icu.util.ChineseCalendar.MONTH) + 1;
+        int ld = lunar.get(android.icu.util.ChineseCalendar.DAY_OF_MONTH);
+        boolean leap = lunar.get(android.icu.util.ChineseCalendar.IS_LEAP_MONTH) != 0;
+        return HolidayCalendar.of(month, day, dow, lm, ld, leap);
     }
 
     /** vc490：把票面画成位图，并在撕口位置真正挖透明孔，让桌面壁纸透出来。 */
