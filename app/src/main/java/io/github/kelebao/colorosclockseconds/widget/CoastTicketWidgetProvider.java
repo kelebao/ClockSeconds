@@ -196,7 +196,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         String dateText = new SimpleDateFormat("yyyy.MM.dd", Locale.US).format(d)
                 + " " + new SimpleDateFormat("EEE", Locale.getDefault()).format(d);
         Bitmap date = put("v489|date|" + sx + "|" + lookSig + "|" + dateText,
-                lookTextBitmap(context, dateText, 28f * sx * density, look, 0.02f));
+                lookTextBitmap(context, dateText, 35f * sx * density, look, 0.02f));
         v.setImageViewBitmap(R.id.coast_date, date);
         v.setContentDescription(R.id.coast_date, dateText);
         place(v, R.id.coast_date, 43f * sx, 181f * sy);
@@ -205,19 +205,19 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         Bitmap tmr = put("v489|fest|" + sx + "|" + tomorrow,
                 festBitmap(tomorrow, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_tomorrow, tmr);
-        place(v, R.id.coast_tomorrow, 271f * sx, 180f * sy);
+        place(v, R.id.coast_tomorrow, 310f * sx, 180f * sy);
 
         int humidity = cache == null ? -1 : cache.optInt("humidity", -1);
         double wind = cache == null ? -1 : cache.optDouble("wind", -1);
         Bitmap m1 = put("v489|m1|" + sx + "|" + humidity,
-                metricBitmap("湿度", humidity >= 0 ? String.valueOf(humidity) : "--",
+                metricBitmap("湿度·", humidity >= 0 ? String.valueOf(humidity) : "--",
                         "%", sx, density));
         v.setImageViewBitmap(R.id.coast_m1, m1);
         place(v, R.id.coast_m1, 43f * sx, 224f * sy);
         String windText = wind >= 0
                 ? String.format(Locale.US, "%.1f", wind / 3.6d) : "--";
         Bitmap m2 = put("v489|m2|" + sx + "|" + windText,
-                metricBitmap("风速", windText, "m/s", sx, density));
+                metricBitmap("风速·", windText, "m/s", sx, density));
         v.setImageViewBitmap(R.id.coast_m2, m2);
         place(v, R.id.coast_m2, 271f * sx, 224f * sy);
 
@@ -231,9 +231,9 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         v.setImageViewBitmap(R.id.coast_wave1, wave);
         v.setImageViewBitmap(R.id.coast_wave2, wave);
         v.setImageViewBitmap(R.id.coast_wave3, wave);
-        place(v, R.id.coast_wave1, 478f * sx, 190f * sy);
-        place(v, R.id.coast_wave2, 392f * sx, 213f * sy);
-        place(v, R.id.coast_wave3, 366f * sx, 237f * sy);
+        place(v, R.id.coast_wave1, 503f * sx, 246f * sy);
+        place(v, R.id.coast_wave2, 466f * sx, 261f * sy);
+        place(v, R.id.coast_wave3, 440f * sx, 275f * sy);
 
         Bitmap beach = put("v489|beach|" + sx + "|" + sy,
                 beachBitmap(Math.round(PANEL_W * sx * density), Math.round(100f * sy * density)));
@@ -373,6 +373,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
                                          float letterSpacing) {
         Paint p = lookPaint(context, text, px, look);
         p.setLetterSpacing(letterSpacing);
+        p.setTextScaleX(0.58f);
         return textBitmap(text, px, p, letterSpacing);
     }
 
@@ -389,12 +390,12 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     }
 
     private static Bitmap badgeBitmap(String text, float sx, float sy, float density) {
-        float fs = 18f * sx * density;
+        float fs = 36f * sx * density;
         Paint p = base(fs, NAVY, true);
         p.setLetterSpacing(0.12f);
         float pad = 12f * sx * density;
         int w = Math.max(2, (int) Math.ceil(p.measureText(text) + pad * 2f));
-        int h = Math.max(8, Math.round(34f * sy * density));
+        int h = Math.max(8, Math.round(44f * sy * density));
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -411,13 +412,15 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
             small = "下一节日";
             big = tomorrow.substring(tomorrow.indexOf(' ') + 1);
         }
-        float fs1 = 14f * sx * density;
-        float fs2 = 29f * sx * density;
+        float fs1 = 35f * sx * density;
+        float fs2 = 35f * sx * density;
         Paint p1 = navyPaint(fs1);
         Paint p2 = navyPaint(fs2);
-        p1.setLetterSpacing(0.10f);
-        p2.setLetterSpacing(0.06f);
-        float gap = 9f * sx * density;
+        p1.setLetterSpacing(0.04f);
+        p2.setLetterSpacing(0.02f);
+        p1.setTextScaleX(0.50f);
+        p2.setTextScaleX(0.50f);
+        float gap = 5f * sx * density;
         float w1 = p1.measureText(small);
         float w2 = p2.measureText(big);
         Paint.FontMetrics f1 = p1.getFontMetrics(), f2 = p2.getFontMetrics();
@@ -433,12 +436,14 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
     private static Bitmap metricBitmap(String label, String value, String unit,
                                        float sx, float density) {
-        float fsL = 13f * sx * density;
-        float fsV = 30f * sx * density;
+        float fsL = 35f * sx * density;
+        float fsV = 35f * sx * density;
         float fsU = fsV * 0.56f;
         Paint pl = inkPaint(fsL);
         Paint pv = navyPaint(fsV);
         Paint pu = base(fsU, INK2, false);
+        pl.setTextScaleX(0.70f);
+        pv.setTextScaleX(0.70f);
         pu.setAlpha(180);
         float gap = 7f * sx * density;
         Paint.FontMetrics fl = pl.getFontMetrics(), fv = pv.getFontMetrics();
@@ -638,13 +643,15 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         line.setColor(INK);
         line.setAlpha(Math.round(0.18f * 255f));
         line.setStrokeWidth(Math.max(1f, density));
-        Paint label = base(16f * sx * density, INK, true);
-        Paint temp = base(27f * sx * density, NAVY, true);
-        float iconSize = 18f * sx * density;
+        Paint label = base(35f * sx * density, INK, true);
+        Paint temp = base(35f * sx * density, NAVY, true);
+        label.setTextScaleX(0.55f);
+        temp.setTextScaleX(0.60f);
+        float iconSize = 35f * sx * density;
         for (int i = 0; i < 3; i++) {
             float y = i * rowH;
             c.drawLine(0f, y, iw, y, line);
-            String l = ((hourNow + 1 + i) % 24) + " 时";
+            String l = ((hourNow + 1 + i) % 24) + "时";
             String t = "--°";
             if (hourly != null && hourly.length() > i + 1) {
                 t = Math.round(hourly.optDouble(i + 1, Double.NaN)) + "°";
@@ -652,11 +659,11 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
             Paint.FontMetrics fl = label.getFontMetrics(), ft = temp.getFontMetrics();
             c.drawText(l, 0f, y + centerBaseline(fl, rowH), label);
             float tw = temp.measureText(t);
-            float ix = iw - tw - iconSize - 7f * sx * density;
+            float ix = iw - tw - iconSize - 3f * sx * density;
             int hour = (hourNow + 1 + i) % 24;
             Bitmap icon = smallWeatherIcon(hour < 6 || hour >= 18, iconSize, density);
             c.drawBitmap(icon, ix, y + (rowH - icon.getHeight()) / 2f, null);
-            c.drawText(t, ix + iconSize + 7f * sx * density,
+            c.drawText(t, ix + iconSize + 3f * sx * density,
                     y + centerBaseline(ft, rowH), temp);
         }
         return b;
