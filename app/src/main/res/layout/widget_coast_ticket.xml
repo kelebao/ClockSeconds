@@ -1,246 +1,210 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- vc483 海岸票组件。全部元素由代码绘制成位图，本布局只负责摆放与背景。
-     票券比例照设计稿：724 宽 = 557 主券 + 2 撕口 + 167 副券。 -->
+<!-- vc489 海岸票：按 orig-layout/v5a.html 的绝对坐标摆放；无外圈纸底。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/coast_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/coast_ticket_paper"
+    android:background="@android:color/transparent"
     android:clipChildren="false"
-    android:clipToPadding="false"
-    android:padding="8dp">
+    android:clipToPadding="false">
 
     <LinearLayout
+        android:id="@+id/coast_row"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipChildren="false"
         android:orientation="horizontal">
 
-        <!-- 主券 -->
         <FrameLayout
             android:id="@+id/coast_main"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="557"
-            android:background="@drawable/coast_ticket_body">
-
-            <ImageView
-                android:id="@+id/coast_beach"
-                android:layout_width="match_parent"
-                android:layout_height="16dp"
-                android:layout_gravity="bottom"
-                android:contentDescription="@null"
-                android:scaleType="fitXY" />
-
-            <ImageView
-                android:id="@+id/coast_lighthouse"
-                android:layout_width="46dp"
-                android:layout_height="54dp"
-                android:layout_gravity="top|end"
-                android:layout_marginTop="6dp"
-                android:layout_marginEnd="8dp"
-                android:contentDescription="@null"
-                android:scaleType="fitCenter" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="vertical"
-                android:paddingStart="12dp"
-                android:paddingTop="9dp"
-                android:paddingEnd="12dp"
-                android:paddingBottom="20dp">
-
-                <ImageView
-                    android:id="@+id/coast_badge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:contentDescription="@null"
-                    android:scaleType="fitStart" />
-
-                <ImageView
-                    android:id="@+id/coast_clock"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="5dp"
-                    android:contentDescription="@null"
-                    android:scaleType="fitStart" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <ImageView
-                        android:id="@+id/coast_date"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:contentDescription="@null"
-                        android:scaleType="fitStart" />
-
-                    <ImageView
-                        android:layout_width="0dp"
-                        android:layout_height="1dp"
-                        android:layout_weight="1" />
-
-                    <ImageView
-                        android:id="@+id/coast_tomorrow"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:contentDescription="@null"
-                        android:scaleType="fitEnd" />
-                </LinearLayout>
-
-                <ImageView
-                    android:layout_width="1dp"
-                    android:layout_height="0dp"
-                    android:layout_weight="1" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:gravity="bottom"
-                    android:orientation="horizontal">
-
-                    <ImageView
-                        android:id="@+id/coast_m1"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:contentDescription="@null"
-                        android:scaleType="fitStart" />
-
-                    <ImageView
-                        android:id="@+id/coast_m2"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:contentDescription="@null"
-                        android:scaleType="fitStart" />
-
-                    <ImageView
-                        android:layout_width="0dp"
-                        android:layout_height="1dp"
-                        android:layout_weight="1"
-                        android:contentDescription="@null"
-                        android:scaleType="fitXY" />
-
-                    <ImageView
-                        android:id="@+id/coast_waves"
-                        android:layout_width="72dp"
-                        android:layout_height="12dp"
-                        android:contentDescription="@null"
-                        android:scaleType="fitEnd" />
-                </LinearLayout>
-            </LinearLayout>
-        </FrameLayout>
-
-        <!-- 撕口：2dp 窄带，缺口允许溢出 -->
-        <FrameLayout
-            android:id="@+id/coast_sep"
-            android:layout_width="2dp"
-            android:layout_height="match_parent"
+            android:layout_weight="559"
+            android:background="@drawable/coast_ticket_body"
             android:clipChildren="false">
 
             <ImageView
-                android:id="@+id/coast_perf"
-                android:layout_width="2dp"
-                android:layout_height="match_parent"
-                android:layout_gravity="center_horizontal"
+                android:id="@+id/coast_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_marginStart="19dp"
+                android:layout_marginTop="15dp"
+                android:contentDescription="@null"
+                android:scaleType="fitStart" />
+
+            <ImageView
+                android:id="@+id/coast_clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_marginStart="18dp"
+                android:layout_marginTop="39dp"
+                android:contentDescription="@null"
+                android:scaleType="fitStart" />
+
+            <ImageView
+                android:id="@+id/coast_date"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_marginStart="21dp"
+                android:layout_marginTop="101dp"
+                android:contentDescription="@null"
+                android:scaleType="fitStart" />
+
+            <ImageView
+                android:id="@+id/coast_tomorrow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_marginStart="130dp"
+                android:layout_marginTop="101dp"
+                android:contentDescription="@null"
+                android:scaleType="fitStart" />
+
+            <ImageView
+                android:id="@+id/coast_m1"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_marginStart="21dp"
+                android:layout_marginTop="125dp"
+                android:contentDescription="@null"
+                android:scaleType="fitStart" />
+
+            <ImageView
+                android:id="@+id/coast_m2"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_marginStart="130dp"
+                android:layout_marginTop="125dp"
+                android:contentDescription="@null"
+                android:scaleType="fitStart" />
+
+            <ImageView
+                android:id="@+id/coast_lighthouse"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_marginStart="203dp"
+                android:layout_marginTop="13dp"
+                android:contentDescription="@null"
+                android:scaleType="fitStart" />
+
+            <ImageView
+                android:id="@+id/coast_wave1"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_marginStart="228dp"
+                android:layout_marginTop="106dp"
+                android:contentDescription="@null"
+                android:scaleType="fitStart" />
+
+            <ImageView
+                android:id="@+id/coast_wave2"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_marginStart="187dp"
+                android:layout_marginTop="119dp"
+                android:contentDescription="@null"
+                android:scaleType="fitStart" />
+
+            <ImageView
+                android:id="@+id/coast_wave3"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_marginStart="175dp"
+                android:layout_marginTop="133dp"
+                android:contentDescription="@null"
+                android:scaleType="fitStart" />
+
+            <ImageView
+                android:id="@+id/coast_beach"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|start"
                 android:contentDescription="@null"
                 android:scaleType="fitXY" />
-
-            <!-- RemoteViews 不允许 android.view.View，缺口必须用 ImageView 承载 -->
-            <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_gravity="top|center_horizontal"
-                android:layout_marginTop="-10dp"
-                android:contentDescription="@null"
-                android:scaleType="fitXY"
-                android:src="@drawable/coast_ticket_notch" />
-
-            <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_gravity="bottom|center_horizontal"
-                android:layout_marginBottom="-10dp"
-                android:contentDescription="@null"
-                android:scaleType="fitXY"
-                android:src="@drawable/coast_ticket_notch" />
         </FrameLayout>
 
-        <!-- 副券 -->
         <FrameLayout
             android:id="@+id/coast_stub"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="167"
-            android:background="@drawable/coast_ticket_stub">
+            android:layout_weight="165"
+            android:background="@drawable/coast_ticket_stub"
+            android:clipChildren="false">
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:gravity="center_horizontal"
-                android:orientation="vertical"
-                android:paddingStart="6dp"
-                android:paddingTop="8dp"
-                android:paddingEnd="6dp"
-                android:paddingBottom="8dp">
+            <ImageView
+                android:id="@+id/coast_perf"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_marginTop="9dp"
+                android:contentDescription="@null"
+                android:scaleType="fitXY" />
 
-                <ImageView
-                    android:id="@+id/coast_sun"
-                    android:layout_width="14dp"
-                    android:layout_height="14dp"
-                    android:contentDescription="@null"
-                    android:scaleType="fitCenter" />
+            <ImageView
+                android:id="@+id/coast_sun"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|center_horizontal"
+                android:layout_marginTop="22dp"
+                android:contentDescription="@null"
+                android:scaleType="fitCenter" />
 
-                <ImageView
-                    android:id="@+id/coast_stubtemp"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:contentDescription="@null"
-                    android:scaleType="fitCenter" />
+            <ImageView
+                android:id="@+id/coast_stubtemp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|center_horizontal"
+                android:layout_marginTop="58dp"
+                android:contentDescription="@null"
+                android:scaleType="fitCenter" />
 
-                <ImageView
-                    android:id="@+id/coast_h1"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="7dp"
-                    android:contentDescription="@null"
-                    android:scaleType="fitCenter" />
+            <ImageView
+                android:id="@+id/coast_hours"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|center_horizontal"
+                android:layout_marginTop="83dp"
+                android:contentDescription="@null"
+                android:scaleType="fitStart" />
 
-                <ImageView
-                    android:id="@+id/coast_h2"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:contentDescription="@null"
-                    android:scaleType="fitCenter" />
-
-                <ImageView
-                    android:id="@+id/coast_h3"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:contentDescription="@null"
-                    android:scaleType="fitCenter" />
-
-                <ImageView
-                    android:layout_width="1dp"
-                    android:layout_height="0dp"
-                    android:layout_weight="1" />
-
-                <ImageView
-                    android:id="@+id/coast_barcode"
-                    android:layout_width="match_parent"
-                    android:layout_height="18dp"
-                    android:contentDescription="@null"
-                    android:scaleType="fitXY" />
-            </LinearLayout>
+            <ImageView
+                android:id="@+id/coast_barcode"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|center_horizontal"
+                android:layout_marginTop="138dp"
+                android:contentDescription="@null"
+                android:scaleType="fitXY" />
         </FrameLayout>
     </LinearLayout>
+
+    <!-- 缺口是票券上的纸色圆形，不是外圈背景 -->
+    <ImageView
+        android:id="@+id/coast_notch_top"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="261dp"
+        android:layout_marginTop="-7dp"
+        android:contentDescription="@null"
+        android:scaleType="fitXY" />
+
+    <ImageView
+        android:id="@+id/coast_notch_bottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="261dp"
+        android:layout_marginBottom="-7dp"
+        android:contentDescription="@null"
+        android:scaleType="fitXY" />
 </FrameLayout>

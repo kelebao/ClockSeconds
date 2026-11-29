@@ -7,22 +7,26 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Bundle;
+import android.util.Log;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.os.Build;
-import android.os.Bundle;
 import android.text.TextPaint;
-import android.util.Log;
+import android.util.TypedValue;
 import android.widget.RemoteViews;
 import android.widget.TextView;
 
+import io.github.kelebao.colorosclockseconds.BuildConfig;
 import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
 import io.github.kelebao.colorosclockseconds.GradientTextSpan;
+import io.github.kelebao.colorosclockseconds.R;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -33,16 +37,9 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 
-import io.github.kelebao.colorosclockseconds.BuildConfig;
-import io.github.kelebao.colorosclockseconds.R;
-
 /**
- * vc483 海岸票组件：票券造型的天气时钟。
- *
- * <p>设计源：deliverables/weather-widget-soft-ticket-v23/02-cn-src（画布 1152x540，
- * 票券 724x295 = 主券 557 + 撕口 + 副券 167，圆角 30，缺口半径 12）。
- * 本类把设计稿的 px 按 widthDp/724 等比换算成 dp，再乘密度画成位图；
- * 背景渐变与圆角交给 XML shape，位图只承载文字与线稿，整帧体积可控。</p>
+ * vc489 海岸票：按 deliverables/.../orig-layout/v5a.html + orig.css 的绝对坐标复刻。
+ * 用户明确保留的偏离：系统字体、时间/日期走状态栏 buildLook 渐变、秒数与主时间同色同尺寸。
  */
 public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
@@ -51,34 +48,34 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
             "io.github.kelebao.colorosclockseconds.widget.COAST_TICK";
     private static final int RC_TICK = 2401;
 
-    /* 设计稿取色 */
+    private static final float DESIGN_W = 724f;
+    private static final float DESIGN_H = 295f;
+    private static final float PANEL_W = 559f;
+    private static final float STUB_W = 165f;
+
     private static final int PAPER = 0xFFF1E4CB;
     private static final int NAVY = 0xFF182A44;
-    private static final int INK = 0xFF42525B;
+    private static final int INK = 0xFF3E4E58;
     private static final int INK2 = 0xFF5F727C;
     private static final int INK3 = 0xFF93A4AD;
-    private static final int CORAL = 0xFFC55440;
-    private static final int SAND = 0xFFF3DABC;
     private static final int BADGE = 0xFFC2D0D7;
+    private static final int SUN_FILL = 0xFFC2CFD4;
+    private static final int SAND = 0xFFF3DABC;
+    private static final int FOAM = 0xFFFCFAF3;
+    private static final int SHADOW = 0xFFE7C49C;
+    private static final int TICKET_REF_COLOR = 0xFFD9E4E7;
 
-    /** 位图缓存：按尺寸+内容签名复用，最多 24 张。 */
     private static final Object LOCK = new Object();
     private static final LinkedHashMap<String, Bitmap> CACHE =
             new LinkedHashMap<String, Bitmap>(16, 0.75f, true) {
                 @Override protected boolean removeEldestEntry(
                         java.util.Map.Entry<String, Bitmap> eldest) {
-                    return size() > 24;
+                    return size() > 32;
                 }
             };
 
-    private static volatile long sLastFrameKb = -1;
-    /** vc485：海岸票底色（浅蓝），用于把状态栏配色压到票面上仍看得清。 */
-    private static final int TICKET_REF_COLOR = 0xFFDFE9EC;
-
     private static void wlog(String msg) {
-        if (BuildConfig.ENABLE_DIAGNOSTICS) {
-            Log.i(TAG, msg);
-        }
+        if (BuildConfig.ENABLE_DIAGNOSTICS) Log.i(TAG, msg);
     }
 
     @Override
@@ -141,7 +138,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
             w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, w);
             h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, h);
         }
-        return new int[]{Math.max(280, w), Math.max(110, h)};
+        return new int[]{Math.max(280, w), Math.max(120, h)};
     }
 
     private static int[] ids(Context context) {
@@ -154,131 +151,156 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         return ids(context).length > 0;
     }
 
-    /* ---------------- 渲染 ---------------- */
-
     public static RemoteViews buildViews(Context context, int widthDp, int heightDp) {
-        RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_coast_ticket);
         float density = context.getResources().getDisplayMetrics().density;
+        float sx = widthDp / DESIGN_W;
+        float sy = heightDp / DESIGN_H;
+        RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_coast_ticket);
+
         DesktopClockWidgetProvider.Look look = DesktopClockWidgetProvider.buildLook(context);
         String lookSig = lookSignature(look);
-        float s = Math.max(0.30f, (widthDp - 16f) / 724f);   // 设计 px → dp
-        int mainWpx = Math.round((widthDp - 16f) * 557f / 724f * density);
-        int innerHpx = Math.round((heightDp - 16f) * density);
-
+        JSONObject cache = WeatherFetcher.cache(context);
         long now = System.currentTimeMillis();
         Date d = new Date(now);
-        JSONObject cache = WeatherFetcher.cache(context);
 
-        // 时钟
         String hms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(d);
-        Bitmap clock = put("clock|" + s + "|" + lookSig + "|" + hms,
-                clockBitmap(context, hms, 48f * s * density, look));
+        Bitmap clock = put("v489|clock|" + sx + "|" + lookSig + "|" + hms,
+                clockBitmap(context, hms, 104f * sx * density, look, density));
         v.setImageViewBitmap(R.id.coast_clock, clock);
         v.setContentDescription(R.id.coast_clock, hms);
+        place(v, R.id.coast_clock, 37f * sx, 70f * sy);
 
-        // 徽章：地点
         String place = cache == null ? "" : cache.optString("place", "").trim();
         String district = cache == null ? "" : cache.optString("district", "").trim();
         String badgeText = place.isEmpty() ? "定位中"
                 : (district.isEmpty() ? place : place + " · " + district);
-        Bitmap badge = put("badge|" + s + "|" + badgeText, badgeBitmap(badgeText, s, density));
+        Bitmap badge = put("v489|badge|" + sx + "|" + sy + "|" + badgeText,
+                badgeBitmap(badgeText, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_badge, badge);
         v.setContentDescription(R.id.coast_badge, badgeText);
+        place(v, R.id.coast_badge, 40f * sx, 26f * sy);
 
-        // 日期 + 明日
         String dateText = new SimpleDateFormat("yyyy.MM.dd", Locale.US).format(d)
-                + "  " + new SimpleDateFormat("EEE", Locale.getDefault()).format(d);
-        Bitmap date = put("date|" + s + "|" + lookSig + "|" + dateText,
-                lookTextBitmap(context, dateText, 13f * s * density, look, 0.06f));
+                + " " + new SimpleDateFormat("EEE", Locale.getDefault()).format(d);
+        Bitmap date = put("v489|date|" + sx + "|" + lookSig + "|" + dateText,
+                lookTextBitmap(context, dateText, 28f * sx * density, look, 0.02f));
         v.setImageViewBitmap(R.id.coast_date, date);
         v.setContentDescription(R.id.coast_date, dateText);
+        place(v, R.id.coast_date, 43f * sx, 181f * sy);
 
         String tomorrow = tomorrowText(context, now);
-        Bitmap tmr = put("tmr|" + s + "|" + tomorrow,
-                textBitmap("明日 " + tomorrow, 12f * s * density,
-                        inkPaint(12f * s * density), 0.06f));
+        Bitmap tmr = put("v489|fest|" + sx + "|" + tomorrow,
+                festBitmap(tomorrow, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_tomorrow, tmr);
+        place(v, R.id.coast_tomorrow, 271f * sx, 180f * sy);
 
-        // 中部小波浪点缀
-        int waveW = Math.round(72f * density), waveH = Math.round(12f * density);
-        Bitmap waves = put("waves|" + waveW + "x" + waveH,
-                squiggleBitmap(waveW, waveH, density));
-        v.setImageViewBitmap(R.id.coast_waves, waves);
-
-        // 指标：湿度 / 风速
         int humidity = cache == null ? -1 : cache.optInt("humidity", -1);
         double wind = cache == null ? -1 : cache.optDouble("wind", -1);
-        Bitmap m1 = put("m1|" + s + "|" + humidity,
-                metricBitmap("湿度", humidity >= 0 ? String.valueOf(humidity) : "--", "%", s, density));
+        Bitmap m1 = put("v489|m1|" + sx + "|" + humidity,
+                metricBitmap("湿度", humidity >= 0 ? String.valueOf(humidity) : "--",
+                        "%", sx, density));
         v.setImageViewBitmap(R.id.coast_m1, m1);
+        place(v, R.id.coast_m1, 43f * sx, 224f * sy);
         String windText = wind >= 0
-                ? String.format(Locale.US, "%.1f", wind / 3.6d) : "--";   // km/h → m/s
-        Bitmap m2 = put("m2|" + s + "|" + windText,
-                metricBitmap("风速", windText, "m/s", s, density));
+                ? String.format(Locale.US, "%.1f", wind / 3.6d) : "--";
+        Bitmap m2 = put("v489|m2|" + sx + "|" + windText,
+                metricBitmap("风速", windText, "m/s", sx, density));
         v.setImageViewBitmap(R.id.coast_m2, m2);
+        place(v, R.id.coast_m2, 271f * sx, 224f * sy);
 
-        // 副券：当前天气
+        Bitmap art = put("v489|art|" + sx + "|" + sy,
+                artBitmap(Math.round(96f * sx * density), Math.round(59f * sy * density)));
+        v.setImageViewBitmap(R.id.coast_lighthouse, art);
+        place(v, R.id.coast_lighthouse, (PANEL_W - 38f - 96f) * sx, 24f * sy);
+
+        Bitmap wave = put("v489|wave|" + sx + "|" + sy,
+                waveBitmap(Math.round(32f * sx * density), Math.round(15f * sy * density)));
+        v.setImageViewBitmap(R.id.coast_wave1, wave);
+        v.setImageViewBitmap(R.id.coast_wave2, wave);
+        v.setImageViewBitmap(R.id.coast_wave3, wave);
+        place(v, R.id.coast_wave1, 478f * sx, 190f * sy);
+        place(v, R.id.coast_wave2, 392f * sx, 213f * sy);
+        place(v, R.id.coast_wave3, 366f * sx, 237f * sy);
+
+        Bitmap beach = put("v489|beach|" + sx + "|" + sy,
+                beachBitmap(Math.round(PANEL_W * sx * density), Math.round(100f * sy * density)));
+        v.setImageViewBitmap(R.id.coast_beach, beach);
+
         int code = cache == null ? -1 : cache.optInt("code", -1);
         double temp = cache == null ? Double.NaN : cache.optDouble("temp", Double.NaN);
         String cond = WeatherCodes.label(code);
         String tempText = Double.isNaN(temp) ? "--°" : Math.round(temp) + "°";
         int iconKind = WeatherCodes.iconKind(code);
-        Bitmap sun = put("stubicon|" + s + "|" + iconKind,
-                stubIconBitmap(iconKind, 16f * s * density, density));
+        Bitmap sun = put("v489|stubicon|" + sx + "|" + iconKind,
+                stubIconBitmap(iconKind, Math.round(66f * sx * density), density));
         v.setImageViewBitmap(R.id.coast_sun, sun);
-        Bitmap st = put("st|" + s + "|" + tempText + cond,
-                textBitmap(tempText + " " + cond, 16f * s * density, navyPaint(16f * s * density), 0f));
+        marginTop(v, R.id.coast_sun, 40f * sy);
+
+        Bitmap st = put("v489|stubtemp|" + sx + "|" + tempText + cond,
+                stubTempBitmap(tempText, cond, sx, density));
         v.setImageViewBitmap(R.id.coast_stubtemp, st);
         v.setContentDescription(R.id.coast_stubtemp, tempText + " " + cond);
+        marginTop(v, R.id.coast_stubtemp, 104f * sy);
 
-        // 三小时预报
-        int[] hid = {R.id.coast_h1, R.id.coast_h2, R.id.coast_h3};
         JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
-        // cache.hourly[0] 是当前小时、之后逐小时递增（WeatherFetcher 按 time>=now 取起点），
-        // 所以取 hourly[i+1] 正好是「下一个小时起」的第 i+1 小时，标签必须由当前小时推。
         int hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        for (int i = 0; i < 3; i++) {
-            String label = ((hourNow + 1 + i) % 24) + "时";
-            String t = "--°";
-            if (hourly != null && hourly.length() > i + 1) {
-                t = Math.round(hourly.optDouble(i + 1, Double.NaN)) + "°";
-            }
-            int hourOfRow = (hourNow + 1 + i) % 24;
-            boolean night = hourOfRow < 6 || hourOfRow >= 18;
-            Bitmap row = put("h|" + s + "|" + label + t + "|" + night,
-                    hourlyBitmap(label, t, night, s, density));
-            v.setImageViewBitmap(hid[i], row);
-        }
+        Bitmap hours = put("v489|hours|" + sx + "|" + sy + "|" + hourNow + "|" + hourly,
+                hourlyRowsBitmap(hourly, hourNow, sx, sy, density));
+        v.setImageViewBitmap(R.id.coast_hours, hours);
+        marginTop(v, R.id.coast_hours, 148f * sy);
 
-        // 装饰：沙滩、灯塔、条码、撕口虚线
-        Bitmap beach = put("beach|" + mainWpx,
-                beachBitmap(mainWpx, Math.round(16f * density), density));
-        v.setImageViewBitmap(R.id.coast_beach, beach);
-        int lhW = Math.round(40f * density), lhH = Math.round(46f * density);
-        Bitmap lh = put("lh|" + lhW, lighthouseBitmap(lhW, lhH, density));
-        v.setImageViewBitmap(R.id.coast_lighthouse, lh);
-        Bitmap bc = put("bc|" + mainWpx,
-                barcodeBitmap(Math.round((widthDp - 16f) * 167f / 724f * density),
-                        Math.round(18f * density)));
-        v.setImageViewBitmap(R.id.coast_barcode, bc);
-        Bitmap perf = put("perf|" + innerHpx, perforationBitmap(innerHpx, density));
+        Bitmap barcode = put("v489|barcode|" + sx + "|" + sy,
+                barcodeBitmap(Math.round(74f * sx * density), Math.round(24f * sy * density)));
+        v.setImageViewBitmap(R.id.coast_barcode, barcode);
+        marginTop(v, R.id.coast_barcode, 247f * sy);
+
+        Bitmap perf = put("v489|perf|" + sx + "|" + sy,
+                perforationBitmap(Math.round(259f * sy * density), sx, sy, density));
         v.setImageViewBitmap(R.id.coast_perf, perf);
+        marginTop(v, R.id.coast_perf, 16f * sy);
 
-        long total = 0;
-        for (Bitmap b : new Bitmap[]{clock, badge, date, tmr, waves, m1, m2, sun, st,
-                beach, lh, bc, perf}) {
-            if (b != null) total += b.getAllocationByteCount();
-        }
-        sLastFrameKb = total / 1024;
-        wlog("SIC-COAST-RAW total=" + sLastFrameKb + "k over1m=" + (total > 1048576L ? 1 : 0));
+        Bitmap notch = put("v489|notch|" + sx + "|" + sy,
+                notchBitmap(Math.round(24f * sx * density)));
+        v.setImageViewBitmap(R.id.coast_notch_top, notch);
+        v.setImageViewBitmap(R.id.coast_notch_bottom, notch);
+        place(v, R.id.coast_notch_top, (PANEL_W - 12f) * sx, -12f * sy);
+        marginBottom(v, R.id.coast_notch_bottom, (PANEL_W - 12f) * sx, -12f * sy);
+
         return v;
     }
 
-    /* ---------------- 绘制 ---------------- */
+    /* ---------------- 定位辅助 ---------------- */
+
+    private static void place(RemoteViews v, int id, float leftDp, float topDp) {
+        marginLeft(v, id, leftDp);
+        marginTop(v, id, topDp);
+    }
+
+    private static void marginLeft(RemoteViews v, int id, float dp) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            v.setViewLayoutMargin(id, RemoteViews.MARGIN_START, dp, TypedValue.COMPLEX_UNIT_DIP);
+        }
+    }
+
+    private static void marginTop(RemoteViews v, int id, float dp) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            v.setViewLayoutMargin(id, RemoteViews.MARGIN_TOP, dp, TypedValue.COMPLEX_UNIT_DIP);
+        }
+    }
+
+    private static void marginBottom(RemoteViews v, int id, float leftDp, float bottomDp) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            v.setViewLayoutMargin(id, RemoteViews.MARGIN_START, leftDp, TypedValue.COMPLEX_UNIT_DIP);
+            v.setViewLayoutMargin(id, RemoteViews.MARGIN_BOTTOM, bottomDp, TypedValue.COMPLEX_UNIT_DIP);
+        }
+    }
+
+    /* ---------------- 绘制辅助 ---------------- */
 
     private static Paint base(float sizePx, int color, boolean bold) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setTypeface(Typeface.create("sans-serif-condensed", bold ? Typeface.BOLD : Typeface.NORMAL));
+        p.setTypeface(Typeface.create("sans-serif-condensed",
+                bold ? Typeface.BOLD : Typeface.NORMAL));
         p.setTextSize(sizePx);
         p.setColor(color);
         return p;
@@ -286,6 +308,10 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
     private static Paint inkPaint(float sizePx) { return base(sizePx, INK, true); }
     private static Paint navyPaint(float sizePx) { return base(sizePx, NAVY, true); }
+
+    private static float centerBaseline(Paint.FontMetrics fm, float h) {
+        return h / 2f - (fm.ascent + fm.descent) / 2f;
+    }
 
     private static Bitmap textBitmap(String text, float sizePx, Paint p, float letterSpacing) {
         p.setLetterSpacing(letterSpacing);
@@ -297,24 +323,9 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         return b;
     }
 
-    /** vc486：HH:mm:ss 整串同尺寸、同状态栏渐变；秒数不再缩小或改成珊瑚色。 */
-    private static Bitmap clockBitmap(Context context, String hms, float px,
-                                      DesktopClockWidgetProvider.Look look) {
-        Paint p = lookPaint(context, hms, px, look);
-        Paint.FontMetrics fm = p.getFontMetrics();
-        int w = Math.max(2, (int) Math.ceil(p.measureText(hms)) + 2);
-        int h = Math.max(2, (int) Math.ceil(fm.descent - fm.ascent));
-        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        new Canvas(b).drawText(hms, 0f, -fm.ascent, p);
-        return b;
-    }
-
-    /** 与状态栏 buildLook 同一套色，但按浅色票面再校一次对比度。 */
     private static Paint lookPaint(Context context, String text, float sizePx,
                                    DesktopClockWidgetProvider.Look look) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        p.setTextSize(sizePx);
+        Paint p = base(sizePx, NAVY, true);
         if (look.gradient && look.stops != null && look.stops.length >= 2) {
             int[] stops = new int[look.stops.length];
             for (int i = 0; i < stops.length; i++) {
@@ -333,17 +344,23 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         return p;
     }
 
-    private static Bitmap lookTextBitmap(Context context, String text, float sizePx,
-                                         DesktopClockWidgetProvider.Look look,
-                                         float letterSpacing) {
-        Paint p = lookPaint(context, text, sizePx, look);
-        p.setLetterSpacing(letterSpacing);
+    private static Bitmap clockBitmap(Context context, String hms, float px,
+                                      DesktopClockWidgetProvider.Look look, float density) {
+        Paint p = lookPaint(context, hms, px, look);
         Paint.FontMetrics fm = p.getFontMetrics();
-        int w = Math.max(2, (int) Math.ceil(p.measureText(text)) + 2);
+        int w = Math.max(2, (int) Math.ceil(p.measureText(hms)) + 2);
         int h = Math.max(2, (int) Math.ceil(fm.descent - fm.ascent));
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        new Canvas(b).drawText(text, 0f, -fm.ascent, p);
+        new Canvas(b).drawText(hms, 0f, -fm.ascent, p);
         return b;
+    }
+
+    private static Bitmap lookTextBitmap(Context context, String text, float px,
+                                         DesktopClockWidgetProvider.Look look,
+                                         float letterSpacing) {
+        Paint p = lookPaint(context, text, px, look);
+        p.setLetterSpacing(letterSpacing);
+        return textBitmap(text, px, p, letterSpacing);
     }
 
     private static String lookSignature(DesktopClockWidgetProvider.Look look) {
@@ -358,181 +375,331 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         return sb.toString();
     }
 
-    private static Bitmap badgeBitmap(String text, float s, float density) {
-        float fs = 11f * s * density;
+    private static Bitmap badgeBitmap(String text, float sx, float sy, float density) {
+        float fs = 15f * sx * density;
         Paint p = base(fs, NAVY, true);
-        p.setLetterSpacing(0.10f);
-        float padH = 12f * s * density, padV = 6f * s * density;
-        Paint.FontMetrics fm = p.getFontMetrics();
-        float tw = p.measureText(text);
-        int w = Math.max(2, (int) Math.ceil(tw + padH * 2f));
-        int h = Math.max(2, (int) Math.ceil(fm.descent - fm.ascent + padV * 2f));
+        p.setLetterSpacing(0.14f);
+        float pad = 11f * sx * density;
+        int w = Math.max(2, (int) Math.ceil(p.measureText(text) + pad * 2f));
+        int h = Math.max(8, Math.round(30f * sy * density));
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
         bg.setColor(BADGE);
-        float r = h / 2f;
-        c.drawRoundRect(new RectF(0f, 0f, w, h), r, r, bg);
-        c.drawText(text, padH, padV - fm.ascent, p);
+        c.drawRoundRect(new RectF(0f, 0f, w, h), h / 2f, h / 2f, bg);
+        c.drawText(text, pad, centerBaseline(p.getFontMetrics(), h), p);
+        return b;
+    }
+
+    private static Bitmap festBitmap(String tomorrow, float sx, float sy, float density) {
+        float fs1 = 12f * sx * density;
+        float fs2 = 25f * sx * density;
+        Paint p1 = inkPaint(fs1);
+        Paint p2 = navyPaint(fs2);
+        p1.setLetterSpacing(0.10f);
+        p2.setLetterSpacing(0.08f);
+        float gap = 9f * sx * density;
+        float w1 = p1.measureText("明日");
+        float w2 = p2.measureText(tomorrow);
+        Paint.FontMetrics f1 = p1.getFontMetrics(), f2 = p2.getFontMetrics();
+        int w = Math.max(2, (int) Math.ceil(w1 + gap + w2) + 2);
+        int h = Math.max(2, (int) Math.ceil(Math.max(f1.descent - f1.ascent,
+                f2.descent - f2.ascent)));
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.drawText("明日", 0f, centerBaseline(f1, h), p1);
+        c.drawText(tomorrow, w1 + gap, centerBaseline(f2, h), p2);
         return b;
     }
 
     private static Bitmap metricBitmap(String label, String value, String unit,
-                                       float s, float density) {
-        float fsL = 11f * s * density, fsV = 21f * s * density, fsU = 10f * s * density;
-        Paint pl = base(fsL, INK, true);
-        Paint pv = base(fsV, NAVY, true);
+                                       float sx, float density) {
+        float fsL = 13f * sx * density;
+        float fsV = 30f * sx * density;
+        float fsU = fsV * 0.56f;
+        Paint pl = inkPaint(fsL);
+        Paint pv = navyPaint(fsV);
         Paint pu = base(fsU, INK2, false);
-        Paint.FontMetrics fl = pl.getFontMetrics(), fv = pv.getFontMetrics();
-        float lh = fl.descent - fl.ascent, vh = fv.descent - fv.ascent;
-        float gap = 2f * density;
-        float w = Math.max(pv.measureText(value) + pu.measureText(unit) + 2f * density,
-                pl.measureText(label)) + 2f;
-        int iw = Math.max(2, (int) Math.ceil(w));
-        // 高度必须容纳「标签行 + 数值行」的完整字形，否则数值下沿会被位图裁断
-        int ih = Math.max(2, (int) Math.ceil(lh + gap + vh));
-        Bitmap b = Bitmap.createBitmap(iw, ih, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(b);
-        c.drawText(label, 0f, -fl.ascent, pl);
-        float vy = lh + gap - fv.ascent;
-        c.drawText(value, 0f, vy, pv);
-        // 设计稿里单位紧贴数值且更淡，这里把间距收到 0.6dp、透明度降到 70%
         pu.setAlpha(180);
-        c.drawText(unit, pv.measureText(value) + 0.6f * density, vy - vh * 0.22f, pu);
+        float gap = 7f * sx * density;
+        Paint.FontMetrics fl = pl.getFontMetrics(), fv = pv.getFontMetrics();
+        float w = pl.measureText(label) + gap + pv.measureText(value) + pu.measureText(unit);
+        int h = Math.max(2, (int) Math.ceil(Math.max(fl.descent - fl.ascent,
+                fv.descent - fv.ascent)));
+        Bitmap b = Bitmap.createBitmap(Math.max(2, (int) Math.ceil(w) + 2), h,
+                Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        float y = centerBaseline(fv, h);
+        c.drawText(label, 0f, centerBaseline(fl, h), pl);
+        c.drawText(value, pl.measureText(label) + gap, y, pv);
+        c.drawText(unit, pl.measureText(label) + gap + pv.measureText(value) + 0.6f * density,
+                y, pu);
         return b;
     }
 
-    private static Bitmap hourlyBitmap(String label, String temp, boolean night,
-                                       float s, float density) {
-        float fsL = 10f * s * density, fsT = 13f * s * density;
-        Paint pl = base(fsL, INK, true), pt = base(fsT, NAVY, true);
-        Paint.FontMetrics fl = pl.getFontMetrics(), ft = pt.getFontMetrics();
-        float lh = fl.descent - fl.ascent, th = ft.descent - ft.ascent;
-        float icon = 4.6f * s * density;
-        float gap = 4f * s * density;
-        float w = icon * 2f + gap + pl.measureText(label) + gap + pt.measureText(temp) + 2f;
-        int iw = Math.max(2, (int) Math.ceil(w));
-        int ih = Math.max(2, (int) Math.ceil(Math.max(Math.max(lh, th), icon * 2.2f)));
+    /** v5a 里的 96x59 灯塔 SVG，用 Canvas Path 1:1 重画。 */
+    private static Bitmap artBitmap(int w, int h) {
+        int iw = Math.max(8, w), ih = Math.max(8, h);
         Bitmap b = Bitmap.createBitmap(iw, ih, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
-        Paint ps = new Paint(Paint.ANTI_ALIAS_FLAG);
-        ps.setStyle(Paint.Style.STROKE);
-        ps.setStrokeWidth(Math.max(0.8f, 0.85f * density));
-        ps.setColor(INK2);
-        float cx = icon, cy = ih / 2f, r = icon * 0.52f;
-        if (night) {
-            // 夜间：实心圆挖掉一块成月牙
-            Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-            fill.setColor(INK2);
-            c.drawCircle(cx, cy, r, fill);
-            Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
-            clear.setXfermode(new android.graphics.PorterDuffXfermode(
-                    android.graphics.PorterDuff.Mode.CLEAR));
-            c.drawCircle(cx + r * 0.62f, cy - r * 0.34f, r * 0.86f, clear);
-        } else {
-            c.drawCircle(cx, cy, r, ps);
-            for (int k = 0; k < 8; k++) {
-                double a = k * Math.PI / 4;
-                float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
-                c.drawLine(cx + dx * r * 1.35f, cy + dy * r * 1.35f,
-                        cx + dx * r * 1.95f, cy + dy * r * 1.95f, ps);
-            }
-        }
-        c.drawText(label, icon * 2f + gap, ih / 2f + lh * 0.32f, pl);
-        c.drawText(temp, icon * 2f + gap + pl.measureText(label) + gap,
-                ih / 2f + th * 0.32f, pt);
+        c.scale(iw / 98f, ih / 60f);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(1.25f);
+        p.setColor(INK2);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        Path path = new Path();
+        path.moveTo(36.5f, 45f); path.lineTo(40f, 17f); path.lineTo(49f, 17f);
+        path.lineTo(52.5f, 45f); path.close();
+        path.moveTo(39.2f, 30.5f); path.lineTo(54.8f, 30.5f);
+        path.moveTo(38.4f, 38f); path.lineTo(55.6f, 38f);
+        path.moveTo(40.5f, 17f); path.lineTo(40.5f, 13.5f);
+        path.lineTo(48.5f, 13.5f); path.lineTo(48.5f, 17f);
+        path.moveTo(39.5f, 13.5f); path.lineTo(44.5f, 8f); path.lineTo(49.5f, 13.5f);
+        path.moveTo(44.5f, 8f); path.lineTo(44.5f, 5f);
+        path.moveTo(49.5f, 10.5f); path.lineTo(54f, 7.5f);
+        path.moveTo(49.8f, 14f); path.lineTo(54.8f, 14.8f);
+        path.moveTo(39.5f, 10.5f); path.lineTo(35f, 7.5f);
+        path.moveTo(39.2f, 14f); path.lineTo(34.2f, 14.8f);
+        path.moveTo(6f, 45f); path.lineTo(27f, 45f);
+        path.moveTo(60f, 45f); path.lineTo(92f, 45f);
+        path.moveTo(14f, 24f); path.quadTo(18.5f, 19.5f, 23f, 24f);
+        path.moveTo(26f, 17.5f); path.quadTo(29.4f, 14.1f, 32.8f, 17.5f);
+        path.moveTo(30f, 45f);
+        path.cubicTo(36f, 40.5f, 44f, 38.5f, 52f, 40.5f);
+        path.cubicTo(58f, 42f, 62f, 44.5f, 64.5f, 45f);
+        c.drawPath(path, p);
         return b;
     }
 
-    private static Bitmap sunBitmap(float sizePx, float density) {
+    private static Bitmap waveBitmap(int w, int h) {
+        int iw = Math.max(8, w), ih = Math.max(6, h);
+        Bitmap b = Bitmap.createBitmap(iw, ih, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.scale(iw / 28f, ih / 15f);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2.1f);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setColor(INK2);
+        p.setAlpha(Math.round(0.72f * 255f));
+        Path path = new Path();
+        path.moveTo(1f, 5f);
+        path.quadTo(7.5f, -0.2f, 14f, 5f);
+        path.quadTo(20.5f, 10.2f, 27f, 5f);
+        path.moveTo(1f, 10.6f);
+        path.quadTo(7.5f, 5.4f, 14f, 10.6f);
+        path.quadTo(20.5f, 15.8f, 27f, 10.6f);
+        c.drawPath(path, p);
+        return b;
+    }
+
+    private static Path beachPath() {
+        Path path = new Path();
+        path.moveTo(325f, 97f);
+        path.cubicTo(325.8f, 95.4f, 321.2f, 90.8f, 330f, 87.5f);
+        path.cubicTo(338.8f, 84.2f, 366f, 78.8f, 378f, 77f);
+        path.cubicTo(390f, 75.2f, 395.3f, 77.3f, 402f, 76.5f);
+        path.cubicTo(408.7f, 75.7f, 412.7f, 74.3f, 418f, 72f);
+        path.cubicTo(423.3f, 69.8f, 428.7f, 66.4f, 434f, 63f);
+        path.cubicTo(439.3f, 59.6f, 444.7f, 54.2f, 450f, 51.5f);
+        path.cubicTo(455.3f, 48.8f, 460.7f, 47.7f, 466f, 47f);
+        path.cubicTo(471.3f, 46.3f, 476.7f, 47.5f, 482f, 47.5f);
+        path.cubicTo(487.3f, 47.5f, 494f, 47.3f, 498f, 47f);
+        path.cubicTo(502f, 46.7f, 503.2f, 46.5f, 506f, 45.5f);
+        path.cubicTo(508.8f, 44.5f, 512.2f, 43.7f, 515f, 41f);
+        path.cubicTo(517.8f, 38.3f, 520.3f, 32.5f, 523f, 29.5f);
+        path.cubicTo(525.7f, 26.5f, 528.3f, 24.4f, 531f, 23f);
+        path.cubicTo(533.7f, 21.6f, 534.3f, 22f, 539f, 21f);
+        path.cubicTo(543.7f, 20f, 555.7f, 17.7f, 559f, 17f);
+        path.lineTo(559f, 100f);
+        path.lineTo(325f, 100f);
+        path.close();
+        return path;
+    }
+
+    private static Path beachLine() {
+        Path path = new Path();
+        path.moveTo(325f, 97f);
+        path.cubicTo(325.8f, 95.4f, 321.2f, 90.8f, 330f, 87.5f);
+        path.cubicTo(338.8f, 84.2f, 366f, 78.8f, 378f, 77f);
+        path.cubicTo(390f, 75.2f, 395.3f, 77.3f, 402f, 76.5f);
+        path.cubicTo(408.7f, 75.7f, 412.7f, 74.3f, 418f, 72f);
+        path.cubicTo(423.3f, 69.8f, 428.7f, 66.4f, 434f, 63f);
+        path.cubicTo(439.3f, 59.6f, 444.7f, 54.2f, 450f, 51.5f);
+        path.cubicTo(455.3f, 48.8f, 460.7f, 47.7f, 466f, 47f);
+        path.cubicTo(471.3f, 46.3f, 476.7f, 47.5f, 482f, 47.5f);
+        path.cubicTo(487.3f, 47.5f, 494f, 47.3f, 498f, 47f);
+        path.cubicTo(502f, 46.7f, 503.2f, 46.5f, 506f, 45.5f);
+        path.cubicTo(508.8f, 44.5f, 512.2f, 43.7f, 515f, 41f);
+        path.cubicTo(517.8f, 38.3f, 520.3f, 32.5f, 523f, 29.5f);
+        path.cubicTo(525.7f, 26.5f, 528.3f, 24.4f, 531f, 23f);
+        path.cubicTo(533.7f, 21.6f, 534.3f, 22f, 539f, 21f);
+        path.cubicTo(543.7f, 20f, 555.7f, 17.7f, 559f, 17f);
+        return path;
+    }
+
+    private static Bitmap beachBitmap(int w, int h) {
+        int iw = Math.max(8, w), ih = Math.max(4, h);
+        Bitmap b = Bitmap.createBitmap(iw, ih, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setStyle(Paint.Style.FILL);
+        fill.setColor(SAND);
+        c.save();
+        c.scale(iw / 559f, ih / 100f);
+        c.drawPath(beachPath(), fill);
+        c.restore();
+
+        Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+        shadow.setStyle(Paint.Style.STROKE);
+        shadow.setStrokeWidth(5.2f);
+        shadow.setColor(SHADOW);
+        c.save();
+        c.scale(iw / 559f, ih / 100f);
+        c.translate(0f, 5f);
+        c.drawPath(beachLine(), shadow);
+        c.restore();
+
+        Paint foam = new Paint(Paint.ANTI_ALIAS_FLAG);
+        foam.setStyle(Paint.Style.STROKE);
+        foam.setStrokeWidth(4.4f);
+        foam.setColor(FOAM);
+        c.save();
+        c.scale(iw / 559f, ih / 100f);
+        c.drawPath(beachLine(), foam);
+        c.restore();
+        return b;
+    }
+
+    private static Bitmap smallWeatherIcon(boolean night, float sizePx, float density) {
         int n = Math.max(8, Math.round(sizePx));
         Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(Math.max(0.9f, 0.9f * density));
         p.setColor(INK2);
-        float cx = n / 2f, cy = n / 2f, r = n * 0.22f;
-        c.drawCircle(cx, cy, r, p);
-        for (int k = 0; k < 8; k++) {
-            double a = k * Math.PI / 4;
-            float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
-            c.drawLine(cx + dx * r * 1.5f, cy + dy * r * 1.5f,
-                    cx + dx * r * 2.1f, cy + dy * r * 2.1f, p);
+        float cx = n / 2f, cy = n / 2f, r = n * 0.26f;
+        if (night) {
+            p.setStyle(Paint.Style.FILL);
+            c.drawCircle(cx, cy, r, p);
+            Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
+            clear.setXfermode(new android.graphics.PorterDuffXfermode(
+                    android.graphics.PorterDuff.Mode.CLEAR));
+            c.drawCircle(cx + r * 0.55f, cy - r * 0.32f, r * 0.88f, clear);
+        } else {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(0.8f, n * 0.045f));
+            c.drawCircle(cx, cy, r, p);
+            for (int i = 0; i < 8; i++) {
+                double a = i * Math.PI / 4;
+                float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
+                c.drawLine(cx + dx * r * 1.35f, cy + dy * r * 1.35f,
+                        cx + dx * r * 1.85f, cy + dy * r * 1.85f, p);
+            }
         }
         return b;
     }
 
-    /** vc484：副券天气图标跟随 WMO code，不再写死太阳。纯 Canvas 绘制。 */
-    private static Bitmap stubIconBitmap(int kind, float sizePx, float density) {
-        int n = Math.max(10, Math.round(sizePx));
+    private static Bitmap hourlyRowsBitmap(JSONArray hourly, int hourNow,
+                                           float sx, float sy, float density) {
+        int iw = Math.max(16, Math.round((STUB_W - 28f) * sx * density));
+        int rowH = Math.max(12, Math.round(31f * sy * density));
+        Bitmap b = Bitmap.createBitmap(iw, rowH * 3, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        line.setColor(INK);
+        line.setAlpha(Math.round(0.18f * 255f));
+        line.setStrokeWidth(Math.max(1f, density));
+        Paint label = base(12f * sx * density, INK, true);
+        Paint temp = base(21f * sx * density, NAVY, true);
+        float iconSize = 15f * sx * density;
+        for (int i = 0; i < 3; i++) {
+            float y = i * rowH;
+            c.drawLine(0f, y, iw, y, line);
+            String l = ((hourNow + 1 + i) % 24) + " 时";
+            String t = "--°";
+            if (hourly != null && hourly.length() > i + 1) {
+                t = Math.round(hourly.optDouble(i + 1, Double.NaN)) + "°";
+            }
+            Paint.FontMetrics fl = label.getFontMetrics(), ft = temp.getFontMetrics();
+            c.drawText(l, 0f, y + centerBaseline(fl, rowH), label);
+            float tw = temp.measureText(t);
+            float ix = iw - tw - iconSize - 7f * sx * density;
+            int hour = (hourNow + 1 + i) % 24;
+            Bitmap icon = smallWeatherIcon(hour < 6 || hour >= 18, iconSize, density);
+            c.drawBitmap(icon, ix, y + (rowH - icon.getHeight()) / 2f, null);
+            c.drawText(t, ix + iconSize + 7f * sx * density,
+                    y + centerBaseline(ft, rowH), temp);
+        }
+        return b;
+    }
+
+    private static Bitmap stubIconBitmap(int kind, int n, float density) {
+        n = Math.max(10, n);
         Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float cx = n * 0.5f, cy = n * 0.5f;
-
-        if (kind == WeatherCodes.ICON_PARTLY_CLOUD) {
-            // 少云：小太阳在左上，云在前遮住右下
+        p.setColor(INK2);
+        if (kind == WeatherCodes.ICON_SUN) {
+            float r = n * 12.6f / 70f;
+            Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+            fill.setColor(SUN_FILL);
+            c.drawCircle(n / 2f, n / 2f, r, fill);
             p.setStyle(Paint.Style.STROKE);
-            p.setColor(INK2);
-            p.setStrokeWidth(Math.max(0.9f, 0.8f * density));
-            float sx = n * 0.31f, sy = n * 0.31f, sr = n * 0.13f;
-            c.drawCircle(sx, sy, sr, p);
-            for (int k = 0; k < 8; k++) {
-                double a = k * Math.PI / 4;
+            p.setStrokeWidth(n * 2.5f / 70f);
+            c.drawCircle(n / 2f, n / 2f, r, p);
+            for (int i = 0; i < 8; i++) {
+                double a = i * Math.PI / 4;
                 float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
-                c.drawLine(sx + dx * sr * 1.45f, sy + dy * sr * 1.45f,
-                        sx + dx * sr * 2.0f, sy + dy * sr * 2.0f, p);
+                float inner = r * 1.36f, outer = r * 1.95f;
+                c.drawLine(n / 2f + dx * inner, n / 2f + dy * inner,
+                        n / 2f + dx * outer, n / 2f + dy * outer, p);
+            }
+            return b;
+        }
+        if (kind == WeatherCodes.ICON_PARTLY_CLOUD) {
+            float sx0 = n * 0.30f, sy0 = n * 0.30f, sr = n * 0.12f;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(0.9f, n * 0.045f));
+            c.drawCircle(sx0, sy0, sr, p);
+            for (int i = 0; i < 8; i++) {
+                double a = i * Math.PI / 4;
+                float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
+                c.drawLine(sx0 + dx * sr * 1.4f, sy0 + dy * sr * 1.4f,
+                        sx0 + dx * sr * 1.9f, sy0 + dy * sr * 1.9f, p);
             }
             p.setStyle(Paint.Style.FILL);
             p.setColor(INK3);
-            c.drawCircle(n * 0.50f, n * 0.62f, n * 0.16f, p);
-            c.drawCircle(n * 0.68f, n * 0.55f, n * 0.20f, p);
-            c.drawRect(n * 0.46f, n * 0.60f, n * 0.86f, n * 0.74f, p);
+            c.drawCircle(n * 0.42f, n * 0.58f, n * 0.16f, p);
+            c.drawCircle(n * 0.62f, n * 0.48f, n * 0.20f, p);
+            c.drawRect(n * 0.40f, n * 0.55f, n * 0.76f, n * 0.70f, p);
             return b;
         }
-
-        if (kind == WeatherCodes.ICON_SUN) {
-            p.setStyle(Paint.Style.STROKE);
-            p.setColor(INK2);
-            p.setStrokeWidth(Math.max(0.9f, 0.85f * density));
-            float r = n * 0.20f;
-            c.drawCircle(cx, cy, r, p);
-            for (int k = 0; k < 8; k++) {
-                double a = k * Math.PI / 4;
-                float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
-                c.drawLine(cx + dx * r * 1.4f, cy + dy * r * 1.4f,
-                        cx + dx * r * 2.0f, cy + dy * r * 2.0f, p);
-            }
-            return b;
-        }
-
-        // 云底
         p.setStyle(Paint.Style.FILL);
         p.setColor(INK3);
         c.drawCircle(n * 0.34f, n * 0.54f, n * 0.17f, p);
         c.drawCircle(n * 0.56f, n * 0.44f, n * 0.22f, p);
         c.drawCircle(n * 0.74f, n * 0.55f, n * 0.15f, p);
         c.drawRect(n * 0.32f, n * 0.52f, n * 0.76f, n * 0.70f, p);
-
         if (kind == WeatherCodes.ICON_RAIN || kind == WeatherCodes.ICON_SNOW
                 || kind == WeatherCodes.ICON_STORM) {
             p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(Math.max(1.0f, 0.9f * density));
+            p.setStrokeWidth(Math.max(1f, n * 0.04f));
             p.setStrokeCap(Paint.Cap.ROUND);
             if (kind == WeatherCodes.ICON_RAIN) {
                 p.setColor(0xFF7FD3FF);
                 for (int i = 0; i < 3; i++) {
-                    float x = n * (0.38f + 0.14f * i);
-                    c.drawLine(x, n * 0.76f, x - n * 0.05f, n * 0.90f, p);
+                    float x = n * (0.40f + 0.14f * i);
+                    c.drawLine(x, n * 0.74f, x - n * 0.05f, n * 0.90f, p);
                 }
             } else if (kind == WeatherCodes.ICON_SNOW) {
                 p.setColor(0xFFFFFFFF);
-                float r = n * 0.07f;
+                float r = n * 0.06f;
                 for (int i = 0; i < 2; i++) {
-                    float fx = n * (0.42f + 0.20f * i), fy = n * 0.82f;
+                    float fx = n * (0.44f + 0.18f * i), fy = n * 0.82f;
                     for (int k = 0; k < 3; k++) {
-                        double a = Math.PI / 3.0 * k + Math.PI / 6.0;
+                        double a = Math.PI / 3 * k + Math.PI / 6;
                         float dx = (float) Math.cos(a) * r, dy = (float) Math.sin(a) * r;
                         c.drawLine(fx - dx, fy - dy, fx + dx, fy + dy, p);
                     }
@@ -554,143 +721,83 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         return b;
     }
 
-    private static Bitmap perforationBitmap(int heightPx, float density) {
-        int w = Math.max(2, Math.round(1.5f * density));
-        int h = Math.max(8, heightPx);
+    private static Bitmap stubTempBitmap(String temp, String cond,
+                                         float sx, float density) {
+        float big = 30f * sx * density;
+        float small = 17f * sx * density;
+        Paint pb = navyPaint(big);
+        Paint ps = base(small, NAVY, true);
+        ps.setLetterSpacing(0.12f);
+        float gap = 9f * sx * density;
+        float wb = pb.measureText(temp);
+        float ws = ps.measureText(cond);
+        Paint.FontMetrics fb = pb.getFontMetrics(), fs = ps.getFontMetrics();
+        int w = Math.max(2, (int) Math.ceil(wb + gap + ws) + 2);
+        int h = Math.max(2, (int) Math.ceil(Math.max(fb.descent - fb.ascent,
+                fs.descent - fs.ascent)));
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(INK);
-        p.setAlpha(118);
-        float dash = 4f * density, gap = 6f * density;
-        for (float y = 0f; y < h; y += dash + gap) {
-            c.drawRect(0f, y, w, Math.min(h, y + dash), p);
-        }
+        c.drawText(temp, 0f, centerBaseline(fb, h), pb);
+        c.drawText(cond, wb + gap, centerBaseline(fs, h), ps);
         return b;
     }
 
-    private static Bitmap beachBitmap(int w, int h, float density) {
-        int iw = Math.max(8, w), ih = Math.max(4, h);
-        Bitmap b = Bitmap.createBitmap(iw, ih, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(b);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(SAND);
-        Path path = new Path();
-        path.moveTo(0f, ih);
-        int steps = 96;
-        for (int i = 0; i <= steps; i++) {
-            float t = i / (float) steps;
-            float x = t * iw;
-            float y = ih * (0.45f + 0.28f * (float) Math.sin(t * 7.0 + 0.6)
-                    + 0.12f * (float) Math.sin(t * 17.0));
-            path.lineTo(x, y);
-        }
-        path.lineTo(iw, ih);
-        path.close();
-        c.drawPath(path, p);
-        return b;
-    }
-
-    /**
-     * vc483：灯塔重画。原来的梯形 + 两笔弧线在 46dp 下会被读成「塔 + 风」，
-     * 现在补上灯笼室与圆顶、塔身分节、基座石台，海鸥改成左右对称的两段弧。
-     */
-    private static Bitmap lighthouseBitmap(int w, int h, float density) {
-        int iw = Math.max(12, w), ih = Math.max(12, h);
-        Bitmap b = Bitmap.createBitmap(iw, ih, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(b);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(Math.max(1f, 0.9f * density));
-        p.setColor(INK3);
-
-        float cx = iw * 0.52f;
-        float topW = iw * 0.28f, botW = iw * 0.46f;
-        float topY = ih * 0.40f, botY = ih * 0.80f;
-
-        // 塔身：上窄下宽
-        Path tower = new Path();
-        tower.moveTo(cx - topW / 2f, topY);
-        tower.lineTo(cx + topW / 2f, topY);
-        tower.lineTo(cx + botW / 2f, botY);
-        tower.lineTo(cx - botW / 2f, botY);
-        tower.close();
-        c.drawPath(tower, p);
-
-        // 塔身分节横线
-        for (int i = 1; i <= 2; i++) {
-            float t = i / 3f;
-            float y = topY + (botY - topY) * t;
-            float halfW = (topW + (botW - topW) * t) / 2f;
-            c.drawLine(cx - halfW, y, cx + halfW, y, p);
-        }
-
-        // 灯笼室 + 圆顶 + 灯窗
-        float lW = iw * 0.32f, lH = ih * 0.13f, lY = topY - lH;
-        c.drawRect(cx - lW / 2f, lY, cx + lW / 2f, topY, p);
-        c.drawArc(new RectF(cx - lW / 2f, lY - lH * 0.9f, cx + lW / 2f, lY + lH * 0.2f),
-                180f, 180f, false, p);
-        c.drawCircle(cx, lY + lH * 0.5f, lH * 0.24f, p);
-
-        // 基座石台
-        c.drawRect(cx - botW * 0.72f, botY, cx + botW * 0.72f, botY + ih * 0.06f, p);
-
-        // 两只海鸥
-        gull(c, iw * 0.10f, ih * 0.16f, iw * 0.26f, p);
-        gull(c, iw * 0.06f, ih * 0.34f, iw * 0.18f, p);
-        return b;
-    }
-
-    /** 一只海鸥：左右两段下弯的弧，拼成一个展翅的形状。 */
-    private static void gull(Canvas c, float x, float y, float w, Paint p) {
-        float half = w / 2f, h = w * 0.42f;
-        c.drawArc(new RectF(x, y, x + half, y + h), 190f, 130f, false, p);
-        c.drawArc(new RectF(x + half, y, x + w, y + h), 220f, 130f, false, p);
-    }
-
-    /** vc483：主券中部的两道小波浪点缀，避免日期与指标之间太空。 */
-    private static Bitmap squiggleBitmap(int w, int h, float density) {
-        int iw = Math.max(8, w), ih = Math.max(6, h);
-        Bitmap b = Bitmap.createBitmap(iw, ih, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(b);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(Math.max(0.9f, 0.85f * density));
-        p.setColor(INK3);
-        p.setAlpha(150);
-        float amp = ih * 0.20f;
-        for (int row = 0; row < 2; row++) {
-            float baseY = ih * (0.32f + row * 0.38f);
-            Path path = new Path();
-            int steps = 48;
-            for (int i = 0; i <= steps; i++) {
-                float t = i / (float) steps;
-                float x = t * iw;
-                float y = baseY + (float) Math.sin(t * Math.PI * 4.0 + row * 1.4) * amp;
-                if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
-            }
-            c.drawPath(path, p);
-        }
-        return b;
-    }
+    private static final float[] BARCODE_X = {
+            0f, 4.74f, 11.07f, 16.75f, 20.51f, 28.38f, 33.85f,
+            38.97f, 46.15f, 50.94f, 56.75f, 63.93f, 68.72f, 75.21f
+    };
+    private static final float[] BARCODE_W = {
+            2.85f, 1.58f, 1.58f, 1.90f, 5.38f, 1.58f, 1.90f,
+            1.58f, 1.58f, 3.79f, 1.90f, 1.58f, 1.90f, 1.58f
+    };
 
     private static Bitmap barcodeBitmap(int w, int h) {
-        int iw = Math.max(16, w), ih = Math.max(6, h);
+        int iw = Math.max(16, w), ih = Math.max(4, h);
         Bitmap b = Bitmap.createBitmap(iw, ih, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint p = new Paint();
         p.setColor(NAVY);
-        java.util.Random rnd = new java.util.Random(48211L);
-        float x = 0f;
-        while (x < iw - 2f) {
-            int bar = 1 + rnd.nextInt(3);
-            if (rnd.nextInt(100) > 32) c.drawRect(x, 0f, Math.min(iw, x + bar), ih, p);
-            x += bar + 1 + rnd.nextInt(2);
+        float scale = iw / 74f;
+        for (int i = 0; i < BARCODE_X.length; i++) {
+            float x0 = BARCODE_X[i] * scale;
+            float x1 = (BARCODE_X[i] + BARCODE_W[i]) * scale;
+            c.drawRect(x0, 0f, x1, ih, p);
         }
         return b;
     }
 
-    /** 明天：优先节日，其次农历日期。 */
+    private static Bitmap perforationBitmap(int h, float sx, float sy, float density) {
+        int w = Math.max(2, Math.round(1.5f * sx * density));
+        int ih = Math.max(8, h);
+        Bitmap b = Bitmap.createBitmap(w, ih, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint();
+        p.setColor(INK);
+        p.setAlpha(Math.round(0.44f * 255f));
+        float dash = 4f * sy * density;
+        float gap = 6f * sy * density;
+        for (float y = 0f; y < ih; y += dash + gap) {
+            c.drawRect(0f, y, w, Math.min(ih, y + dash), p);
+        }
+        return b;
+    }
+
+    private static Bitmap notchBitmap(int size) {
+        int n = Math.max(8, size);
+        Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setColor(PAPER);
+        c.drawCircle(n / 2f, n / 2f, n / 2f, fill);
+        Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+        edge.setStyle(Paint.Style.STROKE);
+        edge.setStrokeWidth(Math.max(0.8f, n * 0.04f));
+        edge.setColor(INK);
+        edge.setAlpha(32);
+        c.drawCircle(n / 2f, n / 2f, n / 2f - edge.getStrokeWidth() / 2f, edge);
+        return b;
+    }
+
     static String tomorrowText(Context context, long now) {
         try {
             Calendar cal = Calendar.getInstance();
@@ -706,7 +813,6 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
             boolean leap = lunar.get(android.icu.util.ChineseCalendar.IS_LEAP_MONTH) != 0;
             String t = HolidayCalendar.tomorrowText(month, day, dow, lm, ld, leap);
             if (t == null || t.isEmpty()) return "";
-            // 无节日时前缀「农历」，与设计稿的「明日 某节日」区分开
             boolean isHoliday = HolidayCalendar.of(month, day, dow, lm, ld, leap) != null;
             return isHoliday ? t : "农历" + t;
         } catch (Throwable t) {
