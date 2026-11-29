@@ -1,0 +1,55 @@
+package io.github.kelebao.colorosclockseconds.widget;
+
+/**
+ * WMO weather_code 的纯映射（vc481）。
+ *
+ * <p>从 {@link WeatherFetcher} 抽出来：那边有 {@code new Handler(Looper.getMainLooper())}
+ * 这类静态初始化，JVM 单测一加载就 ExceptionInInitializerError；而天气码→图标/文案
+ * 本身是纯函数，独立成类后可直接单测。WeatherFetcher 保留同名入口转调这里。</p>
+ */
+public final class WeatherCodes {
+
+    /** 组件天气图标形态。 */
+    public static final int ICON_SUN = 0;
+    public static final int ICON_CLOUD = 1;
+    public static final int ICON_RAIN = 2;
+    public static final int ICON_SNOW = 3;
+    public static final int ICON_STORM = 4;
+
+    private WeatherCodes() {}
+
+    /**
+     * WMO weather_code → 图标形态。
+     *
+     * <p>vc481 修复：85/86（阵雪）原先既不在 snow 也不在 cloud 分支，组件会把它
+     * 画成太阳、文字显示「未知」。现在补齐阵雪，图标与文案共用同一份判定。</p>
+     */
+    public static int iconKind(int code) {
+        final boolean rain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82);
+        final boolean snow = (code >= 71 && code <= 77) || code == 85 || code == 86;
+        final boolean storm = code >= 95 && code <= 99;
+        final boolean cloud = code == 2 || code == 3 || code == 45 || code == 48
+                || rain || snow || storm;
+        if (!cloud) return ICON_SUN;
+        if (storm) return ICON_STORM;
+        if (snow) return ICON_SNOW;
+        if (rain) return ICON_RAIN;
+        return ICON_CLOUD;
+    }
+
+    /** WMO weather_code → 中文短标签。 */
+    public static String label(int code) {
+        if (code == 0) return "晴";
+        if (code == 1) return "少云";
+        if (code == 2) return "多云";
+        if (code == 3) return "阴";
+        if (code == 45 || code == 48) return "雾";
+        if (code >= 51 && code <= 57) return "毛毛雨";
+        if (code >= 61 && code <= 67) return "雨";
+        if (code >= 71 && code <= 77) return "雪";
+        if (code >= 80 && code <= 82) return "阵雨";
+        if (code == 85 || code == 86) return "阵雪";
+        if (code >= 95 && code <= 99) return "雷阵雨";
+        return "未知";
+    }
+}

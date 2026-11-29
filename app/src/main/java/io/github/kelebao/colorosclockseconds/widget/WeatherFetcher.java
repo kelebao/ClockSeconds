@@ -246,16 +246,8 @@ public final class WeatherFetcher {
 
     /** WMO weather code → 中文短标签（需求指定的映射）。 */
     public static String conditionLabel(int code) {
-        if (code == 0) return "晴";
-        if (code == 1) return "少云";
-        if (code == 2) return "多云";
-        if (code == 3) return "阴";
-        if (code == 45 || code == 48) return "雾";
-        if (code >= 51 && code <= 57) return "毛毛雨";
-        if (code >= 61 && code <= 67) return "雨";
-        if (code >= 71 && code <= 77) return "雪";
-        if (code >= 80 && code <= 82) return "阵雨";
-        if (code >= 95 && code <= 99) return "雷阵雨";
-        return "未知";
+        // vc481：映射实现搬到纯类 WeatherCodes（可 JVM 单测；本类有 Handler/Looper 静态初始化，
+        // 直接在此放映射会让单测 ExceptionInInitializerError）。这里保留原入口给调用方。
+        return WeatherCodes.label(code);
     }
 }

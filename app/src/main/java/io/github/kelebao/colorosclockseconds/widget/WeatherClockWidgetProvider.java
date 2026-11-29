@@ -846,10 +846,17 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         Canvas c = new Canvas(bitmap);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         float cx = size * 0.46f, cy = size * 0.5f, r = size * 0.17f;
-        boolean rain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82);
-        boolean snow = code >= 71 && code <= 77;
-        boolean storm = code >= 95 && code <= 99;
-        boolean cloud = code == 2 || code == 3 || code == 45 || code == 48 || rain || snow || storm;
+        // vc481：形态判定收敛到 WeatherFetcher.iconKind（纯函数、有单测），避免与文字映射口径分叉。
+        final int kind = WeatherCodes.iconKind(code);
+        // vc481：只在图标位图重建时打一行（weatherIcon 仅在缓存未命中时调用），便于核对形态。
+        if (BuildConfig.ENABLE_DIAGNOSTICS) {
+            wlog("SIC-WIDGET-ICON code=" + code + " kind=" + kind
+                    + " label=" + WeatherCodes.label(code));
+        }
+        boolean rain = kind == WeatherCodes.ICON_RAIN;
+        boolean snow = kind == WeatherCodes.ICON_SNOW;
+        boolean storm = kind == WeatherCodes.ICON_STORM;
+        boolean cloud = kind != WeatherCodes.ICON_SUN;
         if (!cloud) {
             p.setColor(0xFFFFD23F);
             p.setStyle(Paint.Style.FILL);

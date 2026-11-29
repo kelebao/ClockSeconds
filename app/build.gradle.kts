@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 480
-        versionName = "1.3.19-widgetcontrast"
+        versionCode = 481
+        versionName = "1.3.20-widgetsnow"
     }
 
     signingConfigs {
