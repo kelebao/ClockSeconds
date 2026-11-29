@@ -226,15 +226,6 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         v.setImageViewBitmap(R.id.coast_lighthouse, art);
         place(v, R.id.coast_lighthouse, (PANEL_W - 38f - 96f) * sx, 24f * sy);
 
-        Bitmap wave = put("v489|wave|" + sx + "|" + sy,
-                waveBitmap(Math.round(32f * sx * density), Math.round(15f * sy * density)));
-        v.setImageViewBitmap(R.id.coast_wave1, wave);
-        v.setImageViewBitmap(R.id.coast_wave2, wave);
-        v.setImageViewBitmap(R.id.coast_wave3, wave);
-        place(v, R.id.coast_wave1, 503f * sx, 246f * sy);
-        place(v, R.id.coast_wave2, 466f * sx, 261f * sy);
-        place(v, R.id.coast_wave3, 440f * sx, 275f * sy);
-
         Bitmap beach = put("v489|beach|" + sx + "|" + sy,
                 beachBitmap(Math.round(PANEL_W * sx * density), Math.round(100f * sy * density)));
         v.setImageViewBitmap(R.id.coast_beach, beach);
@@ -389,12 +380,12 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     }
 
     private static Bitmap badgeBitmap(String text, float sx, float sy, float density) {
-        float fs = 18f * sx * density;
+        float fs = 36f * sx * density;
         Paint p = base(fs, NAVY, true);
         p.setLetterSpacing(0.12f);
         float pad = 12f * sx * density;
         int w = Math.max(2, (int) Math.ceil(p.measureText(text) + pad * 2f));
-        int h = Math.max(8, Math.round(34f * sy * density));
+        int h = Math.max(8, Math.round(42f * sy * density));
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -488,28 +479,6 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         path.moveTo(30f, 45f);
         path.cubicTo(36f, 40.5f, 44f, 38.5f, 52f, 40.5f);
         path.cubicTo(58f, 42f, 62f, 44.5f, 64.5f, 45f);
-        c.drawPath(path, p);
-        return b;
-    }
-
-    private static Bitmap waveBitmap(int w, int h) {
-        int iw = Math.max(8, w), ih = Math.max(6, h);
-        Bitmap b = Bitmap.createBitmap(iw, ih, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(b);
-        c.scale(iw / 28f, ih / 15f);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(2.1f);
-        p.setStrokeCap(Paint.Cap.ROUND);
-        p.setColor(INK2);
-        p.setAlpha(Math.round(0.72f * 255f));
-        Path path = new Path();
-        path.moveTo(1f, 5f);
-        path.quadTo(7.5f, -0.2f, 14f, 5f);
-        path.quadTo(20.5f, 10.2f, 27f, 5f);
-        path.moveTo(1f, 10.6f);
-        path.quadTo(7.5f, 5.4f, 14f, 10.6f);
-        path.quadTo(20.5f, 15.8f, 27f, 10.6f);
         c.drawPath(path, p);
         return b;
     }
