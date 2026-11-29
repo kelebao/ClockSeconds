@@ -231,9 +231,9 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         v.setImageViewBitmap(R.id.coast_wave1, wave);
         v.setImageViewBitmap(R.id.coast_wave2, wave);
         v.setImageViewBitmap(R.id.coast_wave3, wave);
-        place(v, R.id.coast_wave1, 478f * sx, 190f * sy);
-        place(v, R.id.coast_wave2, 392f * sx, 213f * sy);
-        place(v, R.id.coast_wave3, 366f * sx, 237f * sy);
+        place(v, R.id.coast_wave1, 503f * sx, 246f * sy);
+        place(v, R.id.coast_wave2, 466f * sx, 261f * sy);
+        place(v, R.id.coast_wave3, 440f * sx, 275f * sy);
 
         Bitmap beach = put("v489|beach|" + sx + "|" + sy,
                 beachBitmap(Math.round(PANEL_W * sx * density), Math.round(100f * sy * density)));

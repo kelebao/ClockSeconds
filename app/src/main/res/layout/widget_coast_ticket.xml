@@ -101,6 +101,14 @@
                 android:scaleType="fitStart" />
 
             <ImageView
+                android:id="@+id/coast_beach"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|start"
+                android:contentDescription="@null"
+                android:scaleType="fitXY" />
+
+            <ImageView
                 android:id="@+id/coast_wave1"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -129,14 +137,6 @@
                 android:layout_marginTop="133dp"
                 android:contentDescription="@null"
                 android:scaleType="fitStart" />
-
-            <ImageView
-                android:id="@+id/coast_beach"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="bottom|start"
-                android:contentDescription="@null"
-                android:scaleType="fitXY" />
         </FrameLayout>
 
         <FrameLayout
