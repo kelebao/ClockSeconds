@@ -136,19 +136,24 @@
                 android:contentDescription="@null"
                 android:scaleType="fitXY" />
 
-            <View
+            <!-- RemoteViews 不允许 android.view.View，缺口必须用 ImageView 承载 -->
+            <ImageView
                 android:layout_width="20dp"
                 android:layout_height="20dp"
                 android:layout_gravity="top|center_horizontal"
                 android:layout_marginTop="-10dp"
-                android:background="@drawable/coast_ticket_notch" />
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/coast_ticket_notch" />
 
-            <View
+            <ImageView
                 android:layout_width="20dp"
                 android:layout_height="20dp"
                 android:layout_gravity="bottom|center_horizontal"
                 android:layout_marginBottom="-10dp"
-                android:background="@drawable/coast_ticket_notch" />
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/coast_ticket_notch" />
         </FrameLayout>
 
         <!-- 副券 -->
