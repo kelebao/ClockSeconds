@@ -583,6 +583,14 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         c.scale(iw / 559f, ih / 100f);
         c.drawPath(beachLine(), foam);
         c.restore();
+
+        // vc492：沙滩覆盖在主券底部，必须同步挖掉下缺口左半边，
+        // 否则下方只露出副券侧的 1/4 圆，看起来不是半圆。
+        Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
+        clear.setXfermode(new android.graphics.PorterDuffXfermode(
+                android.graphics.PorterDuff.Mode.CLEAR));
+        float holeR = 12f * iw / PANEL_W;
+        c.drawCircle(iw, ih, holeR, clear);
         return b;
     }
 
