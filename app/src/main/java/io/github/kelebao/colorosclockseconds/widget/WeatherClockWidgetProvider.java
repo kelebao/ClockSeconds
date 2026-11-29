@@ -57,6 +57,9 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
             "io.github.kelebao.colorosclockseconds.widget.WEATHER_FAST_TICK";
     public static final String ACTION_WEATHER_FETCH =
             "io.github.kelebao.colorosclockseconds.widget.WEATHER_FETCH";
+    /** vc483：手动刷新时置 true，跳过 fetchIfNeeded 的 60 分钟最小间隔。 */
+    public static final String EXTRA_FORCE_FETCH =
+            "io.github.kelebao.colorosclockseconds.widget.EXTRA_FORCE_FETCH";
     public static final String EXTRA_REQUEST_LOCATION =
             "io.github.kelebao.colorosclockseconds.widget.EXTRA_REQUEST_LOCATION";
     private static final String ACTION_PINNED =
@@ -225,7 +228,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                 cancelFetch(context);
                 return;
             }
-            WeatherFetcher.fetchIfNeeded(context, false);
+            WeatherFetcher.fetchIfNeeded(context,
+                    intent != null && intent.getBooleanExtra(EXTRA_FORCE_FETCH, false));
             scheduleFetch(context);
         } else if (ACTION_PINNED.equals(action)) {
             refreshAll(context);
@@ -703,8 +707,10 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         views.setContentDescription(R.id.widget_weather_updated, context.getString(
                 R.string.weather_widget_updated,
                 new SimpleDateFormat("HH:mm", Locale.US).format(new Date(fetchedAt))));
+        // vc483：手动点刷新必须真的去抓，不能被 60 分钟最小间隔挡掉（否则按钮点了没反应）
         Intent manualFetch = new Intent(context, WeatherClockWidgetProvider.class)
-                .setAction(ACTION_WEATHER_FETCH);
+                .setAction(ACTION_WEATHER_FETCH)
+                .putExtra(EXTRA_FORCE_FETCH, true);
         views.setOnClickPendingIntent(R.id.widget_weather_updated,
                 PendingIntent.getBroadcast(context, RC_REFRESH, manualFetch, flags()));
         views.setTextViewTextSize(R.id.widget_weather_range, TypedValue.COMPLEX_UNIT_SP, 10f * scale);
