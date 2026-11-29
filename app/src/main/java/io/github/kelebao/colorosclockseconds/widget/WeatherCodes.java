@@ -15,6 +15,8 @@ public final class WeatherCodes {
     public static final int ICON_RAIN = 2;
     public static final int ICON_SNOW = 3;
     public static final int ICON_STORM = 4;
+    /** vc485：少云（code 1）——太阳被一小片云遮住一角，与晴/多云区分。 */
+    public static final int ICON_PARTLY_CLOUD = 5;
 
     private WeatherCodes() {}
 
@@ -25,6 +27,7 @@ public final class WeatherCodes {
      * 画成太阳、文字显示「未知」。现在补齐阵雪，图标与文案共用同一份判定。</p>
      */
     public static int iconKind(int code) {
+        if (code == 1) return ICON_PARTLY_CLOUD;
         final boolean rain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82);
         final boolean snow = (code >= 71 && code <= 77) || code == 85 || code == 86;
         final boolean storm = code >= 95 && code <= 99;

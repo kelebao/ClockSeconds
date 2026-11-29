@@ -9,14 +9,20 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.TextPaint;
 import android.util.Log;
 import android.widget.RemoteViews;
+import android.widget.TextView;
+
+import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
+import io.github.kelebao.colorosclockseconds.GradientTextSpan;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -66,20 +72,8 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
             };
 
     private static volatile long sLastFrameKb = -1;
-    /** vc484：设计稿的 DIN Next 数字子集（两字重共 21KB），中文仍用系统字体。 */
-    private static volatile Typeface sDinBold, sDinMedium;
-
-    private static void ensureFonts(Context context) {
-        if (sDinBold != null && sDinMedium != null) return;
-        try {
-            sDinBold = Typeface.createFromAsset(context.getAssets(), "fonts/din_bold.ttf");
-            sDinMedium = Typeface.createFromAsset(context.getAssets(), "fonts/din_medium.ttf");
-        } catch (Throwable t) {
-            // 字体缺失时退回系统 condensed，组件不能因此崩
-            sDinBold = Typeface.create("sans-serif-condensed", Typeface.BOLD);
-            sDinMedium = sDinBold;
-        }
-    }
+    /** vc485：海岸票底色（浅蓝），用于把状态栏配色压到票面上仍看得清。 */
+    private static final int TICKET_REF_COLOR = 0xFFDFE9EC;
 
     private static void wlog(String msg) {
         if (BuildConfig.ENABLE_DIAGNOSTICS) {
@@ -164,8 +158,9 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
     public static RemoteViews buildViews(Context context, int widthDp, int heightDp) {
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_coast_ticket);
-        ensureFonts(context);
         float density = context.getResources().getDisplayMetrics().density;
+        DesktopClockWidgetProvider.Look look = DesktopClockWidgetProvider.buildLook(context);
+        String lookSig = lookSignature(look);
         float s = Math.max(0.30f, (widthDp - 16f) / 724f);   // 设计 px → dp
         int mainWpx = Math.round((widthDp - 16f) * 557f / 724f * density);
         int innerHpx = Math.round((heightDp - 16f) * density);
@@ -176,8 +171,8 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
         // 时钟
         String hms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(d);
-        Bitmap clock = put("clock|" + s + "|" + hms,
-                clockBitmap(hms, s, density));
+        Bitmap clock = put("clock|" + s + "|" + lookSig + "|" + hms,
+                clockBitmap(context, hms, 48f * s * density, look));
         v.setImageViewBitmap(R.id.coast_clock, clock);
         v.setContentDescription(R.id.coast_clock, hms);
 
@@ -193,15 +188,15 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         // 日期 + 明日
         String dateText = new SimpleDateFormat("yyyy.MM.dd", Locale.US).format(d)
                 + "  " + new SimpleDateFormat("EEE", Locale.getDefault()).format(d);
-        Bitmap date = put("date|" + s + "|" + dateText, textBitmap(dateText, 11f * s * density,
-                inkPaint(11f * s * density), 0f));
+        Bitmap date = put("date|" + s + "|" + lookSig + "|" + dateText,
+                lookTextBitmap(context, dateText, 13f * s * density, look, 0.06f));
         v.setImageViewBitmap(R.id.coast_date, date);
         v.setContentDescription(R.id.coast_date, dateText);
 
         String tomorrow = tomorrowText(context, now);
         Bitmap tmr = put("tmr|" + s + "|" + tomorrow,
-                textBitmap("明日 " + tomorrow, 11f * s * density,
-                        inkPaint(11f * s * density), 0.06f));
+                textBitmap("明日 " + tomorrow, 12f * s * density,
+                        inkPaint(12f * s * density), 0.06f));
         v.setImageViewBitmap(R.id.coast_tomorrow, tmr);
 
         // 中部小波浪点缀
@@ -270,7 +265,8 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         v.setImageViewBitmap(R.id.coast_perf, perf);
 
         long total = 0;
-        for (Bitmap b : new Bitmap[]{clock, badge, date, tmr, m1, m2, sun, st, beach, lh, bc, perf}) {
+        for (Bitmap b : new Bitmap[]{clock, badge, date, tmr, waves, m1, m2, sun, st,
+                beach, lh, bc, perf}) {
             if (b != null) total += b.getAllocationByteCount();
         }
         sLastFrameKb = total / 1024;
@@ -291,13 +287,6 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     private static Paint inkPaint(float sizePx) { return base(sizePx, INK, true); }
     private static Paint navyPaint(float sizePx) { return base(sizePx, NAVY, true); }
 
-    /** 数字专用画笔：DIN 子集没有中文字形，只能画纯数字/符号串。 */
-    private static Paint dyn(float sizePx, int color, boolean bold) {
-        Paint p = base(sizePx, color, true);
-        p.setTypeface(bold ? sDinBold : sDinMedium);
-        return p;
-    }
-
     private static Bitmap textBitmap(String text, float sizePx, Paint p, float letterSpacing) {
         p.setLetterSpacing(letterSpacing);
         Paint.FontMetrics fm = p.getFontMetrics();
@@ -308,26 +297,65 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         return b;
     }
 
-    private static Bitmap clockBitmap(String hms, float s, float density) {
-        float px = 44f * s * density;
-        Paint main = dyn(px, NAVY, true);
-        Paint sec = dyn(px * 0.5f, CORAL, true);
-        Paint.FontMetrics fm = main.getFontMetrics();
-        String hhmm = hms.length() >= 5 ? hms.substring(0, 5) : hms;
-        String ss = hms.length() >= 8 ? ":" + hms.substring(6) : "";
-        float w1 = main.measureText(hhmm);
-        float w2 = ss.isEmpty() ? 0 : sec.measureText(ss);
-        int w = Math.max(2, (int) Math.ceil(w1 + w2));
+    /** vc486：HH:mm:ss 整串同尺寸、同状态栏渐变；秒数不再缩小或改成珊瑚色。 */
+    private static Bitmap clockBitmap(Context context, String hms, float px,
+                                      DesktopClockWidgetProvider.Look look) {
+        Paint p = lookPaint(context, hms, px, look);
+        Paint.FontMetrics fm = p.getFontMetrics();
+        int w = Math.max(2, (int) Math.ceil(p.measureText(hms)) + 2);
         int h = Math.max(2, (int) Math.ceil(fm.descent - fm.ascent));
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(b);
-        float by = -fm.ascent;
-        c.drawText(hhmm, 0f, by, main);
-        if (!ss.isEmpty()) {
-            // 秒数与主时间共用同一条基线（此前用 ascent 差偏移，导致秒数掉到下方一行）
-            c.drawText(ss, w1 + px * 0.04f, by, sec);
-        }
+        new Canvas(b).drawText(hms, 0f, -fm.ascent, p);
         return b;
+    }
+
+    /** 与状态栏 buildLook 同一套色，但按浅色票面再校一次对比度。 */
+    private static Paint lookPaint(Context context, String text, float sizePx,
+                                   DesktopClockWidgetProvider.Look look) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        p.setTextSize(sizePx);
+        if (look.gradient && look.stops != null && look.stops.length >= 2) {
+            int[] stops = new int[look.stops.length];
+            for (int i = 0; i < stops.length; i++) {
+                stops[i] = ClockSecondsConfig.adaptColorAgainst(
+                        look.stops[i], TICKET_REF_COLOR, 3.0f);
+            }
+            TextView dummy = new TextView(context);
+            TextPaint tp = new TextPaint(p);
+            new GradientTextSpan(dummy, text, stops, 0f, look.dir).updateDrawState(tp);
+            p.setShader(tp.getShader());
+            if (p.getShader() == null) p.setColor(stops[0]);
+        } else {
+            int c = look.mono != null && look.mono.length > 0 ? look.mono[0] : NAVY;
+            p.setColor(ClockSecondsConfig.adaptColorAgainst(c, TICKET_REF_COLOR, 3.0f));
+        }
+        return p;
+    }
+
+    private static Bitmap lookTextBitmap(Context context, String text, float sizePx,
+                                         DesktopClockWidgetProvider.Look look,
+                                         float letterSpacing) {
+        Paint p = lookPaint(context, text, sizePx, look);
+        p.setLetterSpacing(letterSpacing);
+        Paint.FontMetrics fm = p.getFontMetrics();
+        int w = Math.max(2, (int) Math.ceil(p.measureText(text)) + 2);
+        int h = Math.max(2, (int) Math.ceil(fm.descent - fm.ascent));
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        new Canvas(b).drawText(text, 0f, -fm.ascent, p);
+        return b;
+    }
+
+    private static String lookSignature(DesktopClockWidgetProvider.Look look) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(look.gradient ? 'g' : 'm').append(look.dir);
+        if (look.gradient && look.stops != null) {
+            for (int c : look.stops) sb.append('/').append(Integer.toHexString(c));
+        }
+        if (look.mono != null) {
+            for (int c : look.mono) sb.append('/').append(Integer.toHexString(c));
+        }
+        return sb.toString();
     }
 
     private static Bitmap badgeBitmap(String text, float s, float density) {
@@ -353,8 +381,8 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
                                        float s, float density) {
         float fsL = 11f * s * density, fsV = 21f * s * density, fsU = 10f * s * density;
         Paint pl = base(fsL, INK, true);
-        Paint pv = dyn(fsV, NAVY, true);
-        Paint pu = dyn(fsU, INK2, false);
+        Paint pv = base(fsV, NAVY, true);
+        Paint pu = base(fsU, INK2, false);
         Paint.FontMetrics fl = pl.getFontMetrics(), fv = pv.getFontMetrics();
         float lh = fl.descent - fl.ascent, vh = fv.descent - fv.ascent;
         float gap = 2f * density;
@@ -377,7 +405,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     private static Bitmap hourlyBitmap(String label, String temp, boolean night,
                                        float s, float density) {
         float fsL = 10f * s * density, fsT = 13f * s * density;
-        Paint pl = base(fsL, INK, true), pt = dyn(fsT, NAVY, true);
+        Paint pl = base(fsL, INK, true), pt = base(fsT, NAVY, true);
         Paint.FontMetrics fl = pl.getFontMetrics(), ft = pt.getFontMetrics();
         float lh = fl.descent - fl.ascent, th = ft.descent - ft.ascent;
         float icon = 4.6f * s * density;
@@ -442,6 +470,27 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         Canvas c = new Canvas(b);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         float cx = n * 0.5f, cy = n * 0.5f;
+
+        if (kind == WeatherCodes.ICON_PARTLY_CLOUD) {
+            // 少云：小太阳在左上，云在前遮住右下
+            p.setStyle(Paint.Style.STROKE);
+            p.setColor(INK2);
+            p.setStrokeWidth(Math.max(0.9f, 0.8f * density));
+            float sx = n * 0.31f, sy = n * 0.31f, sr = n * 0.13f;
+            c.drawCircle(sx, sy, sr, p);
+            for (int k = 0; k < 8; k++) {
+                double a = k * Math.PI / 4;
+                float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
+                c.drawLine(sx + dx * sr * 1.45f, sy + dy * sr * 1.45f,
+                        sx + dx * sr * 2.0f, sy + dy * sr * 2.0f, p);
+            }
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(INK3);
+            c.drawCircle(n * 0.50f, n * 0.62f, n * 0.16f, p);
+            c.drawCircle(n * 0.68f, n * 0.55f, n * 0.20f, p);
+            c.drawRect(n * 0.46f, n * 0.60f, n * 0.86f, n * 0.74f, p);
+            return b;
+        }
 
         if (kind == WeatherCodes.ICON_SUN) {
             p.setStyle(Paint.Style.STROKE);

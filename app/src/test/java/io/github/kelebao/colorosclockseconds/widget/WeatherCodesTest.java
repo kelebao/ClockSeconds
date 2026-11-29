@@ -16,11 +16,19 @@ public class WeatherCodesTest {
     @Test
     public void iconKind_clearAndCloudy() {
         assertEquals(WeatherCodes.ICON_SUN, WeatherCodes.iconKind(0));
-        assertEquals(WeatherCodes.ICON_SUN, WeatherCodes.iconKind(1));
+        // code 1 少云有独立形态：太阳+小云，不再是纯太阳
+        assertEquals(WeatherCodes.ICON_PARTLY_CLOUD, WeatherCodes.iconKind(1));
         assertEquals(WeatherCodes.ICON_CLOUD, WeatherCodes.iconKind(2));
         assertEquals(WeatherCodes.ICON_CLOUD, WeatherCodes.iconKind(3));
         assertEquals(WeatherCodes.ICON_CLOUD, WeatherCodes.iconKind(45));
         assertEquals(WeatherCodes.ICON_CLOUD, WeatherCodes.iconKind(48));
+    }
+
+    @Test
+    public void iconKind_partlyCloud_isSeparateFromSun() {
+        assertEquals(WeatherCodes.ICON_PARTLY_CLOUD, WeatherCodes.iconKind(1));
+        assertNotEquals(WeatherCodes.ICON_SUN, WeatherCodes.iconKind(1));
+        assertNotEquals(WeatherCodes.ICON_CLOUD, WeatherCodes.iconKind(1));
     }
 
     @Test

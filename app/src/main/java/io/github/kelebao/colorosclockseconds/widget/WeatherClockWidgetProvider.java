@@ -862,22 +862,27 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         boolean rain = kind == WeatherCodes.ICON_RAIN;
         boolean snow = kind == WeatherCodes.ICON_SNOW;
         boolean storm = kind == WeatherCodes.ICON_STORM;
+        boolean partly = kind == WeatherCodes.ICON_PARTLY_CLOUD;
         boolean cloud = kind != WeatherCodes.ICON_SUN;
-        if (!cloud) {
+        // vc487：少云必须先画太阳再叠云，不能因为 iconKind 改了就退化成纯云。
+        if (!cloud || partly) {
+            float sx = partly ? size * 0.28f : cx;
+            float sy = partly ? size * 0.31f : cy;
+            float sr = partly ? size * 0.12f : r;
             p.setColor(0xFFFFD23F);
             p.setStyle(Paint.Style.FILL);
-            c.drawCircle(cx, cy, r, p);
+            c.drawCircle(sx, sy, sr, p);
             p.setStrokeWidth(Math.max(1f, density * 1.3f));
             p.setStyle(Paint.Style.STROKE);
             for (int i = 0; i < 8; i++) {
                 double a = i * Math.PI / 4;
-                float x1 = cx + (float) (Math.cos(a) * r * 1.35);
-                float y1 = cy + (float) (Math.sin(a) * r * 1.35);
-                float x2 = cx + (float) (Math.cos(a) * r * 1.85);
-                float y2 = cy + (float) (Math.sin(a) * r * 1.85);
+                float x1 = sx + (float) (Math.cos(a) * sr * 1.35);
+                float y1 = sy + (float) (Math.sin(a) * sr * 1.35);
+                float x2 = sx + (float) (Math.cos(a) * sr * 1.85);
+                float y2 = sy + (float) (Math.sin(a) * sr * 1.85);
                 c.drawLine(x1, y1, x2, y2, p);
             }
-            return bitmap;
+            if (!cloud) return bitmap;
         }
         p.setColor(0xFFDCD6F5);
         p.setStyle(Paint.Style.FILL);
