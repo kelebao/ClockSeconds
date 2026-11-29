@@ -66,6 +66,20 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
             };
 
     private static volatile long sLastFrameKb = -1;
+    /** vc484：设计稿的 DIN Next 数字子集（两字重共 21KB），中文仍用系统字体。 */
+    private static volatile Typeface sDinBold, sDinMedium;
+
+    private static void ensureFonts(Context context) {
+        if (sDinBold != null && sDinMedium != null) return;
+        try {
+            sDinBold = Typeface.createFromAsset(context.getAssets(), "fonts/din_bold.ttf");
+            sDinMedium = Typeface.createFromAsset(context.getAssets(), "fonts/din_medium.ttf");
+        } catch (Throwable t) {
+            // 字体缺失时退回系统 condensed，组件不能因此崩
+            sDinBold = Typeface.create("sans-serif-condensed", Typeface.BOLD);
+            sDinMedium = sDinBold;
+        }
+    }
 
     private static void wlog(String msg) {
         if (BuildConfig.ENABLE_DIAGNOSTICS) {
@@ -150,6 +164,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
     public static RemoteViews buildViews(Context context, int widthDp, int heightDp) {
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_coast_ticket);
+        ensureFonts(context);
         float density = context.getResources().getDisplayMetrics().density;
         float s = Math.max(0.30f, (widthDp - 16f) / 724f);   // 设计 px → dp
         int mainWpx = Math.round((widthDp - 16f) * 557f / 724f * density);
@@ -212,7 +227,9 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         double temp = cache == null ? Double.NaN : cache.optDouble("temp", Double.NaN);
         String cond = WeatherCodes.label(code);
         String tempText = Double.isNaN(temp) ? "--°" : Math.round(temp) + "°";
-        Bitmap sun = put("sun|" + s, sunBitmap(14f * s * density, density));
+        int iconKind = WeatherCodes.iconKind(code);
+        Bitmap sun = put("stubicon|" + s + "|" + iconKind,
+                stubIconBitmap(iconKind, 16f * s * density, density));
         v.setImageViewBitmap(R.id.coast_sun, sun);
         Bitmap st = put("st|" + s + "|" + tempText + cond,
                 textBitmap(tempText + " " + cond, 16f * s * density, navyPaint(16f * s * density), 0f));
@@ -274,6 +291,13 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     private static Paint inkPaint(float sizePx) { return base(sizePx, INK, true); }
     private static Paint navyPaint(float sizePx) { return base(sizePx, NAVY, true); }
 
+    /** 数字专用画笔：DIN 子集没有中文字形，只能画纯数字/符号串。 */
+    private static Paint dyn(float sizePx, int color, boolean bold) {
+        Paint p = base(sizePx, color, true);
+        p.setTypeface(bold ? sDinBold : sDinMedium);
+        return p;
+    }
+
     private static Bitmap textBitmap(String text, float sizePx, Paint p, float letterSpacing) {
         p.setLetterSpacing(letterSpacing);
         Paint.FontMetrics fm = p.getFontMetrics();
@@ -286,8 +310,8 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
     private static Bitmap clockBitmap(String hms, float s, float density) {
         float px = 44f * s * density;
-        Paint main = base(px, NAVY, true);
-        Paint sec = base(px * 0.5f, CORAL, true);
+        Paint main = dyn(px, NAVY, true);
+        Paint sec = dyn(px * 0.5f, CORAL, true);
         Paint.FontMetrics fm = main.getFontMetrics();
         String hhmm = hms.length() >= 5 ? hms.substring(0, 5) : hms;
         String ss = hms.length() >= 8 ? ":" + hms.substring(6) : "";
@@ -329,8 +353,8 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
                                        float s, float density) {
         float fsL = 11f * s * density, fsV = 21f * s * density, fsU = 10f * s * density;
         Paint pl = base(fsL, INK, true);
-        Paint pv = base(fsV, NAVY, true);
-        Paint pu = base(fsU, INK2, true);
+        Paint pv = dyn(fsV, NAVY, true);
+        Paint pu = dyn(fsU, INK2, false);
         Paint.FontMetrics fl = pl.getFontMetrics(), fv = pv.getFontMetrics();
         float lh = fl.descent - fl.ascent, vh = fv.descent - fv.ascent;
         float gap = 2f * density;
@@ -353,7 +377,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     private static Bitmap hourlyBitmap(String label, String temp, boolean night,
                                        float s, float density) {
         float fsL = 10f * s * density, fsT = 13f * s * density;
-        Paint pl = base(fsL, INK, true), pt = base(fsT, NAVY, true);
+        Paint pl = base(fsL, INK, true), pt = dyn(fsT, NAVY, true);
         Paint.FontMetrics fl = pl.getFontMetrics(), ft = pt.getFontMetrics();
         float lh = fl.descent - fl.ascent, th = ft.descent - ft.ascent;
         float icon = 4.6f * s * density;
@@ -407,6 +431,76 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
             float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
             c.drawLine(cx + dx * r * 1.5f, cy + dy * r * 1.5f,
                     cx + dx * r * 2.1f, cy + dy * r * 2.1f, p);
+        }
+        return b;
+    }
+
+    /** vc484：副券天气图标跟随 WMO code，不再写死太阳。纯 Canvas 绘制。 */
+    private static Bitmap stubIconBitmap(int kind, float sizePx, float density) {
+        int n = Math.max(10, Math.round(sizePx));
+        Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float cx = n * 0.5f, cy = n * 0.5f;
+
+        if (kind == WeatherCodes.ICON_SUN) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setColor(INK2);
+            p.setStrokeWidth(Math.max(0.9f, 0.85f * density));
+            float r = n * 0.20f;
+            c.drawCircle(cx, cy, r, p);
+            for (int k = 0; k < 8; k++) {
+                double a = k * Math.PI / 4;
+                float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
+                c.drawLine(cx + dx * r * 1.4f, cy + dy * r * 1.4f,
+                        cx + dx * r * 2.0f, cy + dy * r * 2.0f, p);
+            }
+            return b;
+        }
+
+        // 云底
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(INK3);
+        c.drawCircle(n * 0.34f, n * 0.54f, n * 0.17f, p);
+        c.drawCircle(n * 0.56f, n * 0.44f, n * 0.22f, p);
+        c.drawCircle(n * 0.74f, n * 0.55f, n * 0.15f, p);
+        c.drawRect(n * 0.32f, n * 0.52f, n * 0.76f, n * 0.70f, p);
+
+        if (kind == WeatherCodes.ICON_RAIN || kind == WeatherCodes.ICON_SNOW
+                || kind == WeatherCodes.ICON_STORM) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(1.0f, 0.9f * density));
+            p.setStrokeCap(Paint.Cap.ROUND);
+            if (kind == WeatherCodes.ICON_RAIN) {
+                p.setColor(0xFF7FD3FF);
+                for (int i = 0; i < 3; i++) {
+                    float x = n * (0.38f + 0.14f * i);
+                    c.drawLine(x, n * 0.76f, x - n * 0.05f, n * 0.90f, p);
+                }
+            } else if (kind == WeatherCodes.ICON_SNOW) {
+                p.setColor(0xFFFFFFFF);
+                float r = n * 0.07f;
+                for (int i = 0; i < 2; i++) {
+                    float fx = n * (0.42f + 0.20f * i), fy = n * 0.82f;
+                    for (int k = 0; k < 3; k++) {
+                        double a = Math.PI / 3.0 * k + Math.PI / 6.0;
+                        float dx = (float) Math.cos(a) * r, dy = (float) Math.sin(a) * r;
+                        c.drawLine(fx - dx, fy - dy, fx + dx, fy + dy, p);
+                    }
+                }
+            } else {
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0xFFFFD23F);
+                Path bolt = new Path();
+                bolt.moveTo(n * 0.56f, n * 0.72f);
+                bolt.lineTo(n * 0.40f, n * 0.86f);
+                bolt.lineTo(n * 0.50f, n * 0.86f);
+                bolt.lineTo(n * 0.44f, n * 0.98f);
+                bolt.lineTo(n * 0.64f, n * 0.82f);
+                bolt.lineTo(n * 0.54f, n * 0.82f);
+                bolt.close();
+                c.drawPath(bolt, p);
+            }
         }
         return b;
     }
