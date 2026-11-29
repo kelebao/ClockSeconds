@@ -880,14 +880,48 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         c.drawCircle(size * 0.76f, size * 0.58f, size * 0.15f, p);
         c.drawRect(size * 0.33f, size * 0.55f, size * 0.76f, size * 0.73f, p);
         if (rain || snow || storm) {
-            p.setStrokeWidth(Math.max(1.5f, density * 1.8f));
-            p.setStrokeCap(Paint.Cap.ROUND);
-            if (rain) p.setColor(0xFF7FD3FF);
-            else if (snow) p.setColor(0xFFFFFFFF);
-            else p.setColor(0xFFFFD23F);
-            for (int i = 0; i < 3; i++) {
-                float x = size * (0.36f + 0.16f * i);
-                c.drawLine(x, size * 0.78f, x - size * 0.04f, size * 0.90f, p);
+            // vc482：三种降水改成各自可辨认的形状（仍是纯 Canvas，零图片资源）。
+            // 之前三者都是「三条斜线只换颜色」，68px 下根本分不出雪和雨。
+            if (storm) {
+                // 雷：折线闪电（多边形）
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0xFFFFD23F);
+                Path bolt = new Path();
+                bolt.moveTo(size * 0.55f, size * 0.72f);
+                bolt.lineTo(size * 0.37f, size * 0.86f);
+                bolt.lineTo(size * 0.47f, size * 0.86f);
+                bolt.lineTo(size * 0.43f, size * 0.98f);
+                bolt.lineTo(size * 0.63f, size * 0.82f);
+                bolt.lineTo(size * 0.52f, size * 0.82f);
+                bolt.close();
+                c.drawPath(bolt, p);
+            } else if (snow) {
+                // 雪：三朵六辐雪花（3 条直径线 = 6 道辐条）
+                p.setStyle(Paint.Style.STROKE);
+                p.setColor(0xFFFFFFFF);
+                p.setStrokeWidth(Math.max(1.2f, size * 0.032f));
+                p.setStrokeCap(Paint.Cap.ROUND);
+                final float fr = size * 0.075f;
+                for (int i = 0; i < 3; i++) {
+                    float fx = size * (0.34f + 0.16f * i);
+                    float fy = size * 0.85f;
+                    for (int k = 0; k < 3; k++) {
+                        double a = Math.PI / 3.0 * k + Math.PI / 6.0;
+                        float dx = (float) Math.cos(a) * fr;
+                        float dy = (float) Math.sin(a) * fr;
+                        c.drawLine(fx - dx, fy - dy, fx + dx, fy + dy, p);
+                    }
+                }
+            } else {
+                // 雨：三条斜向雨丝（保持原样）
+                p.setStyle(Paint.Style.STROKE);
+                p.setColor(0xFF7FD3FF);
+                p.setStrokeWidth(Math.max(1.5f, density * 1.8f));
+                p.setStrokeCap(Paint.Cap.ROUND);
+                for (int i = 0; i < 3; i++) {
+                    float x = size * (0.34f + 0.16f * i);
+                    c.drawLine(x, size * 0.78f, x - size * 0.04f, size * 0.92f, p);
+                }
             }
         }
         return bitmap;
