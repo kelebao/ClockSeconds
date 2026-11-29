@@ -20,8 +20,15 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="559"
-            android:background="@drawable/coast_ticket_body"
+            android:background="@android:color/transparent"
             android:clipChildren="false">
+
+            <ImageView
+                android:id="@+id/coast_main_bg"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY" />
 
             <ImageView
                 android:id="@+id/coast_badge"
@@ -137,8 +144,15 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="165"
-            android:background="@drawable/coast_ticket_stub"
+            android:background="@android:color/transparent"
             android:clipChildren="false">
+
+            <ImageView
+                android:id="@+id/coast_stub_bg"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY" />
 
             <ImageView
                 android:id="@+id/coast_perf"

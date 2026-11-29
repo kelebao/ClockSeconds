@@ -20,6 +20,7 @@ import android.graphics.Typeface;
 import android.os.Build;
 import android.text.TextPaint;
 import android.util.TypedValue;
+import android.view.View;
 import android.widget.RemoteViews;
 import android.widget.TextView;
 
@@ -157,6 +158,18 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         float sy = heightDp / DESIGN_H;
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_coast_ticket);
 
+        int panelHpx = Math.max(8, Math.round(heightDp * density));
+        int mainWpx = Math.max(8, Math.round(PANEL_W * sx * density));
+        int stubWpx = Math.max(8, Math.round(STUB_W * sx * density));
+        Bitmap mainBg = put("v490|mainbg|" + sx + "|" + sy,
+                panelBackgroundBitmap(mainWpx, panelHpx, true, sx, sy, density));
+        Bitmap stubBg = put("v490|stubbg|" + sx + "|" + sy,
+                panelBackgroundBitmap(stubWpx, panelHpx, false, sx, sy, density));
+        v.setImageViewBitmap(R.id.coast_main_bg, mainBg);
+        v.setImageViewBitmap(R.id.coast_stub_bg, stubBg);
+        v.setViewVisibility(R.id.coast_notch_top, View.GONE);
+        v.setViewVisibility(R.id.coast_notch_bottom, View.GONE);
+
         DesktopClockWidgetProvider.Look look = DesktopClockWidgetProvider.buildLook(context);
         String lookSig = lookSignature(look);
         JSONObject cache = WeatherFetcher.cache(context);
@@ -232,9 +245,9 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         String tempText = Double.isNaN(temp) ? "--°" : Math.round(temp) + "°";
         int iconKind = WeatherCodes.iconKind(code);
         Bitmap sun = put("v489|stubicon|" + sx + "|" + iconKind,
-                stubIconBitmap(iconKind, Math.round(66f * sx * density), density));
+                stubIconBitmap(iconKind, Math.round(70f * sx * density), density));
         v.setImageViewBitmap(R.id.coast_sun, sun);
-        marginTop(v, R.id.coast_sun, 40f * sy);
+        marginTop(v, R.id.coast_sun, 38f * sy);
 
         Bitmap st = put("v489|stubtemp|" + sx + "|" + tempText + cond,
                 stubTempBitmap(tempText, cond, sx, density));
@@ -252,7 +265,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         Bitmap barcode = put("v489|barcode|" + sx + "|" + sy,
                 barcodeBitmap(Math.round(74f * sx * density), Math.round(24f * sy * density)));
         v.setImageViewBitmap(R.id.coast_barcode, barcode);
-        marginTop(v, R.id.coast_barcode, 247f * sy);
+        marginTop(v, R.id.coast_barcode, 252f * sy);
 
         Bitmap perf = put("v489|perf|" + sx + "|" + sy,
                 perforationBitmap(Math.round(259f * sy * density), sx, sy, density));
@@ -376,12 +389,12 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     }
 
     private static Bitmap badgeBitmap(String text, float sx, float sy, float density) {
-        float fs = 15f * sx * density;
+        float fs = 18f * sx * density;
         Paint p = base(fs, NAVY, true);
-        p.setLetterSpacing(0.14f);
-        float pad = 11f * sx * density;
+        p.setLetterSpacing(0.12f);
+        float pad = 12f * sx * density;
         int w = Math.max(2, (int) Math.ceil(p.measureText(text) + pad * 2f));
-        int h = Math.max(8, Math.round(30f * sy * density));
+        int h = Math.max(8, Math.round(34f * sy * density));
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -392,12 +405,12 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     }
 
     private static Bitmap festBitmap(String tomorrow, float sx, float sy, float density) {
-        float fs1 = 12f * sx * density;
-        float fs2 = 25f * sx * density;
-        Paint p1 = inkPaint(fs1);
+        float fs1 = 14f * sx * density;
+        float fs2 = 29f * sx * density;
+        Paint p1 = navyPaint(fs1);
         Paint p2 = navyPaint(fs2);
         p1.setLetterSpacing(0.10f);
-        p2.setLetterSpacing(0.08f);
+        p2.setLetterSpacing(0.06f);
         float gap = 9f * sx * density;
         float w1 = p1.measureText("明日");
         float w2 = p2.measureText(tomorrow);
@@ -604,16 +617,16 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     private static Bitmap hourlyRowsBitmap(JSONArray hourly, int hourNow,
                                            float sx, float sy, float density) {
         int iw = Math.max(16, Math.round((STUB_W - 28f) * sx * density));
-        int rowH = Math.max(12, Math.round(31f * sy * density));
+        int rowH = Math.max(12, Math.round(33f * sy * density));
         Bitmap b = Bitmap.createBitmap(iw, rowH * 3, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
         line.setColor(INK);
         line.setAlpha(Math.round(0.18f * 255f));
         line.setStrokeWidth(Math.max(1f, density));
-        Paint label = base(12f * sx * density, INK, true);
-        Paint temp = base(21f * sx * density, NAVY, true);
-        float iconSize = 15f * sx * density;
+        Paint label = base(14f * sx * density, INK, true);
+        Paint temp = base(24f * sx * density, NAVY, true);
+        float iconSize = 16f * sx * density;
         for (int i = 0; i < 3; i++) {
             float y = i * rowH;
             c.drawLine(0f, y, iw, y, line);
@@ -723,10 +736,10 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
     private static Bitmap stubTempBitmap(String temp, String cond,
                                          float sx, float density) {
-        float big = 30f * sx * density;
-        float small = 17f * sx * density;
+        float big = 34f * sx * density;
+        float small = 20f * sx * density;
         Paint pb = navyPaint(big);
-        Paint ps = base(small, NAVY, true);
+        Paint ps = navyPaint(small);
         ps.setLetterSpacing(0.12f);
         float gap = 9f * sx * density;
         float wb = pb.measureText(temp);
@@ -818,6 +831,41 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         } catch (Throwable t) {
             return "";
         }
+    }
+
+    /** vc490：把票面画成位图，并在撕口位置真正挖透明孔，让桌面壁纸透出来。 */
+    private static Bitmap panelBackgroundBitmap(int w, int h, boolean main,
+                                                float sx, float sy, float density) {
+        int iw = Math.max(8, w), ih = Math.max(8, h);
+        Bitmap b = Bitmap.createBitmap(iw, ih, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        int[] colors = main
+                ? new int[]{0xFFE9F2F1, 0xFFD9E4E7, 0xFFC7D8DF}
+                : new int[]{0xFFFEFAEC, 0xFFFDF8E6, 0xFFFBF2DB};
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setShader(new LinearGradient(0f, 0f, 0f, ih, colors, null, Shader.TileMode.CLAMP));
+        float rx = 30f * sx * density;
+        float ry = 30f * sy * density;
+        Path shape = new Path();
+        RectF rect = new RectF(0f, 0f, iw, ih);
+        if (main) {
+            shape.addRoundRect(rect, new float[]{rx, ry, 0f, 0f, 0f, 0f, rx, ry},
+                    Path.Direction.CW);
+        } else {
+            shape.addRoundRect(rect, new float[]{0f, 0f, rx, ry, rx, ry, 0f, 0f},
+                    Path.Direction.CW);
+        }
+        c.drawPath(shape, paint);
+
+        Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
+        clear.setXfermode(new android.graphics.PorterDuffXfermode(
+                android.graphics.PorterDuff.Mode.CLEAR));
+        float holeX = main ? iw : 0f;
+        float holeR = 12f * sx * density;
+        float holeY = 12f * sy * density;
+        c.drawCircle(holeX, holeY, holeR, clear);
+        c.drawCircle(holeX, ih - holeY, holeR, clear);
+        return b;
     }
 
     private static synchronized Bitmap put(String key, Bitmap bmp) {
