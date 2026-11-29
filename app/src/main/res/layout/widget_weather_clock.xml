@@ -121,19 +121,18 @@
                     android:layout_height="1dp"
                     android:layout_weight="1" />
 
-                <TextView
+                <!-- vc479：原「更新于 HH:mm」文字改为代码绘制的刷新箭头，不引入任何图片资源 -->
+                <ImageView
                     android:id="@+id/widget_weather_updated"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_width="12dp"
+                    android:layout_height="12dp"
                     android:background="@drawable/widget_weather_tag_bg"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:paddingStart="6dp"
-                    android:paddingTop="1dp"
-                    android:paddingEnd="6dp"
-                    android:paddingBottom="1dp"
-                    android:textColor="#E6FFFFFF"
-                    android:textSize="9sp" />
+                    android:contentDescription="@null"
+                    android:paddingStart="5dp"
+                    android:paddingTop="3dp"
+                    android:paddingEnd="5dp"
+                    android:paddingBottom="3dp"
+                    android:scaleType="fitCenter" />
             </LinearLayout>
 
             <LinearLayout

@@ -14,6 +14,7 @@ import android.graphics.DashPathEffect;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.os.Build;
@@ -64,6 +65,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     private static final int RC_FETCH = 2102;
     private static final int RC_FAST_TICK = 2107;
     private static final int RC_OPEN = 2103;
+    /** vc479：天气组件上刷新箭头的手动刷新入口。 */
+    private static final int RC_REFRESH = 2110;
     private static final long FETCH_INTERVAL_MS = 60L * 60L * 1000L;
     /** vc440: 防止前台服务与 1 秒闹钟在同一秒重复提交 RemoteViews。 */
     private static volatile long sLastFullRefreshAt = 0L;
@@ -670,11 +673,22 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                 Double.isNaN(lo) || Double.isNaN(hi) ? "--°"
                         : Math.round(lo) + "–" + Math.round(hi) + "°");
         long fetchedAt = cache.optLong("fetchedAt", 0L);
-        views.setTextViewText(R.id.widget_weather_updated, context.getString(
+        // vc479：时间文字 → 代码绘制的刷新箭头（零图片资源，APK 体积不增）。
+        // 原「更新于 HH:mm」退到无障碍描述，读屏仍能播报；点箭头立即拉一次天气。
+        int refreshPx = Math.max(12, Math.round(12f * density));
+        Bitmap refreshBmp = cachedBit("refresh|" + refreshPx);
+        if (refreshBmp == null) refreshBmp = putBit("refresh|" + refreshPx,
+                refreshGlyph(refreshPx));
+        logBit("refresh", refreshBmp);
+        views.setImageViewBitmap(R.id.widget_weather_updated, refreshBmp);
+        views.setContentDescription(R.id.widget_weather_updated, context.getString(
                 R.string.weather_widget_updated,
                 new SimpleDateFormat("HH:mm", Locale.US).format(new Date(fetchedAt))));
+        Intent manualFetch = new Intent(context, WeatherClockWidgetProvider.class)
+                .setAction(ACTION_WEATHER_FETCH);
+        views.setOnClickPendingIntent(R.id.widget_weather_updated,
+                PendingIntent.getBroadcast(context, RC_REFRESH, manualFetch, flags()));
         views.setTextViewTextSize(R.id.widget_weather_range, TypedValue.COMPLEX_UNIT_SP, 10f * scale);
-        views.setTextViewTextSize(R.id.widget_weather_updated, TypedValue.COMPLEX_UNIT_SP, 7.5f * scale);
 
         int iconPx = Math.max(16, Math.round(18f * density * scale));
         Bitmap iconBmp = cachedBit(bitsKey + "|icon");
@@ -688,7 +702,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                 chartBitmap(cache.optJSONArray("hourly"), chartW, chartH, density));
         logBit("chart", chart);
         views.setImageViewBitmap(R.id.widget_weather_chart, chart);
-        logRaw("full", monthBmp, dayBmp, timeBmp, divBmp, iconBmp, chart);
+        logRaw("full", monthBmp, dayBmp, timeBmp, divBmp, iconBmp, chart, refreshBmp);
         return views;
     }
 
@@ -767,6 +781,41 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         paint.setPathEffect(new DashPathEffect(
                 new float[]{4f * density, 4f * density}, 0f));
         canvas.drawLine(w / 2f, 1f, w / 2f, h - 1f, paint);
+        return bitmap;
+    }
+
+    /**
+     * vc479：刷新箭头（顺时针环形箭头）纯 Canvas/Path 代码绘制，不打包任何图片资源。
+     * 12dp 约 36px 的 ARGB_8888 小位图（≈5KB），按尺寸缓存复用；整帧体积仍远低于 1MB 上限。
+     */
+    private static Bitmap refreshGlyph(int size) {
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(0xE6FFFFFF);
+        float cx = size / 2f, cy = size / 2f;
+        float r = size * 0.33f;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1.4f, size * 0.13f));
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        canvas.drawArc(new RectF(cx - r, cy - r, cx + r, cy + r), -55f, 290f, false, paint);
+        // 箭头贴在圆弧末端（235°），沿顺时针切线方向，缺口留在正上方
+        double end = Math.toRadians(235.0);
+        float ex = cx + (float) (Math.cos(end) * r);
+        float ey = cy + (float) (Math.sin(end) * r);
+        float dx = (float) -Math.sin(end), dy = (float) Math.cos(end);
+        float head = Math.max(2.6f, size * 0.30f);
+        float bx = ex - dx * head, by = ey - dy * head;
+        float nx = -dy, ny = dx;
+        float halfW = head * 0.60f;
+        Path tri = new Path();
+        tri.moveTo(ex + dx * head * 0.30f, ey + dy * head * 0.30f);
+        tri.lineTo(bx + nx * halfW, by + ny * halfW);
+        tri.lineTo(bx - nx * halfW, by - ny * halfW);
+        tri.close();
+        paint.setStyle(Paint.Style.FILL);
+        paint.setStrokeCap(Paint.Cap.BUTT);
+        canvas.drawPath(tri, paint);
         return bitmap;
     }
 
