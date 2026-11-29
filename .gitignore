@@ -30,3 +30,6 @@ __pycache__/
 # 本地设计稿/真机验证产物（证据在 _verification/，勿入库）
 .oil-ui/
 _verification/
+
+# DSH 项目卡片（本地工具状态，每次任务完成都会被重写，不入库）
+PROJECT-CARDS.md
