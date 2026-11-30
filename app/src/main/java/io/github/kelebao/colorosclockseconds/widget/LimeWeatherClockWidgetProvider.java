@@ -387,7 +387,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
                 hs.append(hourly.optDouble(i, Double.NaN)).append(',');
             }
         }
-        return "v514|base|" + w + "|" + h + "|" + place + "|" + district + "|"
+        return "v515|base|" + w + "|" + h + "|" + place + "|" + district + "|"
                 + date + "|" + weekday + "|" + hourNow + "|" + code + "|" + temp + "|" + hs;
     }
 
@@ -417,15 +417,15 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         Date now = new Date();
         String date = new SimpleDateFormat("yyyy.MM.dd", Locale.CHINA).format(now);
         String weekday = new SimpleDateFormat("EEE", Locale.CHINA).format(now);
-        text(c, date + " / " + weekday, 2400, 196, 62, DARK, true, Paint.Align.RIGHT);
+        text(c, date + " / " + weekday, 2490, 200, 84, DARK, true, Paint.Align.RIGHT);
         Paint line = paint(DARK);
         line.setStrokeWidth(5);
-        c.drawLine(1940, 236, 2490, 236, line);
+        c.drawLine(1940, 246, 2490, 246, line);
 
         Paint slash = paint(DARK);
         slash.setStrokeWidth(12);
-        for (int i = 0; i < 4; i++) {
-            float x = 1350 + i * 125;
+        for (int i = 0; i < 3; i++) {
+            float x = 1420 + i * 125;
             c.drawLine(x, 570, x + 42, 530, slash);
         }
 
@@ -438,11 +438,17 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         weatherPaint.setTextSize(104);
         float condWidth = weatherPaint.measureText(cond);
         float tempWidth = weatherPaint.measureText(temp);
-        float groupWidth = condWidth + 40f + tempWidth;
-        float groupX = 2490f - groupWidth;
-        text(c, cond, groupX, 330, 104, DARK, true, Paint.Align.LEFT);
-        text(c, temp, groupX + condWidth + 40f, 330, 104, DARK, true, Paint.Align.LEFT);
-        drawWeatherIcon(c, groupX + condWidth + 40f + tempWidth / 2f, 445, 150, code);
+        Paint probe = paint(DARK);
+        probe.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        probe.setTextSize(104);
+        float tempStart = 2490f - tempWidth;
+        android.graphics.Rect ink = new android.graphics.Rect();
+        probe.getTextBounds(temp, 0, temp.length(), ink);
+        float inkCenter = tempStart + (ink.left + ink.right) / 2f;
+        float condStart = tempStart - 40f - condWidth;
+        text(c, cond, condStart, 330, 104, DARK, true, Paint.Align.LEFT);
+        text(c, temp, tempStart, 330, 104, DARK, true, Paint.Align.LEFT);
+        drawWeatherIcon(c, inkCenter - 69f, 445, 150, code);
 
         Paint timeline = paint(DARK);
         timeline.setStrokeWidth(6);
@@ -554,42 +560,90 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
     }
 
     private static void drawWeatherIcon(Canvas c, float cx, float cy, float n, int code) {
+        // vc515: 几何与海岸票 stubIconBitmap 完全一致，配色沿用绿意主题
+        // （线条=墨绿 DARK、太阳填充=黄 YELLOW、云朵=米白 CREAM）。
         int kind = WeatherCodes.iconKind(code);
-        Paint dark = paint(DARK);
+        float left = cx - n / 2f, top = cy - n / 2f;
+        Paint p = paint(DARK);
         if (kind == WeatherCodes.ICON_SUN) {
-            Paint yellow = paint(YELLOW);
-            float r = n * 0.26f;
-            c.drawCircle(cx, cy, r, yellow);
-            dark.setStyle(Paint.Style.STROKE);
-            dark.setStrokeWidth(Math.max(2f, n * 0.045f));
-            c.drawCircle(cx, cy, r, dark);
+            float r = n * 12.6f / 70f;
+            Paint fill = paint(YELLOW);
+            c.drawCircle(left + n / 2f, top + n / 2f, r, fill);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(n * 2.5f / 70f);
+            c.drawCircle(left + n / 2f, top + n / 2f, r, p);
             for (int i = 0; i < 8; i++) {
                 double a = i * Math.PI / 4;
                 float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
-                c.drawLine(cx + dx * r * 1.36f, cy + dy * r * 1.36f,
-                        cx + dx * r * 1.95f, cy + dy * r * 1.95f, dark);
+                float inner = r * 1.36f, outer = r * 1.95f;
+                c.drawLine(left + n / 2f + dx * inner, top + n / 2f + dy * inner,
+                        left + n / 2f + dx * outer, top + n / 2f + dy * outer, p);
             }
             return;
         }
-        float sx0 = cx - n * 0.20f, sy0 = cy - n * 0.20f, sr = n * 0.12f;
-        dark.setStyle(Paint.Style.STROKE);
-        dark.setStrokeWidth(Math.max(1.5f, n * 0.045f));
-        c.drawCircle(sx0, sy0, sr, dark);
-        for (int i = 0; i < 8; i++) {
-            double a = i * Math.PI / 4;
-            float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
-            c.drawLine(sx0 + dx * sr * 1.4f, sy0 + dy * sr * 1.4f,
-                    sx0 + dx * sr * 1.9f, sy0 + dy * sr * 1.9f, dark);
+        if (kind == WeatherCodes.ICON_PARTLY_CLOUD) {
+            float sx0 = left + n * 0.30f, sy0 = top + n * 0.30f, sr = n * 0.12f;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(0.9f, n * 0.045f));
+            c.drawCircle(sx0, sy0, sr, p);
+            for (int i = 0; i < 8; i++) {
+                double a = i * Math.PI / 4;
+                float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
+                c.drawLine(sx0 + dx * sr * 1.4f, sy0 + dy * sr * 1.4f,
+                        sx0 + dx * sr * 1.9f, sy0 + dy * sr * 1.9f, p);
+            }
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(CREAM);
+            c.drawCircle(left + n * 0.42f, top + n * 0.58f, n * 0.16f, p);
+            c.drawCircle(left + n * 0.62f, top + n * 0.48f, n * 0.20f, p);
+            c.drawRect(left + n * 0.40f, top + n * 0.55f, left + n * 0.76f, top + n * 0.70f, p);
+            return;
         }
-        Paint cloud = paint(CREAM);
-        cloud.setStyle(Paint.Style.FILL);
-        c.drawCircle(cx - n * 0.08f, cy + n * 0.08f, n * 0.16f, cloud);
-        c.drawCircle(cx + n * 0.12f, cy - n * 0.02f, n * 0.20f, cloud);
-        c.drawRoundRect(new RectF(cx - n * 0.10f, cy + n * 0.05f,
-                cx + n * 0.26f, cy + n * 0.20f), n * 0.08f, n * 0.08f, cloud);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(CREAM);
+        c.drawCircle(left + n * 0.34f, top + n * 0.54f, n * 0.17f, p);
+        c.drawCircle(left + n * 0.56f, top + n * 0.44f, n * 0.22f, p);
+        c.drawCircle(left + n * 0.74f, top + n * 0.55f, n * 0.15f, p);
+        c.drawRect(left + n * 0.32f, top + n * 0.52f, left + n * 0.76f, top + n * 0.70f, p);
+        if (kind == WeatherCodes.ICON_RAIN || kind == WeatherCodes.ICON_SNOW
+                || kind == WeatherCodes.ICON_STORM) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(1f, n * 0.04f));
+            p.setStrokeCap(Paint.Cap.ROUND);
+            if (kind == WeatherCodes.ICON_RAIN) {
+                p.setColor(0xFF7FD3FF);
+                for (int i = 0; i < 3; i++) {
+                    float x = left + n * (0.40f + 0.14f * i);
+                    c.drawLine(x, top + n * 0.74f, x - n * 0.05f, top + n * 0.90f, p);
+                }
+            } else if (kind == WeatherCodes.ICON_SNOW) {
+                p.setColor(0xFFFFFFFF);
+                float r = n * 0.06f;
+                for (int i = 0; i < 2; i++) {
+                    float fx = left + n * (0.44f + 0.18f * i), fy = top + n * 0.82f;
+                    for (int k = 0; k < 3; k++) {
+                        double a = Math.PI / 3 * k + Math.PI / 6;
+                        float dx = (float) Math.cos(a) * r, dy = (float) Math.sin(a) * r;
+                        c.drawLine(fx - dx, fy - dy, fx + dx, fy + dy, p);
+                    }
+                }
+            } else {
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0xFFFFD23F);
+                Path bolt = new Path();
+                bolt.moveTo(left + n * 0.56f, top + n * 0.72f);
+                bolt.lineTo(left + n * 0.40f, top + n * 0.86f);
+                bolt.lineTo(left + n * 0.50f, top + n * 0.86f);
+                bolt.lineTo(left + n * 0.44f, top + n * 0.98f);
+                bolt.lineTo(left + n * 0.64f, top + n * 0.82f);
+                bolt.lineTo(left + n * 0.54f, top + n * 0.82f);
+                bolt.close();
+                c.drawPath(bolt, p);
+            }
+        }
     }
 
-    private static void drawCat(Canvas c, float x, float y) {
+private static void drawCat(Canvas c, float x, float y) {
         Paint cream = paint(CREAM);
         c.drawCircle(x - 78, y + 52, 38, cream);
         c.drawCircle(x - 18, y + 34, 54, cream);
