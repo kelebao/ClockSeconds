@@ -196,8 +196,8 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         String district = simplify(cache == null ? "" : cache.optString("district", ""));
         String area = place.isEmpty() ? "定位中" : (district.isEmpty() ? place : place + " · " + district);
 
-        drawPin(c, 300, 122, dark);
-        text(c, area, 410, 150, 124, DARK, true, Paint.Align.LEFT);
+        drawPin(c, 300, 112, dark);
+        text(c, area, 390, 132, 90, DARK, true, Paint.Align.LEFT);
 
         Date now = new Date();
         String date = new SimpleDateFormat("yyyy.MM.dd", Locale.CHINA).format(now);
@@ -210,17 +210,17 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         String hms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(now);
         TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         tp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        tp.setTextSize(320);
+        tp.setTextSize(420);
         tp.setColor(DARK);
         float timeWidth = tp.measureText(hms);
         float timeScale = Math.min(1f, 1740f / Math.max(1f, timeWidth));
         if (timeScale < 1f) {
             c.save();
             c.scale(timeScale, 1f);
-            text(c, hms, 140 / timeScale, 500, 320, DARK, true, Paint.Align.LEFT);
+            text(c, hms, 140 / timeScale, 500, 420, DARK, true, Paint.Align.LEFT);
             c.restore();
         } else {
-            text(c, hms, 140, 500, 320, DARK, true, Paint.Align.LEFT);
+            text(c, hms, 140, 500, 420, DARK, true, Paint.Align.LEFT);
         }
         Paint slash = paint(DARK);
         slash.setStrokeWidth(12);
@@ -233,13 +233,13 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         String cond = WeatherCodes.label(code);
         double tempV = cache == null ? Double.NaN : cache.optDouble("temp", Double.NaN);
         String temp = Double.isNaN(tempV) ? "--°C" : Math.round(tempV) + "°C";
-        text(c, cond, 1980, 330, 46, DARK, true, Paint.Align.LEFT);
-        text(c, temp, 1980, 420, 104, DARK, true, Paint.Align.LEFT);
-        drawWeatherIcon(c, 2280, 470, 150, code);
+        text(c, cond, 1980, 300, 52, DARK, true, Paint.Align.LEFT);
+        text(c, temp, 1980, 395, 112, DARK, true, Paint.Align.LEFT);
+        drawWeatherIcon(c, 2280, 455, 160, code);
 
         Paint timeline = paint(DARK);
         timeline.setStrokeWidth(6);
-        c.drawLine(360, 760, 2160, 760, timeline);
+        c.drawLine(360, 750, 2160, 750, timeline);
 
         JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
         Calendar cal = Calendar.getInstance();
@@ -249,23 +249,23 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
             float x = xs[i];
             Paint circle = paint(BG);
             circle.setStyle(Paint.Style.FILL);
-            c.drawCircle(x, 760, 135, circle);
+            c.drawCircle(x, 750, 120, circle);
             Paint ring = paint(DARK);
             ring.setStyle(Paint.Style.STROKE);
             ring.setStrokeWidth(4);
-            c.drawCircle(x, 760, 135, ring);
+            c.drawCircle(x, 750, 120, ring);
             drawWeatherIcon(c, x, 690, 82, code);
             int hh = (hour + 1 + i) % 24;
-            text(c, String.format(Locale.US, "%02d:00", hh), x, 815, 50, DARK, true, Paint.Align.CENTER);
+            text(c, String.format(Locale.US, "%02d:00", hh), x, 805, 50, DARK, true, Paint.Align.CENTER);
             double tv = Double.NaN;
             if (hourly != null && i + 1 < hourly.length()) tv = hourly.optDouble(i + 1, Double.NaN);
             String tt = Double.isNaN(tv) ? "--°" : Math.round(tv) + "°";
-            text(c, tt, x, 885, 62, DARK, true, Paint.Align.CENTER);
+            text(c, tt, x, 855, 62, DARK, true, Paint.Align.CENTER);
             Paint dots = paint(DARK);
             dots.setStrokeWidth(7);
-            for (int d = 0; d < 7; d++) c.drawPoint(x, 930 + d * 22, dots);
+            for (int d = 0; d < 7; d++) c.drawPoint(x, 900 + d * 22, dots);
         }
-        drawCat(c, 2360, 690);
+        drawCat(c, 2420, 700);
         c.restore();
         out.setHasAlpha(true);
         return out;
@@ -336,56 +336,40 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
     }
 
     private static void drawCat(Canvas c, float x, float y) {
-        c.save();
-        c.translate(x, y);
-        c.scale(1.22f, 1.22f);
-        x = 0f;
-        y = 0f;
         Paint cream = paint(CREAM);
-        c.drawCircle(x - 96, y + 62, 46, cream);
-        c.drawCircle(x - 22, y + 42, 66, cream);
-        c.drawCircle(x + 66, y + 60, 52, cream);
+        c.drawCircle(x - 78, y + 52, 38, cream);
+        c.drawCircle(x - 18, y + 34, 54, cream);
+        c.drawCircle(x + 54, y + 50, 42, cream);
 
         Paint black = paint(DARK);
         black.setStyle(Paint.Style.FILL);
-        c.drawOval(new RectF(x - 48, y - 6, x + 48, y + 62), black);
-
+        c.drawOval(new RectF(x - 38, y - 4, x + 38, y + 52), black);
         Path earL = new Path();
-        earL.moveTo(x - 52, y - 38);
-        earL.lineTo(x - 58, y - 104);
-        earL.lineTo(x - 14, y - 62);
+        earL.moveTo(x - 44, y - 30);
+        earL.lineTo(x - 48, y - 86);
+        earL.lineTo(x - 12, y - 50);
         earL.close();
         c.drawPath(earL, black);
         Path earR = new Path();
-        earR.moveTo(x + 14, y - 62);
-        earR.lineTo(x + 58, y - 104);
-        earR.lineTo(x + 52, y - 38);
+        earR.moveTo(x + 12, y - 50);
+        earR.lineTo(x + 48, y - 86);
+        earR.lineTo(x + 44, y - 30);
         earR.close();
         c.drawPath(earR, black);
-        c.drawOval(new RectF(x - 58, y - 72, x + 58, y + 8), black);
+        c.drawOval(new RectF(x - 48, y - 60, x + 48, y + 6), black);
 
         Paint eye = paint(CREAM);
-        c.drawCircle(x - 22, y - 36, 8, eye);
-        c.drawCircle(x + 22, y - 36, 8, eye);
-        Path nose = new Path();
-        nose.moveTo(x - 8, y - 18);
-        nose.lineTo(x + 8, y - 18);
-        nose.lineTo(x, y - 10);
-        nose.close();
-        c.drawPath(nose, eye);
-
-        c.drawOval(new RectF(x - 38, y + 48, x - 4, y + 70), black);
-        c.drawOval(new RectF(x + 4, y + 48, x + 38, y + 70), black);
+        c.drawCircle(x - 18, y - 30, 6, eye);
+        c.drawCircle(x + 18, y - 30, 6, eye);
 
         Paint tail = paint(DARK);
         tail.setStyle(Paint.Style.STROKE);
-        tail.setStrokeWidth(18);
+        tail.setStrokeWidth(12);
         tail.setStrokeCap(Paint.Cap.ROUND);
         Path tp = new Path();
-        tp.moveTo(x + 40, y + 30);
-        tp.quadTo(x + 124, y + 22, x + 112, y - 62);
+        tp.moveTo(x + 32, y + 24);
+        tp.quadTo(x + 96, y + 18, x + 88, y - 52);
         c.drawPath(tp, tail);
-        c.restore();
     }
 
     private static String simplify(String s) {
