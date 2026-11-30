@@ -253,4 +253,6 @@
     <string name="settings_battery_test_hint_usage">วัดการใช้พลังงานขณะใช้งานปกติ ใช้หน้าจอตามปกติ (ดึงแถบการแจ้งเตือน สลับแอป) ถอดการชาร์จ USB แล้วให้ทำงาน 2–4 ชั่วโมง ยิ่งใกล้พฤติกรรมปกติยิ่งดี</string>
     <string name="coast_ticket_label">ตั๋วชายทะเล</string>
     <string name="coast_ticket_desc">วิดเจ็ตนาฬิกาสภาพอากาศสไตล์ตั๋ว</string>
+    <string name="lime_widget_label">绿意天气时钟</string>
+    <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
 </resources>

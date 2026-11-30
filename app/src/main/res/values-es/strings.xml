@@ -253,4 +253,6 @@ Código fuente de este módulo: MIT © kelebao</string>
     <string name="settings_battery_test_hint_usage">Mide el consumo en uso cotidiano. Usa la pantalla como siempre (arrastra la barra de notificaciones, cambia apps), desconecta la carga USB y deja funcionar 2–4 horas; cuanto más típicas sean tus acciones, mejor.</string>
     <string name="coast_ticket_label">Billete costero</string>
     <string name="coast_ticket_desc">Widget de reloj del tiempo estilo billete</string>
+    <string name="lime_widget_label">绿意天气时钟</string>
+    <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
 </resources>

@@ -55,4 +55,9 @@ public class WidgetLayoutCompatibilityTest {
     public void weatherClockLayout_onlyRemoteViewsWidgets() throws Exception {
         check("widget_weather_clock.xml");
     }
+
+    @Test
+    public void limeWeatherLayout_onlyRemoteViewsWidgets() throws Exception {
+        check("widget_lime_weather.xml");
+    }
 }

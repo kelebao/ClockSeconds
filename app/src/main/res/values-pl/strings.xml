@@ -253,4 +253,6 @@ Kod źródłowy tego modułu: MIT © kelebao</string>
     <string name="settings_battery_test_hint_usage">Zmierz zużycie przy codziennym użytkowaniu. Operować ekranem jak zwykle (pociągnij pasek powiadomień, zmień aplikacje), odłącz zasilanie USB i pozwól pracować 2–4 godziny; im bardziej typowe czynności, tym lepsze.</string>
     <string name="coast_ticket_label">Bilet nadmorski</string>
     <string name="coast_ticket_desc">Widżet zegara pogodowego w stylu biletu</string>
+    <string name="lime_widget_label">绿意天气时钟</string>
+    <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
 </resources>

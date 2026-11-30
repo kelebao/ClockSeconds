@@ -253,4 +253,6 @@ Code source de ce module : MIT © kelebao</string>
     <string name="settings_battery_test_hint_usage">Mesure la consommation en usage quotidien. Utilisez l’écran comme d’habitude (tirez le panneau de notifications, changez d’application), débranchez la charge USB et laissez tourner 2–4 heures ; plus vos actions seront typiques, mieux ce sera.</string>
     <string name="coast_ticket_label">Ticket côtier</string>
     <string name="coast_ticket_desc">Widget d\'horloge météo style ticket</string>
+    <string name="lime_widget_label">绿意天气时钟</string>
+    <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
 </resources>

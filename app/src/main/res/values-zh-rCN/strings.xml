@@ -254,4 +254,6 @@
     <string name="settings_battery_test_hint_usage">测日常使用下的耗电。按平时习惯亮屏操作（下拉通知栏、切应用等），断开 USB 充电后建议运行 2–4 小时，操作越接近日常越好。</string>
     <string name="coast_ticket_label">海岸票</string>
     <string name="coast_ticket_desc">票券风格的天气时钟组件</string>
+    <string name="lime_widget_label">绿意天气时钟</string>
+    <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
 </resources>

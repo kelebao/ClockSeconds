@@ -253,4 +253,6 @@
     <string name="settings_battery_test_hint_usage">Вимірює споживання при звичайному використанні. Працюйте з екраном як звичайно (спускайте панель сповіщення, перемикайте застосунки), вимкніть USB-зарядку і дозволіть працювати 2–4 години; чим ближче до звичайного — тим краще.</string>
     <string name="coast_ticket_label">Прибережний квиток</string>
     <string name="coast_ticket_desc">Віджет погодного годинника у стилі квитка</string>
+    <string name="lime_widget_label">绿意天气时钟</string>
+    <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
 </resources>

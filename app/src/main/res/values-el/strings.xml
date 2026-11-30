@@ -253,4 +253,6 @@
     <string name="settings_battery_test_hint_usage">Μετράει την κατανάλωση σε συνηθισμένη χρήση. Χειριστείτε την οθόνη όπως συνήθως (σύρστε το πάνελ ειδοποιήσεων, αλλάξτε εφαρμογές), διακόπτετε τη USB φόρτιση και τρέξτε το 2–4 ώρες; όσο πιο τυπικές είναι τα εργασίες, τόσο καλύτερο.</string>
     <string name="coast_ticket_label">Παραθάλασσιο εισιτήριο</string>
     <string name="coast_ticket_desc">Γραφικό στοιχείο ρολογιού καιρού σε στυλ εισιτηρίου</string>
+    <string name="lime_widget_label">绿意天气时钟</string>
+    <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
 </resources>

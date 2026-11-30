@@ -253,4 +253,6 @@ Codice sorgente di questo modulo: MIT © kelebao</string>
     <string name="settings_battery_test_hint_usage">Misura il consumo in uso quotidiano. Utilizza lo schermo come sempre (trascina la tendina delle notifiche, cambia app), scollega la carica USB e tienilo attivo 2–4 ore; più le azioni sono tipiche, meglio è.</string>
     <string name="coast_ticket_label">Biglietto costiero</string>
     <string name="coast_ticket_desc">Widget orologio meteo in stile biglietto</string>
+    <string name="lime_widget_label">绿意天气时钟</string>
+    <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
 </resources>

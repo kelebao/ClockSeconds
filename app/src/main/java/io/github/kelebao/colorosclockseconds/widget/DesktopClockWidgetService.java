@@ -66,7 +66,8 @@ public class DesktopClockWidgetService extends Service {
                     && DesktopClockWidgetProvider.hasWidgets(DesktopClockWidgetService.this);
             boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(DesktopClockWidgetService.this);
             boolean coastActive = CoastTicketWidgetProvider.hasWidgets(DesktopClockWidgetService.this);
-            if (!simpleActive && !weatherActive && !coastActive) {
+            boolean limeActive = LimeWeatherClockWidgetProvider.hasWidgets(DesktopClockWidgetService.this);
+            if (!simpleActive && !weatherActive && !coastActive && !limeActive) {
                 stopSelf();
                 return;
             }
@@ -74,6 +75,7 @@ public class DesktopClockWidgetService extends Service {
             if (simpleActive) DesktopClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
             if (weatherActive) WeatherClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
             if (coastActive) CoastTicketWidgetProvider.refreshTime(DesktopClockWidgetService.this);
+            if (limeActive) LimeWeatherClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
             handler.postDelayed(this,
                     ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis()));
         }
@@ -107,6 +109,7 @@ public class DesktopClockWidgetService extends Service {
                         // 两个组件的 1 秒兜底闹钟在息屏时会取消，亮屏必须重新挂回。
                         WeatherClockWidgetProvider.resumeFastTick(DesktopClockWidgetService.this);
                         CoastTicketWidgetProvider.resumeFastTick(DesktopClockWidgetService.this);
+                        LimeWeatherClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
                     }
                 }
             };

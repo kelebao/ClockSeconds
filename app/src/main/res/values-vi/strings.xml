@@ -253,4 +253,6 @@ Mã nguồn của mô-đun này: MIT © kelebao</string>
     <string name="settings_battery_test_hint_usage">Đo lượng điện tiêu thụ khi dùng bình thường. Thao tác màn hình như thường lệ (kéo bảng thông báo, chuyển ứng dụng), ngắt sạc USB và cho chạy 2–4 giờ; thao tác càng gần thói quen thường ngày càng tốt.</string>
     <string name="coast_ticket_label">Vé ven biển</string>
     <string name="coast_ticket_desc">Tiện ích đồng hồ thời tiết kiểu vé</string>
+    <string name="lime_widget_label">绿意天气时钟</string>
+    <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
 </resources>

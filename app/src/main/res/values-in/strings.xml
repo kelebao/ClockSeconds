@@ -253,4 +253,6 @@ Kode sumber modul ini: MIT © kelebao</string>
     <string name="settings_battery_test_hint_usage">Mengukur konsumsi dalam pemakaian sehari-hari. Operasikan layar seperti biasa (tarik panel notifikasi, ganti aplikasi), cabut pengisian USB lalu jalankan selama 2–4 jam; makin mirip kebiasaan, makin baik.</string>
     <string name="coast_ticket_label">Tiket Pesisir</string>
     <string name="coast_ticket_desc">Widget jam cuaca bergaya tiket</string>
+    <string name="lime_widget_label">绿意天气时钟</string>
+    <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
 </resources>

@@ -148,6 +148,27 @@
                 android:resource="@xml/coast_ticket_widget_info" />
         </receiver>
 
+        <!-- vc509 浅黄绿复古天气时钟：实时地点/星期/天气/逐小时温度 -->
+        <receiver
+            android:name=".widget.LimeWeatherClockWidgetProvider"
+            android:exported="false"
+            android:label="@string/lime_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="io.github.kelebao.colorosclockseconds.widget.LIME_WEATHER_FETCH" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.USER_UNLOCKED" />
+                <action android:name="android.intent.action.SCREEN_ON" />
+                <action android:name="android.intent.action.USER_PRESENT" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lime_weather_widget_info" />
+        </receiver>
+
         <service
             android:name=".widget.DesktopClockWidgetService"
             android:exported="false"

@@ -253,4 +253,6 @@
     <string name="settings_battery_test_hint_usage">Измеряет споживание при обычном использовании. Работайте с экраном как обычно (спускайте панель уведомлений, переключайте приложения), отключите USB-зарядку и пусть оно работает 2–4 часа; чем ближе к обычному — тем лучше.</string>
     <string name="coast_ticket_label">Прибрежный билет</string>
     <string name="coast_ticket_desc">Виджет погодных часов в стиле билета</string>
+    <string name="lime_widget_label">绿意天气时钟</string>
+    <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
 </resources>

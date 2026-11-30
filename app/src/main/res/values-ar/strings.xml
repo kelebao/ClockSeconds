@@ -253,4 +253,6 @@
     <string name="settings_battery_test_hint_usage">يقايس الاستهلاك في الاستخدام اليومي. شغّل الشاشة كعادتك (سحب لوحة الإشعارات، التنقل بين التطبيقات)، وافصل شحن USB ودعها تعمل 2–4 ساعات؛ وكلما كانت أفعالك اعتيادية كان أفضل.</string>
     <string name="coast_ticket_label">تذكرة ساحلية</string>
     <string name="coast_ticket_desc">واجهة ساعة الطقس بنمط التذكرة</string>
+    <string name="lime_widget_label">绿意天气时钟</string>
+    <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
 </resources>

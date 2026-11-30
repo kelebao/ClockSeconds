@@ -253,4 +253,6 @@
     <string name="settings_battery_test_hint_usage">일상 사용 시 전력 소모를 측정합니다. 평소처럼 화면을 조작(알림창 내리기, 앱 전환 등)하고 USB 충전을 끊은 후 2~4시간 운영하세요. 평소와 비슷할수록 좋습니다.</string>
     <string name="coast_ticket_label">해안 티켓</string>
     <string name="coast_ticket_desc">티켓 스타일 날씨 시계 위젯</string>
+    <string name="lime_widget_label">绿意天气时钟</string>
+    <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
 </resources>
