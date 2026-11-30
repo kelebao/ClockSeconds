@@ -196,9 +196,8 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         String district = simplify(cache == null ? "" : cache.optString("district", ""));
         String area = place.isEmpty() ? "定位中" : (district.isEmpty() ? place : place + " · " + district);
 
-        drawPin(c, 280, 110, dark);
-        text(c, area, 370, 130, 62, DARK, true, Paint.Align.LEFT);
-        text(c, area, 2400, 112, 58, DARK, true, Paint.Align.RIGHT);
+        drawPin(c, 300, 122, dark);
+        text(c, area, 410, 150, 124, DARK, true, Paint.Align.LEFT);
 
         Date now = new Date();
         String date = new SimpleDateFormat("yyyy.MM.dd", Locale.CHINA).format(now);
@@ -236,35 +235,35 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         String temp = Double.isNaN(tempV) ? "--°C" : Math.round(tempV) + "°C";
         text(c, cond, 1980, 330, 46, DARK, true, Paint.Align.LEFT);
         text(c, temp, 1980, 420, 104, DARK, true, Paint.Align.LEFT);
-        drawWeatherIcon(c, 2280, 470, 95, code);
+        drawWeatherIcon(c, 2280, 470, 150, code);
 
         Paint timeline = paint(DARK);
         timeline.setStrokeWidth(6);
-        c.drawLine(390, 750, 2260, 750, timeline);
+        c.drawLine(360, 760, 2160, 760, timeline);
 
         JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
         Calendar cal = Calendar.getInstance();
         int hour = cal.get(Calendar.HOUR_OF_DAY);
-        float[] xs = {282, 745, 1208, 1671, 2134};
+        float[] xs = {360, 960, 1560, 2160};
         for (int i = 0; i < xs.length; i++) {
             float x = xs[i];
             Paint circle = paint(BG);
             circle.setStyle(Paint.Style.FILL);
-            c.drawCircle(x, 744, 108, circle);
+            c.drawCircle(x, 760, 135, circle);
             Paint ring = paint(DARK);
             ring.setStyle(Paint.Style.STROKE);
-            ring.setStrokeWidth(3);
-            c.drawCircle(x, 744, 108, ring);
-            drawWeatherIcon(c, x, 690, 44, code);
+            ring.setStrokeWidth(4);
+            c.drawCircle(x, 760, 135, ring);
+            drawWeatherIcon(c, x, 690, 82, code);
             int hh = (hour + 1 + i) % 24;
-            text(c, String.format(Locale.US, "%02d:00", hh), x, 786, 38, DARK, true, Paint.Align.CENTER);
+            text(c, String.format(Locale.US, "%02d:00", hh), x, 815, 50, DARK, true, Paint.Align.CENTER);
             double tv = Double.NaN;
             if (hourly != null && i + 1 < hourly.length()) tv = hourly.optDouble(i + 1, Double.NaN);
             String tt = Double.isNaN(tv) ? "--°" : Math.round(tv) + "°";
-            text(c, tt, x, 831, 44, DARK, true, Paint.Align.CENTER);
+            text(c, tt, x, 885, 62, DARK, true, Paint.Align.CENTER);
             Paint dots = paint(DARK);
             dots.setStrokeWidth(7);
-            for (int d = 0; d < 8; d++) c.drawPoint(x, 885 + d * 22, dots);
+            for (int d = 0; d < 7; d++) c.drawPoint(x, 930 + d * 22, dots);
         }
         drawCat(c, 2360, 690);
         c.restore();
@@ -300,52 +299,93 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         c.drawCircle(x, y - 12, 10, p);
     }
 
-    private static void drawWeatherIcon(Canvas c, float x, float y, float r, int code) {
-        Paint yellow = paint(YELLOW);
-        c.drawCircle(x - r * 0.18f, y - r * 0.18f, r * 0.48f, yellow);
-        Paint ray = paint(YELLOW);
-        ray.setStrokeWidth(Math.max(3f, r * 0.09f));
+    private static void drawWeatherIcon(Canvas c, float cx, float cy, float n, int code) {
+        int kind = WeatherCodes.iconKind(code);
+        Paint dark = paint(DARK);
+        if (kind == WeatherCodes.ICON_SUN) {
+            Paint yellow = paint(YELLOW);
+            float r = n * 0.26f;
+            c.drawCircle(cx, cy, r, yellow);
+            dark.setStyle(Paint.Style.STROKE);
+            dark.setStrokeWidth(Math.max(2f, n * 0.045f));
+            c.drawCircle(cx, cy, r, dark);
+            for (int i = 0; i < 8; i++) {
+                double a = i * Math.PI / 4;
+                float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
+                c.drawLine(cx + dx * r * 1.36f, cy + dy * r * 1.36f,
+                        cx + dx * r * 1.95f, cy + dy * r * 1.95f, dark);
+            }
+            return;
+        }
+        float sx0 = cx - n * 0.20f, sy0 = cy - n * 0.20f, sr = n * 0.12f;
+        dark.setStyle(Paint.Style.STROKE);
+        dark.setStrokeWidth(Math.max(1.5f, n * 0.045f));
+        c.drawCircle(sx0, sy0, sr, dark);
         for (int i = 0; i < 8; i++) {
             double a = i * Math.PI / 4;
-            float x1 = x - r * 0.18f + (float) Math.cos(a) * r * 0.68f;
-            float y1 = y - r * 0.18f + (float) Math.sin(a) * r * 0.68f;
-            float x2 = x - r * 0.18f + (float) Math.cos(a) * r * 0.92f;
-            float y2 = y - r * 0.18f + (float) Math.sin(a) * r * 0.92f;
-            c.drawLine(x1, y1, x2, y2, ray);
+            float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
+            c.drawLine(sx0 + dx * sr * 1.4f, sy0 + dy * sr * 1.4f,
+                    sx0 + dx * sr * 1.9f, sy0 + dy * sr * 1.9f, dark);
         }
-        Paint cream = paint(CREAM);
-        c.drawRoundRect(new RectF(x - r, y - r * 0.12f, x + r * 0.82f, y + r * 0.72f), r * 0.42f, r * 0.42f, cream);
-        c.drawCircle(x - r * 0.35f, y + r * 0.12f, r * 0.42f, cream);
-        c.drawCircle(x + r * 0.16f, y - r * 0.05f, r * 0.5f, cream);
+        Paint cloud = paint(CREAM);
+        cloud.setStyle(Paint.Style.FILL);
+        c.drawCircle(cx - n * 0.08f, cy + n * 0.08f, n * 0.16f, cloud);
+        c.drawCircle(cx + n * 0.12f, cy - n * 0.02f, n * 0.20f, cloud);
+        c.drawRoundRect(new RectF(cx - n * 0.10f, cy + n * 0.05f,
+                cx + n * 0.26f, cy + n * 0.20f), n * 0.08f, n * 0.08f, cloud);
     }
 
     private static void drawCat(Canvas c, float x, float y) {
+        c.save();
+        c.translate(x, y);
+        c.scale(1.22f, 1.22f);
+        x = 0f;
+        y = 0f;
         Paint cream = paint(CREAM);
-        c.drawRoundRect(new RectF(x - 110, y + 10, x + 150, y + 105), 46, 46, cream);
-        c.drawCircle(x - 58, y + 22, 54, cream);
-        c.drawCircle(x + 20, y + 6, 62, cream);
-        c.drawCircle(x + 94, y + 34, 48, cream);
+        c.drawCircle(x - 96, y + 62, 46, cream);
+        c.drawCircle(x - 22, y + 42, 66, cream);
+        c.drawCircle(x + 66, y + 60, 52, cream);
+
         Paint black = paint(DARK);
-        Path body = new Path();
-        body.moveTo(x - 58, y - 34);
-        body.lineTo(x - 52, y - 96);
-        body.lineTo(x - 18, y - 52);
-        body.quadTo(x + 10, y - 66, x + 38, y - 45);
-        body.lineTo(x + 72, y - 92);
-        body.lineTo(x + 68, y - 30);
-        body.quadTo(x + 96, y + 12, x + 46, y + 34);
-        body.lineTo(x - 42, y + 34);
-        body.quadTo(x - 82, y + 2, x - 58, y - 34);
-        c.drawPath(body, black);
-        c.drawCircle(x - 16, y - 12, 5, paint(CREAM));
-        c.drawCircle(x + 32, y - 12, 5, paint(CREAM));
+        black.setStyle(Paint.Style.FILL);
+        c.drawOval(new RectF(x - 48, y - 6, x + 48, y + 62), black);
+
+        Path earL = new Path();
+        earL.moveTo(x - 52, y - 38);
+        earL.lineTo(x - 58, y - 104);
+        earL.lineTo(x - 14, y - 62);
+        earL.close();
+        c.drawPath(earL, black);
+        Path earR = new Path();
+        earR.moveTo(x + 14, y - 62);
+        earR.lineTo(x + 58, y - 104);
+        earR.lineTo(x + 52, y - 38);
+        earR.close();
+        c.drawPath(earR, black);
+        c.drawOval(new RectF(x - 58, y - 72, x + 58, y + 8), black);
+
+        Paint eye = paint(CREAM);
+        c.drawCircle(x - 22, y - 36, 8, eye);
+        c.drawCircle(x + 22, y - 36, 8, eye);
+        Path nose = new Path();
+        nose.moveTo(x - 8, y - 18);
+        nose.lineTo(x + 8, y - 18);
+        nose.lineTo(x, y - 10);
+        nose.close();
+        c.drawPath(nose, eye);
+
+        c.drawOval(new RectF(x - 38, y + 48, x - 4, y + 70), black);
+        c.drawOval(new RectF(x + 4, y + 48, x + 38, y + 70), black);
+
         Paint tail = paint(DARK);
         tail.setStyle(Paint.Style.STROKE);
-        tail.setStrokeWidth(16);
+        tail.setStrokeWidth(18);
+        tail.setStrokeCap(Paint.Cap.ROUND);
         Path tp = new Path();
-        tp.moveTo(x + 56, y + 20);
-        tp.quadTo(x + 126, y - 6, x + 116, y - 70);
+        tp.moveTo(x + 40, y + 30);
+        tp.quadTo(x + 124, y + 22, x + 112, y - 62);
         c.drawPath(tp, tail);
+        c.restore();
     }
 
     private static String simplify(String s) {
