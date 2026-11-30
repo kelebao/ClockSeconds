@@ -214,7 +214,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         tp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         tp.setTextSize(420);
         tp.setColor(DARK);
-        float timeWidth = tp.measureText(hms);
+        float timeWidth = tp.measureText("00:00:00");
         float timeScale = Math.min(1f, 1740f / Math.max(1f, timeWidth));
         if (timeScale < 1f) {
             c.save();
@@ -235,37 +235,46 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         String cond = WeatherCodes.label(code);
         double tempV = cache == null ? Double.NaN : cache.optDouble("temp", Double.NaN);
         String temp = Double.isNaN(tempV) ? "--°C" : Math.round(tempV) + "°C";
-        text(c, cond, 1980, 330, 50, DARK, true, Paint.Align.LEFT);
-        text(c, temp, 2110, 330, 104, DARK, true, Paint.Align.LEFT);
-        drawWeatherIcon(c, 2300, 445, 150, code);
+        Paint condPaint = paint(DARK);
+        condPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        condPaint.setTextSize(104);
+        float condWidth = condPaint.measureText(cond);
+        Paint tempPaint = paint(DARK);
+        tempPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        tempPaint.setTextSize(104);
+        float tempWidth = tempPaint.measureText(temp);
+        float tempX = 1980 + condWidth + 24f;
+        text(c, cond, 1980, 330, 104, DARK, true, Paint.Align.LEFT);
+        text(c, temp, tempX, 330, 104, DARK, true, Paint.Align.LEFT);
+        drawWeatherIcon(c, tempX + tempWidth / 2f, 445, 150, code);
 
         Paint timeline = paint(DARK);
         timeline.setStrokeWidth(6);
-        c.drawLine(360, 750, 2160, 750, timeline);
+        c.drawLine(150, 750, 2428, 750, timeline);
 
         JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
         Calendar cal = Calendar.getInstance();
         int hour = cal.get(Calendar.HOUR_OF_DAY);
-        float[] xs = {360, 960, 1560, 2160};
+        float[] xs = {290, 880, 1470, 2060};
         for (int i = 0; i < xs.length; i++) {
             float x = xs[i];
             Paint circle = paint(BG);
             circle.setStyle(Paint.Style.FILL);
-            c.drawCircle(x, 750, 120, circle);
+            c.drawCircle(x, 750, 140, circle);
             Paint ring = paint(DARK);
             ring.setStyle(Paint.Style.STROKE);
             ring.setStrokeWidth(4);
-            c.drawCircle(x, 750, 120, ring);
-            drawWeatherIcon(c, x, 690, 82, code);
+            c.drawCircle(x, 750, 140, ring);
+            drawWeatherIcon(c, x, 690, 96, code);
             int hh = (hour + 1 + i) % 24;
-            text(c, String.format(Locale.US, "%02d:00", hh), x, 805, 50, DARK, true, Paint.Align.CENTER);
+            text(c, String.format(Locale.US, "%02d:00", hh), x, 805, 54, DARK, true, Paint.Align.CENTER);
             double tv = Double.NaN;
             if (hourly != null && i + 1 < hourly.length()) tv = hourly.optDouble(i + 1, Double.NaN);
             String tt = Double.isNaN(tv) ? "--°" : Math.round(tv) + "°";
-            text(c, tt, x, 855, 62, DARK, true, Paint.Align.CENTER);
+            text(c, tt, x, 865, 68, DARK, true, Paint.Align.CENTER);
             Paint dots = paint(DARK);
             dots.setStrokeWidth(7);
-            for (int d = 0; d < 7; d++) c.drawPoint(x, 900 + d * 22, dots);
+            for (int d = 0; d < 7; d++) c.drawPoint(x, 920 + d * 24, dots);
         }
         if (sCatBitmap == null) {
             sCatBitmap = BitmapFactory.decodeResource(context.getResources(), R.drawable.lime_cat_ref);
