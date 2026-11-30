@@ -10,6 +10,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -44,6 +45,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
     private static final int YELLOW = 0xFFF4C84A;
     private static final int CREAM = 0xFFFBF9EA;
     private static final int LINE = 0xFFC1DA97;
+    private static Bitmap sCatBitmap = null;
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -233,9 +235,9 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         String cond = WeatherCodes.label(code);
         double tempV = cache == null ? Double.NaN : cache.optDouble("temp", Double.NaN);
         String temp = Double.isNaN(tempV) ? "--°C" : Math.round(tempV) + "°C";
-        text(c, cond, 1980, 300, 52, DARK, true, Paint.Align.LEFT);
-        text(c, temp, 1980, 395, 112, DARK, true, Paint.Align.LEFT);
-        drawWeatherIcon(c, 2280, 455, 160, code);
+        text(c, cond, 1980, 330, 50, DARK, true, Paint.Align.LEFT);
+        text(c, temp, 2110, 330, 104, DARK, true, Paint.Align.LEFT);
+        drawWeatherIcon(c, 2300, 445, 150, code);
 
         Paint timeline = paint(DARK);
         timeline.setStrokeWidth(6);
@@ -265,7 +267,10 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
             dots.setStrokeWidth(7);
             for (int d = 0; d < 7; d++) c.drawPoint(x, 900 + d * 22, dots);
         }
-        drawCat(c, 2420, 700);
+        if (sCatBitmap == null) {
+            sCatBitmap = BitmapFactory.decodeResource(context.getResources(), R.drawable.lime_cat_ref);
+        }
+        if (sCatBitmap != null) c.drawBitmap(sCatBitmap, 2240f, 650f, null);
         c.restore();
         out.setHasAlpha(true);
         return out;

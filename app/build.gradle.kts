@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 511
-        versionName = "1.3.47-limeweather-v3"
+        versionCode = 512
+        versionName = "1.3.48-limeweather-exactcat"
     }
 
     signingConfigs {
