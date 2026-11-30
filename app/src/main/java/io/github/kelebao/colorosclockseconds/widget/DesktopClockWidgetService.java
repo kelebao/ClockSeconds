@@ -65,13 +65,15 @@ public class DesktopClockWidgetService extends Service {
             boolean simpleActive = DesktopClockWidgetProvider.isEnabled(DesktopClockWidgetService.this)
                     && DesktopClockWidgetProvider.hasWidgets(DesktopClockWidgetService.this);
             boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(DesktopClockWidgetService.this);
-            if (!simpleActive && !weatherActive) {
+            boolean coastActive = CoastTicketWidgetProvider.hasWidgets(DesktopClockWidgetService.this);
+            if (!simpleActive && !weatherActive && !coastActive) {
                 stopSelf();
                 return;
             }
             beatHeart();
             if (simpleActive) DesktopClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
             if (weatherActive) WeatherClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
+            if (coastActive) CoastTicketWidgetProvider.refreshTime(DesktopClockWidgetService.this);
             handler.postDelayed(this,
                     ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis()));
         }
@@ -102,6 +104,9 @@ public class DesktopClockWidgetService extends Service {
                             || Intent.ACTION_USER_PRESENT.equals(action)) {
                         handler.removeCallbacks(ticker);
                         handler.post(ticker);
+                        // 两个组件的 1 秒兜底闹钟在息屏时会取消，亮屏必须重新挂回。
+                        WeatherClockWidgetProvider.resumeFastTick(DesktopClockWidgetService.this);
+                        CoastTicketWidgetProvider.resumeFastTick(DesktopClockWidgetService.this);
                     }
                 }
             };
@@ -122,7 +127,8 @@ public class DesktopClockWidgetService extends Service {
         boolean simpleActive = DesktopClockWidgetProvider.isEnabled(this)
                 && DesktopClockWidgetProvider.hasWidgets(this);
         boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(this);
-        if (!simpleActive && !weatherActive) {
+        boolean coastActive = CoastTicketWidgetProvider.hasWidgets(this);
+        if (!simpleActive && !weatherActive && !coastActive) {
             stopSelf();
             return START_STICKY;
         }

@@ -45,9 +45,21 @@ import java.util.Locale;
 public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
     private static final String TAG = "ColorOSClockSeconds";
+    /** 15 分钟看门狗：服务/秒级闹钟被 ROM 杀掉后用于恢复。 */
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.COAST_TICK";
+    public static final String ACTION_FAST_TICK =
+            "io.github.kelebao.colorosclockseconds.widget.COAST_FAST_TICK";
+    public static final String ACTION_WEATHER_FETCH =
+            "io.github.kelebao.colorosclockseconds.widget.COAST_WEATHER_FETCH";
+    public static final String EXTRA_FORCE_FETCH =
+            "io.github.kelebao.colorosclockseconds.widget.EXTRA_FORCE_FETCH";
     private static final int RC_TICK = 2401;
+    private static final int RC_FETCH = 2402;
+    private static final int RC_FAST_TICK = 2407;
+    private static final long FETCH_INTERVAL_MS = 60L * 60L * 1000L;
+    private static final long WATCHDOG_INTERVAL_MS = 15L * 60L * 1000L;
+    private static volatile long sLastFastRefreshAt = 0L;
 
     private static final float DESIGN_W = 724f;
     private static final float DESIGN_H = 295f;
@@ -82,41 +94,118 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         for (int id : ids) updateOne(context, manager, id);
-        scheduleTick(context);
+        if (hasWidgets(context)) {
+            ensureService(context);
+            nudgeRefresh(context);
+            scheduleFastTick(context);
+            scheduleWatchdog(context);
+            scheduleFetch(context);
+        }
     }
 
     @Override
     public void onEnabled(Context context) {
-        scheduleTick(context);
+        super.onEnabled(context);
+        if (!hasWidgets(context)) return;
+        WeatherFetcher.fetchIfNeeded(context, false);
+        ensureService(context);
+        nudgeRefresh(context);
+        scheduleFastTick(context);
+        scheduleWatchdog(context);
+        scheduleFetch(context);
     }
 
     @Override
     public void onDisabled(Context context) {
-        cancelTick(context);
+        cancelFastTick(context);
+        cancelWatchdog(context);
+        cancelFetch(context);
+        super.onDisabled(context);
+    }
+
+    @Override
+    public void onDeleted(Context context, int[] appWidgetIds) {
+        super.onDeleted(context, appWidgetIds);
+        if (ids(context).length == 0) {
+            cancelFastTick(context);
+            cancelWatchdog(context);
+            cancelFetch(context);
+        }
     }
 
     @Override
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
         String action = intent == null ? null : intent.getAction();
-        if (ACTION_TICK.equals(action)) {
-            if (!hasWidgets(context)) { cancelTick(context); return; }
+        if (ACTION_FAST_TICK.equals(action)) {
+            if (!screenOn(context)) { cancelFastTick(context); return; }
+            if (!hasWidgets(context)) { cancelAll(context); return; }
+            refreshTime(context);
+            scheduleFastTick(context);
+        } else if (ACTION_TICK.equals(action)) {
+            if (!hasWidgets(context)) { cancelAll(context); return; }
             refreshAll(context);
-            scheduleTick(context);
+            ensureService(context);
+            nudgeRefresh(context);
+            scheduleFastTick(context);
+            scheduleWatchdog(context);
+            scheduleFetch(context);
+        } else if (ACTION_WEATHER_FETCH.equals(action)) {
+            if (!hasWidgets(context)) { cancelAll(context); return; }
+            WeatherFetcher.fetchIfNeeded(context,
+                    intent != null && intent.getBooleanExtra(EXTRA_FORCE_FETCH, false));
+            scheduleFetch(context);
+        } else if (Intent.ACTION_SCREEN_ON.equals(action)
+                || Intent.ACTION_USER_PRESENT.equals(action)) {
+            resumeFastTick(context);
+        } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+            cancelFastTick(context);
         } else if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
                 || Intent.ACTION_BOOT_COMPLETED.equals(action)
                 || Intent.ACTION_USER_UNLOCKED.equals(action)
                 || Intent.ACTION_TIME_CHANGED.equals(action)
                 || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
+            if (!hasWidgets(context)) return;
             refreshAll(context);
-            scheduleTick(context);
+            WeatherFetcher.fetchIfNeeded(context, false);
+            ensureService(context);
+            scheduleFastTick(context);
+            scheduleWatchdog(context);
+            scheduleFetch(context);
         }
     }
 
     public static void refreshAll(Context context) {
+        if (context == null) return;
         AppWidgetManager m = AppWidgetManager.getInstance(context);
         if (m == null) return;
         for (int id : ids(context)) updateOne(context, m, id);
+        if (ids(context).length == 0) cancelAll(context);
+    }
+
+    /** 秒级路径：只重画时间位图，其余位图走缓存；服务与闹钟同秒去重。 */
+    public static void refreshTime(Context context) {
+        if (context == null) return;
+        long now = System.currentTimeMillis();
+        if (now - sLastFastRefreshAt < 700L) return;
+        AppWidgetManager m = AppWidgetManager.getInstance(context);
+        if (m == null) return;
+        int[] all = ids(context);
+        if (all.length == 0) return;
+        String hms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(now));
+        for (int id : all) {
+            try {
+                int[] wh = sizeDp(m, id);
+                m.updateAppWidget(id, buildViews(context, wh[0], wh[1], hms));
+            } catch (Throwable ignored) {
+                // 单个组件失败不影响其余组件；下一次 tick 会重试。
+            }
+        }
+        sLastFastRefreshAt = now;
+    }
+
+    public static boolean hasWidgets(Context context) {
+        return ids(context).length > 0;
     }
 
     private static void updateOne(Context context, AppWidgetManager m, int id) {
@@ -148,11 +237,12 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         return m.getAppWidgetIds(new ComponentName(context, CoastTicketWidgetProvider.class));
     }
 
-    private static boolean hasWidgets(Context context) {
-        return ids(context).length > 0;
+    public static RemoteViews buildViews(Context context, int widthDp, int heightDp) {
+        return buildViews(context, widthDp, heightDp, null);
     }
 
-    public static RemoteViews buildViews(Context context, int widthDp, int heightDp) {
+    private static RemoteViews buildViews(Context context, int widthDp, int heightDp,
+                                          String forcedHms) {
         float density = context.getResources().getDisplayMetrics().density;
         float sx = widthDp / DESIGN_W;
         float sy = heightDp / DESIGN_H;
@@ -161,10 +251,10 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         int panelHpx = Math.max(8, Math.round(heightDp * density));
         int mainWpx = Math.max(8, Math.round(PANEL_W * sx * density));
         int stubWpx = Math.max(8, Math.round(STUB_W * sx * density));
-        Bitmap mainBg = put("v490|mainbg|" + sx + "|" + sy,
-                panelBackgroundBitmap(mainWpx, panelHpx, true, sx, sy, density));
-        Bitmap stubBg = put("v490|stubbg|" + sx + "|" + sy,
-                panelBackgroundBitmap(stubWpx, panelHpx, false, sx, sy, density));
+        Bitmap mainBg = cached("v490|mainbg|" + sx + "|" + sy,
+                () -> panelBackgroundBitmap(mainWpx, panelHpx, true, sx, sy, density));
+        Bitmap stubBg = cached("v490|stubbg|" + sx + "|" + sy,
+                () -> panelBackgroundBitmap(stubWpx, panelHpx, false, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_main_bg, mainBg);
         v.setImageViewBitmap(R.id.coast_stub_bg, stubBg);
         v.setViewVisibility(R.id.coast_notch_top, View.GONE);
@@ -176,9 +266,9 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         long now = System.currentTimeMillis();
         Date d = new Date(now);
 
-        String hms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(d);
-        Bitmap clock = put("v500|clock|" + sx + "|" + lookSig + "|" + hms,
-                clockBitmap(context, hms, 104f * sx * density, look, density));
+        String hms = forcedHms == null
+                ? new SimpleDateFormat("HH:mm:ss", Locale.US).format(d) : forcedHms;
+        Bitmap clock = clockBitmap(context, hms, 104f * sx * density, look, density);
         v.setImageViewBitmap(R.id.coast_clock, clock);
         v.setContentDescription(R.id.coast_clock, hms);
         place(v, R.id.coast_clock, 37f * sx, 70f * sy);
@@ -189,47 +279,47 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
                 cache == null ? "" : cache.optString("district", "").trim());
         String badgeText = place.isEmpty() ? "定位中"
                 : (district.isEmpty() ? place : place + " · " + district);
-        Bitmap badge = put("v500|badge|" + sx + "|" + sy + "|" + badgeText,
-                badgeBitmap(badgeText, sx, sy, density));
+        Bitmap badge = cached("v500|badge|" + sx + "|" + sy + "|" + badgeText,
+                () -> badgeBitmap(badgeText, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_badge, badge);
         v.setContentDescription(R.id.coast_badge, badgeText);
         place(v, R.id.coast_badge, 40f * sx, 26f * sy);
 
         String dateText = new SimpleDateFormat("yyyy.MM.dd", Locale.US).format(d)
                 + " " + new SimpleDateFormat("EEE", Locale.getDefault()).format(d);
-        Bitmap date = put("v500|date|" + sx + "|" + lookSig + "|" + dateText,
-                lookTextBitmap(context, dateText, 28f * sx * density, look, 0.02f));
+        Bitmap date = cached("v500|date|" + sx + "|" + lookSig + "|" + dateText,
+                () -> lookTextBitmap(context, dateText, 28f * sx * density, look, 0.02f));
         v.setImageViewBitmap(R.id.coast_date, date);
         v.setContentDescription(R.id.coast_date, dateText);
         place(v, R.id.coast_date, 43f * sx, 181f * sy);
 
         String tomorrow = tomorrowText(context, now);
-        Bitmap tmr = put("v500|fest|" + sx + "|" + tomorrow,
-                festBitmap(tomorrow, sx, sy, density));
+        Bitmap tmr = cached("v500|fest|" + sx + "|" + tomorrow,
+                () -> festBitmap(tomorrow, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_tomorrow, tmr);
         place(v, R.id.coast_tomorrow, 271f * sx, 180f * sy);
 
         int humidity = cache == null ? -1 : cache.optInt("humidity", -1);
         double wind = cache == null ? -1 : cache.optDouble("wind", -1);
-        Bitmap m1 = put("v500|m1|" + sx + "|" + humidity,
-                metricBitmap("湿度·", humidity >= 0 ? String.valueOf(humidity) : "--",
+        Bitmap m1 = cached("v500|m1|" + sx + "|" + humidity,
+                () -> metricBitmap("湿度·", humidity >= 0 ? String.valueOf(humidity) : "--",
                         "%", sx, density));
         v.setImageViewBitmap(R.id.coast_m1, m1);
         place(v, R.id.coast_m1, 43f * sx, 224f * sy);
         String windText = wind >= 0
                 ? String.format(Locale.US, "%.1f", wind / 3.6d) : "--";
-        Bitmap m2 = put("v500|m2|" + sx + "|" + windText,
-                metricBitmap("风速·", windText, "m/s", sx, density));
+        Bitmap m2 = cached("v500|m2|" + sx + "|" + windText,
+                () -> metricBitmap("风速·", windText, "m/s", sx, density));
         v.setImageViewBitmap(R.id.coast_m2, m2);
         place(v, R.id.coast_m2, 271f * sx, 224f * sy);
 
-        Bitmap art = put("v500|art|" + sx + "|" + sy,
-                artBitmap(Math.round(96f * sx * density), Math.round(59f * sy * density)));
+        Bitmap art = cached("v500|art|" + sx + "|" + sy,
+                () -> artBitmap(Math.round(96f * sx * density), Math.round(59f * sy * density)));
         v.setImageViewBitmap(R.id.coast_lighthouse, art);
         place(v, R.id.coast_lighthouse, (PANEL_W - 38f - 96f) * sx, 24f * sy);
 
-        Bitmap beach = put("v500|beach|" + sx + "|" + sy,
-                beachBitmap(Math.round(PANEL_W * sx * density), Math.round(100f * sy * density)));
+        Bitmap beach = cached("v500|beach|" + sx + "|" + sy,
+                () -> beachBitmap(Math.round(PANEL_W * sx * density), Math.round(100f * sy * density)));
         v.setImageViewBitmap(R.id.coast_beach, beach);
 
         int code = cache == null ? -1 : cache.optInt("code", -1);
@@ -237,36 +327,36 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         String cond = WeatherCodes.label(code);
         String tempText = Double.isNaN(temp) ? "--°" : Math.round(temp) + "°";
         int iconKind = WeatherCodes.iconKind(code);
-        Bitmap sun = put("v500|stubicon|" + sx + "|" + iconKind,
-                stubIconBitmap(iconKind, Math.round(70f * sx * density), density));
+        Bitmap sun = cached("v500|stubicon|" + sx + "|" + iconKind,
+                () -> stubIconBitmap(iconKind, Math.round(70f * sx * density), density));
         v.setImageViewBitmap(R.id.coast_sun, sun);
         marginTop(v, R.id.coast_sun, 19f * sy);
 
-        Bitmap st = put("v500|stubtemp|" + sx + "|" + tempText + cond,
-                stubTempBitmap(tempText, cond, sx, density));
+        Bitmap st = cached("v500|stubtemp|" + sx + "|" + tempText + cond,
+                () -> stubTempBitmap(tempText, cond, sx, density));
         v.setImageViewBitmap(R.id.coast_stubtemp, st);
         v.setContentDescription(R.id.coast_stubtemp, tempText + " " + cond);
         marginTop(v, R.id.coast_stubtemp, 85f * sy);
 
         JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
         int hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        Bitmap hours = put("v500|hours|" + sx + "|" + sy + "|" + hourNow + "|" + hourly,
-                hourlyRowsBitmap(hourly, hourNow, sx, sy, density));
+        Bitmap hours = cached("v500|hours|" + sx + "|" + sy + "|" + hourNow + "|" + hourly,
+                () -> hourlyRowsBitmap(hourly, hourNow, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_hours, hours);
         marginTop(v, R.id.coast_hours, 148f * sy);
 
-        Bitmap barcode = put("v500|barcode|" + sx + "|" + sy,
-                barcodeBitmap(Math.round(74f * sx * density), Math.round(24f * sy * density)));
+        Bitmap barcode = cached("v500|barcode|" + sx + "|" + sy,
+                () -> barcodeBitmap(Math.round(74f * sx * density), Math.round(24f * sy * density)));
         v.setImageViewBitmap(R.id.coast_barcode, barcode);
         marginTop(v, R.id.coast_barcode, 260f * sy);
 
-        Bitmap perf = put("v500|perf|" + sx + "|" + sy,
-                perforationBitmap(Math.round(259f * sy * density), sx, sy, density));
+        Bitmap perf = cached("v500|perf|" + sx + "|" + sy,
+                () -> perforationBitmap(Math.round(259f * sy * density), sx, sy, density));
         v.setImageViewBitmap(R.id.coast_perf, perf);
         marginTop(v, R.id.coast_perf, 16f * sx);
 
-        Bitmap notch = put("v500|notch|" + sx + "|" + sy,
-                notchBitmap(Math.round(24f * sx * density)));
+        Bitmap notch = cached("v500|notch|" + sx + "|" + sy,
+                () -> notchBitmap(Math.round(24f * sx * density)));
         v.setImageViewBitmap(R.id.coast_notch_top, notch);
         v.setImageViewBitmap(R.id.coast_notch_bottom, notch);
         place(v, R.id.coast_notch_top, (PANEL_W - 12f) * sx, -12f * sy);
@@ -876,33 +966,138 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         return b;
     }
 
-    private static synchronized Bitmap put(String key, Bitmap bmp) {
-        synchronized (LOCK) { CACHE.put(key, bmp); }
-        return bmp;
+    /**
+     * 缓存生成结果，但每次交给 RemoteViews 前复制一份。
+     * launcher 异步 inflation 可能回收/改写上一次提交的 Bitmap；直接复用缓存实例会导致空白。
+     */
+    private static Bitmap cached(String key, java.util.function.Supplier<Bitmap> maker) {
+        Bitmap source;
+        synchronized (LOCK) {
+            source = CACHE.get(key);
+        }
+        if (source == null) {
+            source = maker.get();
+            synchronized (LOCK) { CACHE.put(key, source); }
+        }
+        return Bitmap.createBitmap(source);
     }
 
-    private static PendingIntent tickPending(Context context) {
-        Intent i = new Intent(context, CoastTicketWidgetProvider.class).setAction(ACTION_TICK);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
-        return PendingIntent.getBroadcast(context, RC_TICK, i, flags);
+    private static int flags() {
+        int f = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) f |= PendingIntent.FLAG_IMMUTABLE;
+        return f;
     }
 
-    private static void scheduleTick(Context context) {
+    private static PendingIntent fastTickPending(Context context) {
+        Intent i = new Intent(context, CoastTicketWidgetProvider.class)
+                .setAction(ACTION_FAST_TICK);
+        return PendingIntent.getBroadcast(context, RC_FAST_TICK, i, flags());
+    }
+
+    private static boolean screenOn(Context context) {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager)
+                    context.getSystemService(Context.POWER_SERVICE);
+            return pm == null || pm.isInteractive();
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private static void scheduleFastTick(Context context) {
+        if (!screenOn(context)) { cancelFastTick(context); return; }
+        if (ids(context).length == 0) return;
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
-        long at = System.currentTimeMillis() + 1000L;
+        long now = System.currentTimeMillis();
+        long at = now + ClockSecondsConfig.delayToNextSecond(now);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
-                am.set(AlarmManager.RTC, at, tickPending(context));
+                am.set(AlarmManager.RTC, at, fastTickPending(context));
             } else {
-                am.setExact(AlarmManager.RTC, at, tickPending(context));
+                am.setExact(AlarmManager.RTC, at, fastTickPending(context));
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+            try { am.set(AlarmManager.RTC, at, fastTickPending(context)); } catch (Throwable ignored2) {}
+        }
     }
 
-    private static void cancelTick(Context context) {
+    private static void cancelFastTick(Context context) {
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (am != null) am.cancel(tickPending(context));
+        if (am != null) am.cancel(fastTickPending(context));
+    }
+
+    private static PendingIntent watchdogPending(Context context) {
+        Intent i = new Intent(context, CoastTicketWidgetProvider.class).setAction(ACTION_TICK);
+        return PendingIntent.getBroadcast(context, RC_TICK, i, flags());
+    }
+
+    private static void scheduleWatchdog(Context context) {
+        if (ids(context).length == 0) return;
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        am.set(AlarmManager.RTC, System.currentTimeMillis() + WATCHDOG_INTERVAL_MS,
+                watchdogPending(context));
+    }
+
+    private static void cancelWatchdog(Context context) {
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am != null) am.cancel(watchdogPending(context));
+    }
+
+    private static PendingIntent fetchPending(Context context) {
+        Intent i = new Intent(context, CoastTicketWidgetProvider.class)
+                .setAction(ACTION_WEATHER_FETCH);
+        return PendingIntent.getBroadcast(context, RC_FETCH, i, flags());
+    }
+
+    private static void scheduleFetch(Context context) {
+        if (ids(context).length == 0) return;
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        long at = System.currentTimeMillis() + FETCH_INTERVAL_MS;
+        am.setInexactRepeating(AlarmManager.RTC, at, FETCH_INTERVAL_MS, fetchPending(context));
+    }
+
+    private static void cancelFetch(Context context) {
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am != null) am.cancel(fetchPending(context));
+    }
+
+    private static void cancelAll(Context context) {
+        cancelFastTick(context);
+        cancelWatchdog(context);
+        cancelFetch(context);
+    }
+
+    /** 与天气组件共用同一个前台服务，不为海岸票再起第二个常驻服务。 */
+    public static void ensureService(Context context) {
+        try {
+            Intent i = new Intent(context, DesktopClockWidgetService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(i);
+            } else {
+                context.startService(i);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 亮屏时服务/静态广播都可调用：立刻补刷并把秒级闹钟挂回去。 */
+    public static void resumeFastTick(Context context) {
+        if (!hasWidgets(context)) return;
+        ensureService(context);
+        nudgeRefresh(context);
+        scheduleFastTick(context);
+    }
+
+    private static void nudgeRefresh(final Context context) {
+        try {
+            final android.os.Handler h =
+                    new android.os.Handler(android.os.Looper.getMainLooper());
+            h.postDelayed(() -> { refreshAll(context); ensureService(context); }, 700L);
+            h.postDelayed(() -> { refreshAll(context); ensureService(context); }, 2200L);
+        } catch (Throwable ignored) {
+        }
     }
 }

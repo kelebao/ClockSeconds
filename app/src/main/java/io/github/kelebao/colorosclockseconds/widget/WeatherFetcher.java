@@ -154,10 +154,12 @@ public final class WeatherFetcher {
                 sp.edit().putString(KEY_ERROR, msg).apply();
             }
             WeatherClockWidgetProvider.refreshAll(app);
+            CoastTicketWidgetProvider.refreshAll(app);
             if (onDone != null) MAIN.post(onDone);
             if (!ok) {
                 // 失败也刷新一次：无缓存时组件应显示「天气暂不可用，点击重试」。
                 WeatherClockWidgetProvider.refreshAll(app);
+                CoastTicketWidgetProvider.refreshAll(app);
             }
         });
     }

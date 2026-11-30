@@ -359,6 +359,14 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         if (alarms != null) alarms.cancel(fastTickPending(context));
     }
 
+    /** 亮屏时由公共服务静态广播调用：补刷并把 1 秒兜底闹钟挂回去。 */
+    public static void resumeFastTick(Context context) {
+        if (!hasWidgets(context) || !screenOn(context)) return;
+        ensureService(context);
+        nudgeRefresh(context);
+        scheduleFastTick(context);
+    }
+
     private static PendingIntent watchdogPending(Context context) {
         Intent i = new Intent(context, WeatherClockWidgetProvider.class).setAction(ACTION_TICK);
         return PendingIntent.getBroadcast(context, RC_TICK, i, flags());
