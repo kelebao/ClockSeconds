@@ -13,8 +13,12 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint.FontMetrics;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.app.WallpaperManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.TextPaint;
@@ -327,6 +331,8 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     private static void updateOne(Context context, AppWidgetManager manager, int id, Bundle options) {
         RemoteViews views = buildBaseViews(context);
         boolean enabled = isEnabled(context);
+        int[] glassSize = widgetSizeDp(manager, id, null);
+        applyGlassBackground(context, views, glassSize[0], glassSize[1]);
         views.setViewVisibility(R.id.widget_time_row, enabled ? View.VISIBLE : View.GONE);
         views.setViewVisibility(R.id.widget_date, enabled ? View.VISIBLE : View.GONE);
         views.setViewVisibility(R.id.widget_off_hint, enabled ? View.GONE : View.VISIBLE);
@@ -346,6 +352,153 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    /** SwiftUI glassEffect 风格的静态近似：壁纸折射 + 轻模糊 + 透明叠层 + 边缘高光。 */
+    private static void applyGlassBackground(Context context, RemoteViews views) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        int[] wh = new int[]{250, 90};
+        try {
+            Bundle o = manager.getAppWidgetOptions(PREVIEW_WIDGET_ID);
+            if (o != null) {
+                wh[0] = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, wh[0]);
+                wh[1] = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, wh[1]);
+            }
+        } catch (Throwable ignored) {}
+        applyGlassBackground(context, views, wh[0], wh[1]);
+    }
+
+    private static void applyGlassBackground(Context context, RemoteViews views,
+                                             int widthDp, int heightDp) {
+        if (context == null || views == null) return;
+        try {
+            float density = Math.max(1f, context.getResources().getDisplayMetrics().density);
+            int w = Math.max(16, Math.round(widthDp * density));
+            int h = Math.max(16, Math.round(heightDp * density));
+            long wallpaperId = -1L;
+            try {
+                wallpaperId = WallpaperManager.getInstance(context)
+                        .getWallpaperId(WallpaperManager.FLAG_SYSTEM);
+            } catch (Throwable ignored) {}
+            String key = w + "x" + h + "|" + wallpaperId;
+            Bitmap source;
+            synchronized (DesktopClockWidgetProvider.class) {
+                source = key.equals(sGlassKey) ? sGlassBitmap : null;
+            }
+            if (source == null) {
+                source = buildGlassBitmap(context, w, h, density);
+                synchronized (DesktopClockWidgetProvider.class) {
+                    sGlassKey = key;
+                    sGlassBitmap = source;
+                }
+            }
+            // 不把缓存实例直接交给 RemoteViews：launcher 异步 inflation 可能改写它。
+            views.setImageViewBitmap(R.id.widget_glass_bg, Bitmap.createBitmap(source));
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit().putString("glass_error", "").apply();
+        } catch (Throwable t) {
+            try {
+                views.setViewVisibility(R.id.widget_glass_bg, View.GONE);
+            } catch (Throwable ignored) {}
+            try {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit().putString("glass_error", String.valueOf(t)).apply();
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static Bitmap buildGlassBitmap(Context context, int w, int h, float density) {
+        Bitmap wall = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        boolean hasWallpaper = false;
+        try {
+            WallpaperManager wm = WallpaperManager.getInstance(context);
+            Drawable d = wm == null ? null : wm.getDrawable();
+            if (d == null && wm != null) d = wm.peekDrawable();
+            if (d != null) {
+                int iw = Math.max(1, d.getIntrinsicWidth());
+                int ih = Math.max(1, d.getIntrinsicHeight());
+                float scale = Math.max((float) w / iw, (float) h / ih);
+                int dw = Math.max(1, Math.round(iw * scale));
+                int dh = Math.max(1, Math.round(ih * scale));
+                int left = (w - dw) / 2, top = (h - dh) / 2;
+                d.setBounds(left, top, left + dw, top + dh);
+                d.draw(new Canvas(wall));
+                hasWallpaper = true;
+            }
+        } catch (Throwable ignored) {}
+
+        int[] px = new int[w * h];
+        if (hasWallpaper) {
+            int sw = Math.max(2, w / 10), sh = Math.max(2, h / 10);
+            Bitmap small = Bitmap.createScaledBitmap(wall, sw, sh, true);
+            Bitmap blurred = Bitmap.createScaledBitmap(small, w, h, true);
+            blurred.getPixels(px, 0, w, 0, 0, w, h);
+            small.recycle();
+            blurred.recycle();
+        } else {
+            java.util.Arrays.fill(px, 0xFFB8C8D0);
+        }
+        wall.recycle();
+
+        int[] out = new int[w * h];
+        float radius = 24f * density;
+        float cx = (w - 1) / 2f, cy = (h - 1) / 2f;
+        float rx = w / 2f - radius, ry = h / 2f - radius;
+        float edgeBand = Math.max(8f, 22f * density);
+        float shiftMax = 9f * density;
+        for (int y = 0; y < h; y++) {
+            float ay = Math.abs(y - cy);
+            float qy = Math.max(0f, ay - ry);
+            for (int x = 0; x < w; x++) {
+                float ax = Math.abs(x - cx);
+                float qx = Math.max(0f, ax - rx);
+                float outside = (float) Math.sqrt(qx * qx + qy * qy);
+                float inside = Math.min(Math.max(ax - rx, ay - ry), 0f);
+                float sdf = outside + inside - radius;
+                if (sdf > 0.8f) { out[y * w + x] = 0; continue; }
+
+                float nx = 0f, ny = 0f;
+                if (qx > 0f || qy > 0f) {
+                    float len = Math.max(0.001f, outside);
+                    nx = (x < cx ? -1f : 1f) * qx / len;
+                    ny = (y < cy ? -1f : 1f) * qy / len;
+                } else if (ax - rx > ay - ry) {
+                    nx = x < cx ? -1f : 1f;
+                } else {
+                    ny = y < cy ? -1f : 1f;
+                }
+                float depth = Math.max(0f, -sdf);
+                float band = (float) Math.exp(-depth / edgeBand);
+                float shift = shiftMax * band;
+                int sx = Math.max(0, Math.min(w - 1, Math.round(x + nx * shift)));
+                int sy = Math.max(0, Math.min(h - 1, Math.round(y + ny * shift)));
+                int c = px[sy * w + sx];
+                float mix = 0.06f + 0.20f * band;
+                int r = (int) Math.min(255, Color.red(c) * (1f - mix) + 255f * mix);
+                int g = (int) Math.min(255, Color.green(c) * (1f - mix) + 255f * mix);
+                int b = (int) Math.min(255, Color.blue(c) * (1f - mix) + 255f * mix);
+                float alpha = 10f + 185f * band;
+                if (sdf > -0.8f) alpha = Math.min(alpha, 255f * (0.8f - sdf) / 1.6f);
+                out[y * w + x] = Color.argb(Math.max(0, Math.min(255, (int) alpha)), r, g, b);
+            }
+        }
+
+        Bitmap result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        result.setPixels(out, 0, w, 0, 0, w, h);
+        Canvas c = new Canvas(result);
+        Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
+        border.setStyle(Paint.Style.STROKE);
+        border.setStrokeWidth(Math.max(1f, 1.1f * density));
+        border.setColor(0xCCFFFFFF);
+        RectF rect = new RectF(1f, 1f, w - 1f, h - 1f);
+        c.drawRoundRect(rect, radius, radius, border);
+        Paint inner = new Paint(Paint.ANTI_ALIAS_FLAG);
+        inner.setStyle(Paint.Style.STROKE);
+        inner.setStrokeWidth(Math.max(1f, 0.6f * density));
+        inner.setColor(0x44FFFFFF);
+        RectF innerRect = new RectF(3f, 3f, w - 3f, h - 3f);
+        c.drawRoundRect(innerRect, Math.max(1f, radius - 2f), Math.max(1f, radius - 2f), inner);
+        return result;
+    }
+
     /** vc437: 预览与实际组件共用同一套 RemoteViews 与点击意图。 */
     private static RemoteViews buildBaseViews(Context context) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_desktop_clock);
@@ -359,6 +512,7 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     /** vc437: 渲染与真实组件同源的静态预览，供设置页与桌面点击入口复用。 */
     public static RemoteViews buildPreviewViews(Context context, int widthDp, int heightDp) {
         RemoteViews views = buildBaseViews(context);
+        applyGlassBackground(context, views, widthDp, heightDp);
         views.setViewVisibility(R.id.widget_time_row, View.VISIBLE);
         views.setViewVisibility(R.id.widget_date, View.VISIBLE);
         views.setViewVisibility(R.id.widget_off_hint, View.GONE);
@@ -514,6 +668,8 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     private static String sDateSig = null;
     private static String sDateText = null;
     private static Bitmap sDateBitmap = null;
+    private static String sGlassKey = null;
+    private static Bitmap sGlassBitmap = null;
 
     private static String lookSig(float digitSp, Look look, WidgetBox box, float density) {
         StringBuilder b = new StringBuilder();
