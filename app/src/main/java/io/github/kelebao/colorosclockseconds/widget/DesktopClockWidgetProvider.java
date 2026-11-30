@@ -117,12 +117,13 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         for (int id : ids) updateOne(context, manager, id);
         boolean simpleActive = isEnabled(context) && ids.length > 0;
         boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(context);
+        boolean coastActive = CoastTicketWidgetProvider.hasWidgets(context);
         if (simpleActive) {
             scheduleTick(context);
         } else {
             cancelTick(context);
         }
-        if (simpleActive || weatherActive) {
+        if (simpleActive || weatherActive || coastActive) {
             scheduleWatchdog(context);
             startRefresh(context);
         } else {
@@ -131,10 +132,13 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    /** 有任一桌面组件时才启动秒刷新服务；两个组件都没有时不驻留。 */
+    /** 数字、天气、海岸票三者任一存在即启动公共服务；三个都没有时不驻留。 */
     public static void startRefresh(Context context) {
-        if (context == null || !isEnabled(context)) return;
-        if (!hasWidgets(context) && !WeatherClockWidgetProvider.hasWidgets(context)) return;
+        if (context == null) return;
+        boolean simpleActive = isEnabled(context) && hasWidgets(context);
+        boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(context);
+        boolean coastActive = CoastTicketWidgetProvider.hasWidgets(context);
+        if (!simpleActive && !weatherActive && !coastActive) return;
         Intent service = new Intent(context, DesktopClockWidgetService.class);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(service);
@@ -228,7 +232,8 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         } else if (ACTION_WATCHDOG.equals(action)) {
             boolean simpleActive = isEnabled(context) && hasWidgets(context);
             boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(context);
-            if (!simpleActive && !weatherActive) {
+            boolean coastActive = CoastTicketWidgetProvider.hasWidgets(context);
+            if (!simpleActive && !weatherActive && !coastActive) {
                 cancelTick(context);
                 cancelWatchdog(context);
                 context.stopService(new Intent(context, DesktopClockWidgetService.class));
@@ -258,7 +263,10 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             } else {
                 cancelTick(context);
                 cancelWatchdog(context);
-                context.stopService(new Intent(context, DesktopClockWidgetService.class));
+                boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(context);
+                boolean coastActive = CoastTicketWidgetProvider.hasWidgets(context);
+                if (weatherActive || coastActive) startRefresh(context);
+                else context.stopService(new Intent(context, DesktopClockWidgetService.class));
             }
         }
         super.onReceive(context, intent);
