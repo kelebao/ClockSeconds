@@ -331,7 +331,7 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     private static void updateOne(Context context, AppWidgetManager manager, int id, Bundle options) {
         RemoteViews views = buildBaseViews(context);
         boolean enabled = isEnabled(context);
-        int[] glassSize = widgetSizeDp(manager, id, null);
+        int[] glassSize = widgetSizeDp(manager, id, options);
         applyGlassBackground(context, views, glassSize[0], glassSize[1]);
         views.setViewVisibility(R.id.widget_time_row, enabled ? View.VISIBLE : View.GONE);
         views.setViewVisibility(R.id.widget_date, enabled ? View.VISIBLE : View.GONE);
