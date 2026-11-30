@@ -37,6 +37,16 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
             "io.github.kelebao.colorosclockseconds.widget.LIME_WEATHER_FETCH";
     private static final int REQ_FETCH = 2501;
     private static final long FETCH_INTERVAL = 60L * 60L * 1000L;
+    static final String ACTION_TICK =
+            "io.github.kelebao.colorosclockseconds.widget.LIME_TICK";
+    public static final String ACTION_FAST_TICK =
+            "io.github.kelebao.colorosclockseconds.widget.LIME_FAST_TICK";
+    private static final int RC_TICK = 2511;
+    private static final int RC_FAST_TICK = 2512;
+    private static final long WATCHDOG_INTERVAL_MS = 15L * 60L * 1000L;
+    private static volatile long sLastFastRefreshAt = 0L;
+    private static final Object LOCK = new Object();
+    private static final java.util.HashMap<String, Bitmap> CACHE = new java.util.HashMap<>();
 
     private static final int W = 2560;
     private static final int H = 1080;
@@ -49,10 +59,29 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        super.onReceive(context, intent);
         String action = intent == null ? null : intent.getAction();
         Context app = context == null ? null : context.getApplicationContext();
         if (app == null) return;
+        if (ACTION_FAST_TICK.equals(action)) {
+            if (!screenOn(app)) { cancelFastTick(app); return; }
+            if (!hasWidgets(app)) { cancelAll(app); return; }
+            refreshTime(app);
+            scheduleFastTick(app);
+            return;
+        }
+        if (ACTION_TICK.equals(action)) {
+            if (!hasWidgets(app)) { cancelAll(app); return; }
+            refreshAll(app);
+            ensureService(app);
+            nudgeRefresh(app);
+            scheduleFastTick(app);
+            scheduleWatchdog(app);
+            scheduleFetch(app);
+            return;
+        }
         if (ACTION_FETCH.equals(action)) {
+            if (!hasWidgets(app)) { cancelAll(app); return; }
             WeatherFetcher.fetchIfNeeded(app, false, () -> refreshAll(app));
             return;
         }
@@ -60,6 +89,10 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
                 || Intent.ACTION_BOOT_COMPLETED.equals(action)
                 || Intent.ACTION_USER_UNLOCKED.equals(action)) {
             refreshAll(app);
+            ensureService(app);
+            nudgeRefresh(app);
+            scheduleFastTick(app);
+            scheduleWatchdog(app);
             scheduleFetch(app);
             WeatherFetcher.fetchIfNeeded(app, false, () -> refreshAll(app));
             return;
@@ -70,16 +103,49 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
                 || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
             refreshAll(app);
             DesktopClockWidgetProvider.startRefresh(app);
+            resumeFastTick(app);
             return;
         }
-        super.onReceive(context, intent);
         refreshAll(app);
+        ensureService(app);
+        scheduleFastTick(app);
+        scheduleWatchdog(app);
         scheduleFetch(app);
         DesktopClockWidgetProvider.startRefresh(app);
         WeatherFetcher.fetchIfNeeded(app, false, () -> refreshAll(app));
     }
 
     @Override
+    public void onEnabled(Context context) {
+        super.onEnabled(context);
+        if (!hasWidgets(context)) return;
+        WeatherFetcher.fetchIfNeeded(context, false, () -> refreshAll(context));
+        ensureService(context);
+        nudgeRefresh(context);
+        scheduleFastTick(context);
+        scheduleWatchdog(context);
+        scheduleFetch(context);
+    }
+
+    @Override
+    public void onDisabled(Context context) {
+        cancelFastTick(context);
+        cancelWatchdog(context);
+        cancelFetch(context);
+        super.onDisabled(context);
+    }
+
+    @Override
+    public void onDeleted(Context context, int[] appWidgetIds) {
+        super.onDeleted(context, appWidgetIds);
+        if (ids(context).length == 0) {
+            cancelFastTick(context);
+            cancelWatchdog(context);
+            cancelFetch(context);
+        }
+    }
+
+        @Override
     public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager,
                                           int appWidgetId, Bundle newOptions) {
         updateOne(context, manager, appWidgetId, newOptions);
@@ -101,8 +167,30 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         if (ids.length == 0) cancelFetch(context);
     }
 
-    static void refreshTime(Context context) {
-        refreshAll(context);
+    /** 秒级路径：静态层走缓存，仅复制并重画时间文字；同秒去重。 */
+    public static void refreshTime(Context context) {
+        if (context == null) return;
+        long now = System.currentTimeMillis();
+        if (now - sLastFastRefreshAt < 700L) return;
+        AppWidgetManager m = AppWidgetManager.getInstance(context);
+        if (m == null) return;
+        int[] all = ids(context);
+        if (all.length == 0) return;
+        String hms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(now));
+        for (int id : all) {
+            try {
+                int[] size = sizeDp(m, id, null);
+                float density = Math.max(1f, context.getResources().getDisplayMetrics().density);
+                int w = Math.max(16, Math.round(size[0] * density));
+                int h = Math.max(16, Math.round(size[1] * density));
+                RemoteViews views = buildViews(context);
+                views.setImageViewBitmap(R.id.lime_art, render(context, w, h, hms));
+                m.updateAppWidget(id, views);
+            } catch (Throwable ignored) {
+                // 单个组件失败不影响其余组件；下一次 tick 会重试。
+            }
+        }
+        sLastFastRefreshAt = now;
     }
 
     private static void updateOne(Context context, AppWidgetManager manager, int id, Bundle options) {
@@ -112,16 +200,16 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         int w = Math.max(16, Math.round(size[0] * density));
         int h = Math.max(16, Math.round(size[1] * density));
         RemoteViews views = buildViews(context);
-        views.setImageViewBitmap(R.id.lime_art, render(context, w, h));
+        views.setImageViewBitmap(R.id.lime_art, render(context, w, h, null));
         manager.updateAppWidget(id, views);
     }
 
-    public static RemoteViews buildPreviewViews(Context context, int widthDp, int heightDp) {
+        public static RemoteViews buildPreviewViews(Context context, int widthDp, int heightDp) {
         RemoteViews views = buildViews(context);
         float density = Math.max(1f, context.getResources().getDisplayMetrics().density);
         int w = Math.max(16, Math.round(widthDp * density));
         int h = Math.max(16, Math.round(heightDp * density));
-        views.setImageViewBitmap(R.id.lime_art, render(context, w, h));
+        views.setImageViewBitmap(R.id.lime_art, render(context, w, h, null));
         return views;
     }
 
@@ -153,7 +241,110 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         return new int[]{w, h};
     }
 
-    private static void scheduleFetch(Context context) {
+    private static int[] ids(Context context) {
+        AppWidgetManager m = AppWidgetManager.getInstance(context);
+        if (m == null) return new int[0];
+        return m.getAppWidgetIds(new ComponentName(context, LimeWeatherClockWidgetProvider.class));
+    }
+
+    private static int flags() {
+        int f = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) f |= PendingIntent.FLAG_IMMUTABLE;
+        return f;
+    }
+
+    private static PendingIntent fastTickPending(Context context) {
+        Intent i = new Intent(context, LimeWeatherClockWidgetProvider.class).setAction(ACTION_FAST_TICK);
+        return PendingIntent.getBroadcast(context, RC_FAST_TICK, i, flags());
+    }
+
+    private static boolean screenOn(Context context) {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager)
+                    context.getSystemService(Context.POWER_SERVICE);
+            return pm == null || pm.isInteractive();
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private static void scheduleFastTick(Context context) {
+        if (!screenOn(context)) { cancelFastTick(context); return; }
+        if (ids(context).length == 0) return;
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        long now = System.currentTimeMillis();
+        long at = now + io.github.kelebao.colorosclockseconds.ClockSecondsConfig.delayToNextSecond(now);
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
+                am.set(AlarmManager.RTC, at, fastTickPending(context));
+            } else {
+                am.setExact(AlarmManager.RTC, at, fastTickPending(context));
+            }
+        } catch (Throwable ignored) {
+            try { am.set(AlarmManager.RTC, at, fastTickPending(context)); } catch (Throwable ignored2) {}
+        }
+    }
+
+    private static void cancelFastTick(Context context) {
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am != null) am.cancel(fastTickPending(context));
+    }
+
+    private static PendingIntent watchdogPending(Context context) {
+        Intent i = new Intent(context, LimeWeatherClockWidgetProvider.class).setAction(ACTION_TICK);
+        return PendingIntent.getBroadcast(context, RC_TICK, i, flags());
+    }
+
+    private static void scheduleWatchdog(Context context) {
+        if (ids(context).length == 0) return;
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        am.set(AlarmManager.RTC, System.currentTimeMillis() + WATCHDOG_INTERVAL_MS, watchdogPending(context));
+    }
+
+    private static void cancelWatchdog(Context context) {
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am != null) am.cancel(watchdogPending(context));
+    }
+
+    private static void cancelAll(Context context) {
+        cancelFastTick(context);
+        cancelWatchdog(context);
+        cancelFetch(context);
+    }
+
+    /** 与天气/海岸票/数字组件共用同一个前台服务，不为绿意组件再起第二个常驻服务。 */
+    public static void ensureService(Context context) {
+        try {
+            Intent i = new Intent(context, DesktopClockWidgetService.class);
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                context.startForegroundService(i);
+            } else {
+                context.startService(i);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 亮屏时服务/静态广播都可调用：立刻补刷并把秒级闹钟挂回去。 */
+    public static void resumeFastTick(Context context) {
+        if (!hasWidgets(context)) return;
+        ensureService(context);
+        nudgeRefresh(context);
+        scheduleFastTick(context);
+    }
+
+    private static void nudgeRefresh(final Context context) {
+        try {
+            final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+            h.postDelayed(() -> { refreshAll(context); ensureService(context); }, 700L);
+            h.postDelayed(() -> { refreshAll(context); ensureService(context); }, 2200L);
+        } catch (Throwable ignored) {
+        }
+    }
+
+        private static void scheduleFetch(Context context) {
         if (!hasWidgets(context)) return;
         Intent i = new Intent(ACTION_FETCH).setComponent(
                 new ComponentName(context, LimeWeatherClockWidgetProvider.class));
@@ -178,7 +369,30 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         if (am != null) am.cancel(pi);
     }
 
-    private static Bitmap render(Context context, int w, int h) {
+    /** 组合影响静态层的所有数据为缓存键：尺寸/地点/日期/星期/小时/天气/逐小时温度。 */
+    private static String baseKey(Context context, int w, int h, JSONObject cache) {
+        String place = simplify(cache == null ? "" : cache.optString("place", ""));
+        String district = simplify(cache == null ? "" : cache.optString("district", ""));
+        Date now = new Date();
+        String date = new SimpleDateFormat("yyyy.MM.dd", Locale.CHINA).format(now);
+        String weekday = new SimpleDateFormat("EEE", Locale.CHINA).format(now);
+        int hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        int code = cache == null ? -1 : cache.optInt("code", -1);
+        double tempV = cache == null ? Double.NaN : cache.optDouble("temp", Double.NaN);
+        String temp = Double.isNaN(tempV) ? "--°C" : Math.round(tempV) + "°C";
+        StringBuilder hs = new StringBuilder();
+        JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
+        if (hourly != null) {
+            for (int i = 0; i < Math.min(5, hourly.length()); i++) {
+                hs.append(hourly.optDouble(i, Double.NaN)).append(',');
+            }
+        }
+        return "v514|base|" + w + "|" + h + "|" + place + "|" + district + "|"
+                + date + "|" + weekday + "|" + hourNow + "|" + code + "|" + temp + "|" + hs;
+    }
+
+    /** 静态层：除时间文字外的全部内容，按 baseKey 缓存。 */
+    private static Bitmap baseBitmap(Context context, int w, int h, JSONObject cache) {
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
         float sx = (float) w / W;
@@ -193,7 +407,6 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         dark.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         c.drawRect(new RectF(0, 80, 125, 126), dark);
 
-        JSONObject cache = WeatherFetcher.cache(context);
         String place = simplify(cache == null ? "" : cache.optString("place", ""));
         String district = simplify(cache == null ? "" : cache.optString("district", ""));
         String area = place.isEmpty() ? "定位中" : (district.isEmpty() ? place : place + " · " + district);
@@ -209,21 +422,6 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         line.setStrokeWidth(5);
         c.drawLine(1940, 236, 2490, 236, line);
 
-        String hms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(now);
-        TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        tp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        tp.setTextSize(420);
-        tp.setColor(DARK);
-        float timeWidth = tp.measureText("00:00:00");
-        float timeScale = Math.min(1f, 1740f / Math.max(1f, timeWidth));
-        if (timeScale < 1f) {
-            c.save();
-            c.scale(timeScale, 1f);
-            text(c, hms, 140 / timeScale, 500, 420, DARK, true, Paint.Align.LEFT);
-            c.restore();
-        } else {
-            text(c, hms, 140, 500, 420, DARK, true, Paint.Align.LEFT);
-        }
         Paint slash = paint(DARK);
         slash.setStrokeWidth(12);
         for (int i = 0; i < 4; i++) {
@@ -232,25 +430,23 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         }
 
         int code = cache == null ? -1 : cache.optInt("code", -1);
-        String cond = WeatherCodes.label(code);
         double tempV = cache == null ? Double.NaN : cache.optDouble("temp", Double.NaN);
         String temp = Double.isNaN(tempV) ? "--°C" : Math.round(tempV) + "°C";
-        Paint condPaint = paint(DARK);
-        condPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        condPaint.setTextSize(104);
-        float condWidth = condPaint.measureText(cond);
-        Paint tempPaint = paint(DARK);
-        tempPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        tempPaint.setTextSize(104);
-        float tempWidth = tempPaint.measureText(temp);
-        float tempX = 1980 + condWidth + 24f;
-        text(c, cond, 1980, 330, 104, DARK, true, Paint.Align.LEFT);
-        text(c, temp, tempX, 330, 104, DARK, true, Paint.Align.LEFT);
-        drawWeatherIcon(c, tempX + tempWidth / 2f, 445, 150, code);
+        String cond = WeatherCodes.label(code);
+        Paint weatherPaint = paint(DARK);
+        weatherPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        weatherPaint.setTextSize(104);
+        float condWidth = weatherPaint.measureText(cond);
+        float tempWidth = weatherPaint.measureText(temp);
+        float groupWidth = condWidth + 40f + tempWidth;
+        float groupX = 2490f - groupWidth;
+        text(c, cond, groupX, 330, 104, DARK, true, Paint.Align.LEFT);
+        text(c, temp, groupX + condWidth + 40f, 330, 104, DARK, true, Paint.Align.LEFT);
+        drawWeatherIcon(c, groupX + condWidth + 40f + tempWidth / 2f, 445, 150, code);
 
         Paint timeline = paint(DARK);
         timeline.setStrokeWidth(6);
-        c.drawLine(150, 750, 2428, 750, timeline);
+        c.drawLine(150, 750, 2200, 750, timeline);
 
         JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
         Calendar cal = Calendar.getInstance();
@@ -285,7 +481,51 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         return out;
     }
 
-    private static Paint paint(int color) {
+    /** 每次交付前从缓存复制：静态层命中缓存，仅时间文字重画（与海岸票同机制）。 */
+    private static Bitmap render(Context context, int w, int h, String forcedHms) {
+        JSONObject cache = WeatherFetcher.cache(context);
+        Bitmap base = cached(baseKey(context, w, h, cache), () -> baseBitmap(context, w, h, cache));
+        Bitmap out = Bitmap.createBitmap(base);
+        Canvas c = new Canvas(out);
+        float sx = (float) w / W;
+        float sy = (float) h / H;
+        c.save();
+        c.scale(sx, sy);
+        Date now = new Date();
+        String hms = forcedHms == null
+                ? new SimpleDateFormat("HH:mm:ss", Locale.US).format(now) : forcedHms;
+        TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        tp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        tp.setTextSize(420);
+        tp.setColor(DARK);
+        float timeWidth = tp.measureText("00:00:00");
+        float timeScale = Math.min(1f, 1740f / Math.max(1f, timeWidth));
+        if (timeScale < 1f) {
+            c.save();
+            c.scale(timeScale, 1f);
+            text(c, hms, 140 / timeScale, 500, 420, DARK, true, Paint.Align.LEFT);
+            c.restore();
+        } else {
+            text(c, hms, 140, 500, 420, DARK, true, Paint.Align.LEFT);
+        }
+        c.restore();
+        out.setHasAlpha(true);
+        return out;
+    }
+
+    private static Bitmap cached(String key, java.util.function.Supplier<Bitmap> maker) {
+        Bitmap source;
+        synchronized (LOCK) {
+            source = CACHE.get(key);
+        }
+        if (source == null) {
+            source = maker.get();
+            synchronized (LOCK) { CACHE.put(key, source); }
+        }
+        return Bitmap.createBitmap(source);
+    }
+
+        private static Paint paint(int color) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(color);
         return p;

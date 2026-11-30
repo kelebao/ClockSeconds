@@ -109,7 +109,7 @@ public class DesktopClockWidgetService extends Service {
                         // 两个组件的 1 秒兜底闹钟在息屏时会取消，亮屏必须重新挂回。
                         WeatherClockWidgetProvider.resumeFastTick(DesktopClockWidgetService.this);
                         CoastTicketWidgetProvider.resumeFastTick(DesktopClockWidgetService.this);
-                        LimeWeatherClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
+                        LimeWeatherClockWidgetProvider.resumeFastTick(DesktopClockWidgetService.this);
                     }
                 }
             };
