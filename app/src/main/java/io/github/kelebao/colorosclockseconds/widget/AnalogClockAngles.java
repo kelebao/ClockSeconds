@@ -23,6 +23,11 @@ public final class AnalogClockAngles {
         return ((minute % 60) + second / 60f + millis / 60000f) * 6f;
     }
 
+    /** 1~60 编号分钟盘：当前分钟数字对准固定读点，秒与毫秒连续插值。 */
+    public static float minuteScaleOneBased(long nowMillis) {
+        return minuteScale(nowMillis) - 6f;
+    }
+
     public static float minute(int hour, int minute, int second) {
         return ((minute % 60) + (second % 60) / 60f) * 6f;
     }
