@@ -45,9 +45,12 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     private static final int WHITE = 0xFFFFFFFF;
     private static final int PALE = 0xFFEDE8FA;
     private static final int TREE = 0xFF1B1118;
-    private static final int DIAL_CX = 420;
-    private static final int DIAL_CY = 640;
-    private static final int DIAL_R = 500;
+    private static final int DIAL_CX = 112;
+    private static final int DIAL_CY = 646;
+    private static final int INNER_R = 406;
+    private static final int OUTER_R = 646;
+    private static final float DIAL_INNER_READ_ANGLE = 5f;
+    private static final float DIAL_OUTER_READ_ANGLE = -3f;
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -202,7 +205,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         cal.setTime(date);
         String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(date);
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
-        String key = "v522|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
+        String key = "v524|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
         Bitmap base = cached(key, () -> baseBitmap(w, h, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
@@ -316,39 +319,47 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         c.drawPath(limb, p);
     }
 
-    /** v522: 刻标圈整体随时间旋转；数字保持正向，组件里没有指针。 */
+    /**
+     * v524: 两条同心刻标环绕画面外圆心旋转；固定圆角读窗覆盖其上，没有指针。
+     * 参考图拟合：圆心(39,224)、内环r141、外环r224、读点约5°，均按 2560×1340 等比放大。
+     */
     private static void drawRotatingDial(Canvas c, long now) {
-        float rotation = AnalogClockAngles.second(now);
-        Paint arc = paint(0x99FFFFFF);
-        arc.setStyle(Paint.Style.STROKE);
-        arc.setStrokeWidth(5);
-        c.drawArc(new RectF(DIAL_CX - DIAL_R, DIAL_CY - DIAL_R,
-                DIAL_CX + DIAL_R, DIAL_CY + DIAL_R), -70 + rotation, 140, false, arc);
-        String[] labels = {"40", "35", "30", "25", "20", "15"};
-        Paint tick = paint(0xB3FFFFFF);
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(now);
+        float minute = cal.get(Calendar.MINUTE) + cal.get(Calendar.SECOND) / 60f
+                + cal.get(Calendar.MILLISECOND) / 60000f;
+        drawRing(c, minute, DIAL_CX, DIAL_CY, OUTER_R, DIAL_OUTER_READ_ANGLE,
+                0x33FFFFFF, 0x8AEDE8FA, 46, 24, 80);
+        drawRing(c, minute, DIAL_CX, DIAL_CY, INNER_R, DIAL_INNER_READ_ANGLE,
+                0x4DFFFFFF, PALE, 52, 30, 100);
+    }
+
+    private static void drawRing(Canvas c, float minute, int cx, int cy, int radius, float readAngle,
+                                 int tickColor, int labelColor, float textSize,
+                                 float minorLen, float majorLen) {
+        Paint tick = paint(tickColor);
         tick.setStrokeCap(Paint.Cap.ROUND);
-        Paint label = paint(PALE);
+        Paint label = paint(labelColor);
         label.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        label.setTextSize(48);
+        label.setTextSize(textSize);
         label.setTextAlign(Paint.Align.CENTER);
-        for (int i = 0; i <= 10; i++) {
-            double a = Math.toRadians(-70 + 14 * i + rotation);
+        for (int n = 0; n < 60; n++) {
+            double a = Math.toRadians(readAngle + (minute - n) * 6f);
             float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
-            boolean major = i % 2 == 0;
+            boolean major = n % 5 == 0;
             tick.setStrokeWidth(major ? 5 : 2);
-            float r1 = DIAL_R - (major ? 34 : 18);
-            float r2 = DIAL_R - 4;
-            c.drawLine(DIAL_CX + dx * r1, DIAL_CY + dy * r1,
-                    DIAL_CX + dx * r2, DIAL_CY + dy * r2, tick);
+            float inner = radius - 20;
+            float outer = radius + (major ? majorLen : minorLen);
+            c.drawLine(cx + dx * inner, cy + dy * inner,
+                    cx + dx * outer, cy + dy * outer, tick);
             if (major) {
-                float lr = DIAL_R - 110;
-                c.drawText(labels[i / 2], DIAL_CX + dx * lr,
-                        DIAL_CY + dy * lr + 17, label);
+                c.drawText(String.valueOf(n), cx + dx * radius,
+                        cy + dy * radius + textSize * 0.35f, label);
             }
         }
     }
 
-    private static void drawDigitalTime(Canvas c, Calendar cal) {
+private static void drawDigitalTime(Canvas c, Calendar cal) {
         String hour = String.format(Locale.US, "%02d", cal.get(Calendar.HOUR_OF_DAY));
         String minute = String.format(Locale.US, "%02d", cal.get(Calendar.MINUTE));
         Paint big = paint(WHITE);
