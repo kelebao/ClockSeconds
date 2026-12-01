@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 
-/** vc535：时间数字按刻度盘圆心垂直居中，分钟数字无外框且对准内圈当前分钟。 */
+/** vc536：分钟盘顺序 1~12 大刻度，02 背后留白并显示读点金点；外圈秒盘不变。 */
 public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.TREE_TICK";
@@ -43,6 +43,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     private static final int W = 2560;
     private static final int H = 1340;
     private static final int WHITE = 0xFFFFFFFF;
+    private static final int READ_GOLD = 0xFFFFD896;
     private static final int PALE = 0xFFEDE8FA;
     private static final int TREE = 0xFF1B1118;
     private static final int DIAL_CX = 112;
@@ -205,7 +206,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         cal.setTime(date);
         String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(date);
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
-        String key = "v535|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
+        String key = "v536|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
         Bitmap base = cached(key, () -> baseBitmap(w, h, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
@@ -325,14 +326,17 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
      */
     private static void drawRotatingDial(Canvas c, long now) {
         drawRing(c, AnalogClockAngles.secondScale(now), DIAL_CX, DIAL_CY, OUTER_R,
-                DIAL_OUTER_READ_ANGLE, 0xB3FFFFFF, 0xB3FFFFFF, 48, 12, 28);
+                DIAL_OUTER_READ_ANGLE, 0xB3FFFFFF, 0xB3FFFFFF, 48, 12, 28, false, false);
         drawRing(c, AnalogClockAngles.minuteScale(now), DIAL_CX, DIAL_CY, INNER_R,
-                DIAL_INNER_READ_ANGLE, WHITE, WHITE, 52, 14, 32);
+                DIAL_INNER_READ_ANGLE, WHITE, WHITE, 52, 14, 32, true, true);
+        Paint dot = paint(READ_GOLD);
+        c.drawCircle(DIAL_CX + INNER_R, DIAL_CY, 7f, dot);
     }
 
-    private static void drawRing(Canvas c, float rotation, int cx, int cy, int radius, float readAngle,
+private static void drawRing(Canvas c, float rotation, int cx, int cy, int radius, float readAngle,
                                  int tickColor, int labelColor, float textSize,
-                                 float minorLen, float majorLen) {
+                                 float minorLen, float majorLen,
+                                 boolean sequentialLabels, boolean gapAtRead) {
         Paint tick = paint(tickColor);
         tick.setStyle(Paint.Style.FILL);
         tick.setStrokeCap(Paint.Cap.ROUND);
@@ -343,6 +347,8 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         for (int n = 0; n < 60; n++) {
             double a = Math.toRadians(readAngle + rotation - n * 6f);
             float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
+            double delta = ((readAngle + rotation - n * 6f + 180f) % 360f + 360f) % 360f - 180f;
+            if (gapAtRead && Math.abs(delta) < 14f) continue;
             boolean major = n % 5 == 0;
             float inner = radius - 40;
             float outer = radius + (major ? majorLen : minorLen);
@@ -350,7 +356,8 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
             c.drawLine(cx + dx * inner, cy + dy * inner,
                     cx + dx * outer, cy + dy * outer, tick);
             if (major) {
-                c.drawText(String.valueOf(n), cx + dx * (radius - 75),
+                String text = sequentialLabels ? String.valueOf(n / 5 + 1) : String.valueOf(n);
+                c.drawText(text, cx + dx * (radius - 75),
                         cy + dy * (radius - 75) + textSize * 0.35f, label);
             }
         }

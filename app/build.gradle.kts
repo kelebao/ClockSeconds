@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 535
-        versionName = "1.3.71-autumntree-centered"
+        versionCode = 536
+        versionName = "1.3.72-autumntree-readgap"
     }
 
     signingConfigs {
