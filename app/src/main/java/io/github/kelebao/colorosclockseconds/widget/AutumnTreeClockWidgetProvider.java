@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 
-/** vc532：刻度盘回到左侧原位置；无树、细长弧段刻线，分钟读窗对准内圈当前分钟。 */
+/** vc533：左侧近整圆刻度盘；直线径向刻线排列成圆环，分钟读窗对准内圈当前分钟。 */
 public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.TREE_TICK";
@@ -45,10 +45,10 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     private static final int WHITE = 0xFFFFFFFF;
     private static final int PALE = 0xFFEDE8FA;
     private static final int TREE = 0xFF1B1118;
-    private static final int DIAL_CX = 112;
-    private static final int DIAL_CY = 646;
-    private static final int INNER_R = 406;
-    private static final int OUTER_R = 646;
+    private static final int DIAL_CX = 470;
+    private static final int DIAL_CY = 670;
+    private static final int INNER_R = 360;
+    private static final int OUTER_R = 470;
     private static final float DIAL_INNER_READ_ANGLE = 5f;
     private static final float DIAL_OUTER_READ_ANGLE = -3f;
 
@@ -205,7 +205,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         cal.setTime(date);
         String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(date);
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
-        String key = "v532|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
+        String key = "v533|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
         Bitmap base = cached(key, () -> baseBitmap(w, h, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
@@ -321,7 +321,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     }
 
     /**
-     * v532: 刻度盘保持 vc529 左侧原位置；细长弧段刻线沿同心圆排布，分钟读窗对准内圈当前分钟。
+     * v533: 直线径向刻线沿同心圆排布成完整圆环；内圈分钟角、外圈秒角双速旋转，分钟读窗对准内圈当前分钟。
      */
     private static void drawRotatingDial(Canvas c, long now) {
         drawRing(c, AnalogClockAngles.secondScale(now), DIAL_CX, DIAL_CY, OUTER_R,
@@ -334,24 +334,24 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
                                  int tickColor, int labelColor, float textSize,
                                  float minorLen, float majorLen) {
         Paint tick = paint(tickColor);
-        tick.setStyle(Paint.Style.STROKE);
+        tick.setStyle(Paint.Style.FILL);
         tick.setStrokeCap(Paint.Cap.ROUND);
         Paint label = paint(labelColor);
         label.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         label.setTextSize(textSize);
         label.setTextAlign(Paint.Align.CENTER);
-        RectF oval = new RectF(cx - radius, cy - radius, cx + radius, cy + radius);
         for (int n = 0; n < 60; n++) {
             double a = Math.toRadians(readAngle + rotation - n * 6f);
             float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
             boolean major = n % 5 == 0;
-            float sweep = major ? 4.8f : 2.6f;
-            float start = readAngle + rotation - n * 6f - sweep / 2f;
-            tick.setStrokeWidth(major ? majorLen * 0.65f : minorLen * 0.75f);
-            c.drawArc(oval, start, sweep, false, tick);
+            float inner = radius - 40;
+            float outer = radius + (major ? majorLen : minorLen);
+            tick.setStrokeWidth(major ? 12 : 6);
+            c.drawLine(cx + dx * inner, cy + dy * inner,
+                    cx + dx * outer, cy + dy * outer, tick);
             if (major) {
-                c.drawText(String.valueOf(n), cx + dx * (radius - 84),
-                        cy + dy * (radius - 84) + textSize * 0.35f, label);
+                c.drawText(String.valueOf(n), cx + dx * (radius - 75),
+                        cy + dy * (radius - 75) + textSize * 0.35f, label);
             }
         }
     }
@@ -362,7 +362,7 @@ private static void drawDigitalTime(Canvas c, Calendar cal) {
         Paint big = paint(WHITE);
         big.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         big.setTextSize(240);
-        c.drawText(hour, 80, 780, big);
+        c.drawText(hour, 250, 780, big);
         int readX = Math.round(DIAL_CX + INNER_R * (float) Math.cos(Math.toRadians(DIAL_INNER_READ_ANGLE)));
         int readY = Math.round(DIAL_CY + INNER_R * (float) Math.sin(Math.toRadians(DIAL_INNER_READ_ANGLE)));
         Paint pill = paint(0x00000000);
