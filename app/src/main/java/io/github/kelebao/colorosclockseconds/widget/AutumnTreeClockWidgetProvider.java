@@ -51,6 +51,13 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     private static final int OUTER_R = 646;
     private static final float DIAL_INNER_READ_ANGLE = 5f;
     private static final float DIAL_OUTER_READ_ANGLE = -3f;
+    private static final int DIAL_BG_R0 = 288;
+    private static final int DIAL_BG_R1 = 389;
+    private static final int DIAL_BG_R2 = 677;
+    private static final int DIAL_BG_R3 = 778;
+    private static final int DIAL_TICK = 0xFFFFF6E0;
+    private static final int DIAL_TICK_SOFT = 0xE6FFF6E0;
+    private static final int DIAL_TICK_OUTLINE = 0xFF1C0C18;
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -205,7 +212,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         cal.setTime(date);
         String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(date);
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
-        String key = "v524|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
+        String key = "v525|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
         Bitmap base = cached(key, () -> baseBitmap(w, h, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
@@ -319,9 +326,20 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         c.drawPath(limb, p);
     }
 
+    /** vc525 方案A：固定深紫弧底让刻标在雪地/天空上都清楚，双环仍随时间旋转。 */
+    private static void drawDialBackdrop(Canvas c) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new RadialGradient(DIAL_CX, DIAL_CY, DIAL_BG_R3,
+                new int[]{0x002A1424, 0xC72A1424, 0xC72A1424, 0x002A1424},
+                new float[]{(float) DIAL_BG_R0 / DIAL_BG_R3,
+                        (float) DIAL_BG_R1 / DIAL_BG_R3,
+                        (float) DIAL_BG_R2 / DIAL_BG_R3, 1f},
+                Shader.TileMode.CLAMP));
+        c.drawRoundRect(new RectF(0, 0, W, H), 110, 110, p);
+    }
+
     /**
-     * v524: 两条同心刻标环绕画面外圆心旋转；固定圆角读窗覆盖其上，没有指针。
-     * 参考图拟合：圆心(39,224)、内环r141、外环r224、读点约5°，均按 2560×1340 等比放大。
+     * v525: 两条同心刻标环绕画面外圆心旋转；奶油白刻标加深色描边，固定圆角读窗覆盖其上。
      */
     private static void drawRotatingDial(Canvas c, long now) {
         Calendar cal = Calendar.getInstance();
@@ -329,32 +347,47 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         float minute = cal.get(Calendar.MINUTE) + cal.get(Calendar.SECOND) / 60f
                 + cal.get(Calendar.MILLISECOND) / 60000f;
         drawRing(c, minute, DIAL_CX, DIAL_CY, OUTER_R, DIAL_OUTER_READ_ANGLE,
-                0x33FFFFFF, 0x8AEDE8FA, 46, 24, 80);
+                DIAL_TICK_SOFT, DIAL_TICK_SOFT, 52, 14, 32);
         drawRing(c, minute, DIAL_CX, DIAL_CY, INNER_R, DIAL_INNER_READ_ANGLE,
-                0x4DFFFFFF, PALE, 52, 30, 100);
+                DIAL_TICK, DIAL_TICK, 52, 14, 32);
     }
 
     private static void drawRing(Canvas c, float minute, int cx, int cy, int radius, float readAngle,
                                  int tickColor, int labelColor, float textSize,
                                  float minorLen, float majorLen) {
+        Paint outline = paint(DIAL_TICK_OUTLINE);
+        outline.setStrokeCap(Paint.Cap.ROUND);
         Paint tick = paint(tickColor);
         tick.setStrokeCap(Paint.Cap.ROUND);
+        Paint labelOutline = paint(DIAL_TICK_OUTLINE);
+        labelOutline.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        labelOutline.setTextSize(textSize);
+        labelOutline.setTextAlign(Paint.Align.CENTER);
+        labelOutline.setStyle(Paint.Style.STROKE);
+        labelOutline.setStrokeWidth(5);
         Paint label = paint(labelColor);
-        label.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        label.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         label.setTextSize(textSize);
         label.setTextAlign(Paint.Align.CENTER);
         for (int n = 0; n < 60; n++) {
             double a = Math.toRadians(readAngle + (minute - n) * 6f);
             float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
             boolean major = n % 5 == 0;
-            tick.setStrokeWidth(major ? 5 : 2);
-            float inner = radius - 20;
+            float inner = radius - 40;
             float outer = radius + (major ? majorLen : minorLen);
+            float width = major ? 10 : 5;
+            outline.setStrokeWidth(width + 4);
+            c.drawLine(cx + dx * inner, cy + dy * inner,
+                    cx + dx * outer, cy + dy * outer, outline);
+            tick.setStrokeWidth(width);
             c.drawLine(cx + dx * inner, cy + dy * inner,
                     cx + dx * outer, cy + dy * outer, tick);
             if (major) {
-                c.drawText(String.valueOf(n), cx + dx * radius,
-                        cy + dy * radius + textSize * 0.35f, label);
+                float tx = cx + dx * (radius - 75);
+                float ty = cy + dy * (radius - 75) + textSize * 0.35f;
+                String text = String.valueOf(n);
+                c.drawText(text, tx, ty, labelOutline);
+                c.drawText(text, tx, ty, label);
             }
         }
     }
