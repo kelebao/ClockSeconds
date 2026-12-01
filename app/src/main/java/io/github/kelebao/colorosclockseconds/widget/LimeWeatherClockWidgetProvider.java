@@ -54,6 +54,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
     private static final int DARK = 0xFF18442E;
     private static final int YELLOW = 0xFFF4C84A;
     private static final int CREAM = 0xFFFBF9EA;
+    private static final int CLOUD = 0xFF7FA66F;
     private static final int LINE = 0xFFC1DA97;
     private static Bitmap sCatBitmap = null;
 
@@ -506,20 +507,21 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         Date now = new Date();
         String hms = forcedHms == null
                 ? new SimpleDateFormat("HH:mm:ss", Locale.US).format(now) : forcedHms;
+        // v517: 用固定基准 "00:00:00" 等比缩小字号；不再只压横向。
+        // 同时抵消 sx/sy 不一致造成的纵向拉伸，保证字形宽高比例自然且位置稳定。
         TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         tp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         tp.setTextSize(420);
-        tp.setColor(DARK);
         float timeWidth = tp.measureText("00:00:00");
         float timeScale = Math.min(1f, 1740f / Math.max(1f, timeWidth));
-        if (timeScale < 1f) {
-            c.save();
-            c.scale(timeScale, 1f);
-            text(c, hms, 140 / timeScale, 500, 420, DARK, true, Paint.Align.LEFT);
-            c.restore();
-        } else {
-            text(c, hms, 140, 500, 420, DARK, true, Paint.Align.LEFT);
-        }
+        float timeSize = 420f * timeScale;
+        float yCorrection = sx / Math.max(0.0001f, sy);
+        c.save();
+        c.translate(0, 500);
+        c.scale(1f, yCorrection);
+        c.translate(0, -500);
+        text(c, hms, 140, 500, timeSize, DARK, true, Paint.Align.LEFT);
+        c.restore();
         c.restore();
         out.setHasAlpha(true);
         return out;
@@ -586,7 +588,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
             Paint cut = paint(BG);
             cut.setStyle(Paint.Style.FILL);
             c.drawCircle(sx0 + sr * 0.55f, sy0 - sr * 0.32f, sr * 0.88f, cut);
-            Paint cloud = paint(CREAM);
+            Paint cloud = paint(CLOUD);
             cloud.setStyle(Paint.Style.FILL);
             c.drawCircle(left + n * 0.42f, top + n * 0.58f, n * 0.16f, cloud);
             c.drawCircle(left + n * 0.62f, top + n * 0.48f, n * 0.20f, cloud);
@@ -599,7 +601,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
 
     private static void drawWeatherIcon(Canvas c, float cx, float cy, float n, int code) {
         // vc515: 几何与海岸票 stubIconBitmap 完全一致，配色沿用绿意主题
-        // （线条=墨绿 DARK、太阳填充=黄 YELLOW、云朵=米白 CREAM）。
+        // （线条=墨绿 DARK、太阳填充=黄 YELLOW、云朵=中绿 CLOUD）。
         // vc516: 入参是直接绘制的图标形态，不再把形态值当天气码二次映射。
         int kind = code;
         float left = cx - n / 2f, top = cy - n / 2f;
@@ -632,14 +634,14 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
                         sx0 + dx * sr * 1.9f, sy0 + dy * sr * 1.9f, p);
             }
             p.setStyle(Paint.Style.FILL);
-            p.setColor(CREAM);
+            p.setColor(CLOUD);
             c.drawCircle(left + n * 0.42f, top + n * 0.58f, n * 0.16f, p);
             c.drawCircle(left + n * 0.62f, top + n * 0.48f, n * 0.20f, p);
             c.drawRect(left + n * 0.40f, top + n * 0.55f, left + n * 0.76f, top + n * 0.70f, p);
             return;
         }
         p.setStyle(Paint.Style.FILL);
-        p.setColor(CREAM);
+        p.setColor(CLOUD);
         c.drawCircle(left + n * 0.34f, top + n * 0.54f, n * 0.17f, p);
         c.drawCircle(left + n * 0.56f, top + n * 0.44f, n * 0.22f, p);
         c.drawCircle(left + n * 0.74f, top + n * 0.55f, n * 0.15f, p);
@@ -656,7 +658,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
                     c.drawLine(x, top + n * 0.74f, x - n * 0.05f, top + n * 0.90f, p);
                 }
             } else if (kind == WeatherCodes.ICON_SNOW) {
-                p.setColor(0xFFFFFFFF);
+                p.setColor(DARK);
                 float r = n * 0.06f;
                 for (int i = 0; i < 2; i++) {
                     float fx = left + n * (0.44f + 0.18f * i), fy = top + n * 0.82f;
@@ -683,10 +685,10 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
     }
 
 private static void drawCat(Canvas c, float x, float y) {
-        Paint cream = paint(CREAM);
-        c.drawCircle(x - 78, y + 52, 38, cream);
-        c.drawCircle(x - 18, y + 34, 54, cream);
-        c.drawCircle(x + 54, y + 50, 42, cream);
+        Paint cloud = paint(CLOUD);
+        c.drawCircle(x - 78, y + 52, 38, cloud);
+        c.drawCircle(x - 18, y + 34, 54, cloud);
+        c.drawCircle(x + 54, y + 50, 42, cloud);
 
         Paint black = paint(DARK);
         black.setStyle(Paint.Style.FILL);
