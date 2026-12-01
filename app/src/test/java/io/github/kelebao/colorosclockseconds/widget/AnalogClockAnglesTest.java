@@ -36,4 +36,12 @@ public class AnalogClockAnglesTest {
         assertEquals(354f, AnalogClockAngles.secondScale(59000L), 0.001f);
         assertEquals(0f, AnalogClockAngles.secondScale(60000L), 0.001f);
     }
+
+    @org.junit.Test
+    public void majorTickLabelMapsFiveMinutesToOneThroughTwelve() {
+        org.junit.Assert.assertEquals(12, AnalogClockAngles.majorTickLabel(0));
+        for (int i = 1; i <= 11; i++) {
+            org.junit.Assert.assertEquals(i, AnalogClockAngles.majorTickLabel(i * 5));
+        }
+    }
 }

@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 
-/** vc539：分钟盘仅粗线标 1~12 顺序数字，当前分钟由数字读窗显示，保留留白金点。 */
+/** vc540：分钟盘粗线按 5分=1、10分=2、…、55分=11、0/60分=12 标注，当前分钟由数字读窗显示，保留留白金点。 */
 public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.TREE_TICK";
@@ -206,7 +206,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         cal.setTime(date);
         String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(date);
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
-        String key = "v539|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
+        String key = "v540|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
         Bitmap base = cached(key, () -> baseBitmap(w, h, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
@@ -356,7 +356,7 @@ private static void drawRing(Canvas c, float rotation, int cx, int cy, int radiu
             c.drawLine(cx + dx * inner, cy + dy * inner,
                     cx + dx * outer, cy + dy * outer, tick);
             if (major) {
-                String text = sequentialLabels ? String.valueOf(n / 5 + 1) : String.valueOf(n);
+                String text = sequentialLabels ? String.valueOf(AnalogClockAngles.majorTickLabel(n)) : String.valueOf(n);
                 c.drawText(text, cx + dx * (radius - 75),
                         cy + dy * (radius - 75) + textSize * 0.35f, label);
             }

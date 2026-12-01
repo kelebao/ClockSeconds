@@ -15,6 +15,14 @@ public final class AnalogClockAngles {
         return second(nowMillis);
     }
 
+    /** 分钟盘粗线编号：5分=1、10分=2、…、55分=11、0/60分=12。 */
+    public static int majorTickLabel(int tick) {
+        if (tick < 0 || tick >= 60 || tick % 5 != 0) {
+            throw new IllegalArgumentException("not a major minute tick: " + tick);
+        }
+        return tick == 0 ? 12 : tick / 5;
+    }
+
     /** 分钟刻度盘角度：当前分钟对准固定读点，秒与毫秒只做连续插值。 */
     public static float minuteScale(long nowMillis) {
         long minute = Math.floorMod(nowMillis / 60000L, 60L);
