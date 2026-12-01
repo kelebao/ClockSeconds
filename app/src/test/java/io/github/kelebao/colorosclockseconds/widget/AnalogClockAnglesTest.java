@@ -30,12 +30,6 @@ public class AnalogClockAnglesTest {
         assertEquals(0f, AnalogClockAngles.minuteScale(60L * 60L * 1000L), 0.001f);
     }
 
-    @Test public void minuteScaleOneBasedAlignsCurrentMinuteLabel() {
-        assertEquals(0f, AnalogClockAngles.minuteScaleOneBased(60_000L), 0.001f);
-        assertEquals(222f, AnalogClockAngles.minuteScaleOneBased(38L * 60L * 1000L), 0.001f);
-        assertEquals(-6f, AnalogClockAngles.minuteScaleOneBased(0L), 0.001f);
-    }
-
     @Test public void secondScaleDrivesVisibleOuterRing() {
         assertEquals(0f, AnalogClockAngles.secondScale(0L), 0.001f);
         assertEquals(6f, AnalogClockAngles.secondScale(1000L), 0.001f);

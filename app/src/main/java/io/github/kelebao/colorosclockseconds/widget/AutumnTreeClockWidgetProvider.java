@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 
-/** vc538：分钟盘 1~60 连续编号外移 readability 空带，当前分钟对准读点且保留留白金点。 */
+/** vc539：分钟盘仅粗线标 1~12 顺序数字，当前分钟由数字读窗显示，保留留白金点。 */
 public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.TREE_TICK";
@@ -206,7 +206,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         cal.setTime(date);
         String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(date);
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
-        String key = "v538|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
+        String key = "v539|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
         Bitmap base = cached(key, () -> baseBitmap(w, h, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
@@ -327,8 +327,8 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     private static void drawRotatingDial(Canvas c, long now) {
         drawRing(c, AnalogClockAngles.secondScale(now), DIAL_CX, DIAL_CY, OUTER_R,
                 DIAL_OUTER_READ_ANGLE, 0xB3FFFFFF, 0xB3FFFFFF, 48, 12, 28, false, false);
-        drawRing(c, AnalogClockAngles.minuteScaleOneBased(now), DIAL_CX, DIAL_CY, INNER_R,
-                DIAL_INNER_READ_ANGLE, WHITE, WHITE, 34, 14, 32, true, true);
+        drawRing(c, AnalogClockAngles.minuteScale(now), DIAL_CX, DIAL_CY, INNER_R,
+                DIAL_INNER_READ_ANGLE, WHITE, WHITE, 52, 14, 32, true, true);
         Paint dot = paint(READ_GOLD);
         c.drawCircle(DIAL_CX + INNER_R, DIAL_CY, 7f, dot);
     }
@@ -355,11 +355,10 @@ private static void drawRing(Canvas c, float rotation, int cx, int cy, int radiu
             tick.setStrokeWidth(major ? 12 : 6);
             c.drawLine(cx + dx * inner, cy + dy * inner,
                     cx + dx * outer, cy + dy * outer, tick);
-            if (major || sequentialLabels) {
-                String text = sequentialLabels ? String.valueOf(n + 1) : String.valueOf(n);
-                float labelRadius = sequentialLabels ? radius + 62f : radius - 75f;
-                c.drawText(text, cx + dx * labelRadius,
-                        cy + dy * labelRadius + textSize * 0.35f, label);
+            if (major) {
+                String text = sequentialLabels ? String.valueOf(n / 5 + 1) : String.valueOf(n);
+                c.drawText(text, cx + dx * (radius - 75),
+                        cy + dy * (radius - 75) + textSize * 0.35f, label);
             }
         }
     }
