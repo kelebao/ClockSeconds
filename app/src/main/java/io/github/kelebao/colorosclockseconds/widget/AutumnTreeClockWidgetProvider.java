@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 
-/** vc527：晚霞枯树刻度时钟，静态层缓存，双环刻标随秒旋转，数字时间每秒重画。 */
+/** vc528：晚霞枯树刻度时钟，静态层缓存，双环按分钟连续旋转，数字时间每秒重画。 */
 public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.TREE_TICK";
@@ -205,7 +205,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         cal.setTime(date);
         String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(date);
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
-        String key = "v527|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
+        String key = "v528|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
         Bitmap base = cached(key, () -> baseBitmap(w, h, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
@@ -322,10 +322,10 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     }
 
     /**
-     * v527: 两条同心刻标以秒角旋转（每秒6°、60秒一圈）；纯白无描边刻标，固定圆角读窗覆盖其上。
+     * v528: 两条同心刻标以分钟角旋转（当前分钟对准读窗，秒/毫秒插值使其连续）；纯白无描边刻标。
      */
     private static void drawRotatingDial(Canvas c, long now) {
-        float rotation = AnalogClockAngles.second(now);
+        float rotation = AnalogClockAngles.minuteScale(now);
         drawRing(c, rotation, DIAL_CX, DIAL_CY, OUTER_R, DIAL_OUTER_READ_ANGLE,
                 0xE1FFFFFF, 0xE1FFFFFF, 52, 14, 32);
         drawRing(c, rotation, DIAL_CX, DIAL_CY, INNER_R, DIAL_INNER_READ_ANGLE,

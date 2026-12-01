@@ -8,7 +8,15 @@ public class AnalogClockAnglesTest {
         assertEquals(90f, AnalogClockAngles.hour(3, 0, 0), 0.001f);
         assertEquals(180f, AnalogClockAngles.minute(0, 30, 0), 0.001f);
         assertEquals(0f, AnalogClockAngles.second(0L), 0.001f);
+    
+    @Test public void minuteScaleAlignsCurrentMinute() {
+        assertEquals(0f, AnalogClockAngles.minuteScale(0L), 0.001f);
+        assertEquals(3f, AnalogClockAngles.minuteScale(30000L), 0.001f);
+        assertEquals(162f, AnalogClockAngles.minuteScale(27L * 60L * 1000L), 0.001f);
+        assertEquals(165f, AnalogClockAngles.minuteScale(27L * 60L * 1000L + 30000L), 0.001f);
+        assertEquals(0f, AnalogClockAngles.minuteScale(60L * 60L * 1000L), 0.001f);
     }
+}
 
     @Test public void smoothHandAngles() {
         assertEquals(93f, AnalogClockAngles.hour(3, 6, 0), 0.001f);

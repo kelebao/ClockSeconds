@@ -10,6 +10,14 @@ public final class AnalogClockAngles {
         return (float) sec * 6f + (float) millis * 0.006f;
     }
 
+    /** 分钟刻度盘角度：当前分钟对准固定读点，秒与毫秒只做连续插值。 */
+    public static float minuteScale(long nowMillis) {
+        long minute = Math.floorMod(nowMillis / 60000L, 60L);
+        long second = Math.floorMod(nowMillis / 1000L, 60L);
+        long millis = Math.floorMod(nowMillis, 1000L);
+        return ((minute % 60) + second / 60f + millis / 60000f) * 6f;
+    }
+
     public static float minute(int hour, int minute, int second) {
         return ((minute % 60) + (second % 60) / 60f) * 6f;
     }
