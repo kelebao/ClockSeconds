@@ -382,12 +382,14 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         String temp = Double.isNaN(tempV) ? "--°C" : Math.round(tempV) + "°C";
         StringBuilder hs = new StringBuilder();
         JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
+        JSONArray hourlyCodes = cache == null ? null : cache.optJSONArray("hourlyCodes");
         if (hourly != null) {
             for (int i = 0; i < Math.min(5, hourly.length()); i++) {
                 hs.append(hourly.optDouble(i, Double.NaN)).append(',');
+                hs.append(hourlyCodes == null ? -1 : hourlyCodes.optInt(i, -1)).append(',');
             }
         }
-        return "v515|base|" + w + "|" + h + "|" + place + "|" + district + "|"
+        return "v516|base|" + w + "|" + h + "|" + place + "|" + district + "|"
                 + date + "|" + weekday + "|" + hourNow + "|" + code + "|" + temp + "|" + hs;
     }
 
@@ -448,13 +450,14 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         float condStart = tempStart - 40f - condWidth;
         text(c, cond, condStart, 330, 104, DARK, true, Paint.Align.LEFT);
         text(c, temp, tempStart, 330, 104, DARK, true, Paint.Align.LEFT);
-        drawWeatherIcon(c, inkCenter - 69f, 445, 150, code);
+        drawWeatherIcon(c, inkCenter - 69f, 445, 150, WeatherCodes.iconKind(code));
 
         Paint timeline = paint(DARK);
         timeline.setStrokeWidth(6);
         c.drawLine(150, 750, 2200, 750, timeline);
 
         JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
+        JSONArray hourlyCodes = cache == null ? null : cache.optJSONArray("hourlyCodes");
         Calendar cal = Calendar.getInstance();
         int hour = cal.get(Calendar.HOUR_OF_DAY);
         float[] xs = {290, 880, 1470, 2060};
@@ -467,8 +470,11 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
             ring.setStyle(Paint.Style.STROKE);
             ring.setStrokeWidth(4);
             c.drawCircle(x, 750, 140, ring);
-            drawWeatherIcon(c, x, 690, 96, code);
             int hh = (hour + 1 + i) % 24;
+            int hourCode = hourlyCodes == null || i + 1 >= hourlyCodes.length()
+                    ? code : hourlyCodes.optInt(i + 1, code);
+            drawWeatherIconKind(c, x, 690, 96,
+                    WeatherCodes.hourlyIconKind(hourCode, hh));
             text(c, String.format(Locale.US, "%02d:00", hh), x, 805, 54, DARK, true, Paint.Align.CENTER);
             double tv = Double.NaN;
             if (hourly != null && i + 1 < hourly.length()) tv = hourly.optDouble(i + 1, Double.NaN);
@@ -559,10 +565,43 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         c.drawCircle(x, y - 12, 10, p);
     }
 
+    /** vc516: 直接按图标形态绘制，支持夜间月亮和逐小时真实天气。 */
+    private static void drawWeatherIconKind(Canvas c, float cx, float cy, float n, int kind) {
+        float left = cx - n / 2f, top = cy - n / 2f;
+        Paint p = paint(DARK);
+        if (kind == WeatherCodes.ICON_MOON) {
+            float r = n * 12.6f / 70f;
+            p.setStyle(Paint.Style.FILL);
+            c.drawCircle(left + n / 2f, top + n / 2f, r, p);
+            Paint cut = paint(BG);
+            cut.setStyle(Paint.Style.FILL);
+            c.drawCircle(left + n / 2f + r * 0.55f, top + n / 2f - r * 0.32f,
+                    r * 0.88f, cut);
+            return;
+        }
+        if (kind == WeatherCodes.ICON_PARTLY_CLOUD_NIGHT) {
+            float sx0 = left + n * 0.30f, sy0 = top + n * 0.30f, sr = n * 0.12f;
+            p.setStyle(Paint.Style.FILL);
+            c.drawCircle(sx0, sy0, sr, p);
+            Paint cut = paint(BG);
+            cut.setStyle(Paint.Style.FILL);
+            c.drawCircle(sx0 + sr * 0.55f, sy0 - sr * 0.32f, sr * 0.88f, cut);
+            Paint cloud = paint(CREAM);
+            cloud.setStyle(Paint.Style.FILL);
+            c.drawCircle(left + n * 0.42f, top + n * 0.58f, n * 0.16f, cloud);
+            c.drawCircle(left + n * 0.62f, top + n * 0.48f, n * 0.20f, cloud);
+            c.drawRoundRect(new RectF(left + n * 0.40f, top + n * 0.55f,
+                    left + n * 0.76f, top + n * 0.70f), n * 0.08f, n * 0.08f, cloud);
+            return;
+        }
+        drawWeatherIcon(c, cx, cy, n, kind);
+    }
+
     private static void drawWeatherIcon(Canvas c, float cx, float cy, float n, int code) {
         // vc515: 几何与海岸票 stubIconBitmap 完全一致，配色沿用绿意主题
         // （线条=墨绿 DARK、太阳填充=黄 YELLOW、云朵=米白 CREAM）。
-        int kind = WeatherCodes.iconKind(code);
+        // vc516: 入参是直接绘制的图标形态，不再把形态值当天气码二次映射。
+        int kind = code;
         float left = cx - n / 2f, top = cy - n / 2f;
         Paint p = paint(DARK);
         if (kind == WeatherCodes.ICON_SUN) {

@@ -17,6 +17,9 @@ public final class WeatherCodes {
     public static final int ICON_STORM = 4;
     /** vc485：少云（code 1）——太阳被一小片云遮住一角，与晴/多云区分。 */
     public static final int ICON_PARTLY_CLOUD = 5;
+    /** vc516：夜间晴天/少云分别用月亮、月亮+云，与白天太阳/太阳+云对应。 */
+    public static final int ICON_MOON = 6;
+    public static final int ICON_PARTLY_CLOUD_NIGHT = 7;
 
     private WeatherCodes() {}
 
@@ -38,6 +41,20 @@ public final class WeatherCodes {
         if (snow) return ICON_SNOW;
         if (rain) return ICON_RAIN;
         return ICON_CLOUD;
+    }
+
+    /** vc516：小时行昼夜判定（沿用海岸票口径，可在设置外独立单测）。 */
+    public static boolean isNightHour(int hour) {
+        return hour < 6 || hour >= 18;
+    }
+
+    /** vc516：把“某小时的天气码 + 小时”映射成组件图标形态。 */
+    public static int hourlyIconKind(int code, int hour) {
+        int kind = iconKind(code);
+        if (!isNightHour(hour)) return kind;
+        if (kind == ICON_SUN) return ICON_MOON;
+        if (kind == ICON_PARTLY_CLOUD) return ICON_PARTLY_CLOUD_NIGHT;
+        return kind;
     }
 
     /** WMO weather_code → 中文短标签。 */

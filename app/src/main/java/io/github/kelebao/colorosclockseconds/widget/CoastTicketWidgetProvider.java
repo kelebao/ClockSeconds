@@ -339,9 +339,11 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         marginTop(v, R.id.coast_stubtemp, 85f * sy);
 
         JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
+        JSONArray hourlyCodes = cache == null ? null : cache.optJSONArray("hourlyCodes");
         int hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        Bitmap hours = cached("v500|hours|" + sx + "|" + sy + "|" + hourNow + "|" + hourly,
-                () -> hourlyRowsBitmap(hourly, hourNow, sx, sy, density));
+        Bitmap hours = cached("v516|hours|" + sx + "|" + sy + "|" + hourNow + "|"
+                + code + "|" + hourly + "|" + hourlyCodes,
+                () -> hourlyRowsBitmap(hourly, hourlyCodes, code, hourNow, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_hours, hours);
         marginTop(v, R.id.coast_hours, 148f * sy);
 
@@ -664,21 +666,24 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         return b;
     }
 
-    private static Bitmap smallWeatherIcon(boolean night, float sizePx, float density) {
+    /** vc516: 按真实天气形态画小时图标；晴/少云再按昼夜区分太阳与月亮。 */
+    private static Bitmap smallWeatherIconKind(int kind, float sizePx, float density) {
         int n = Math.max(8, Math.round(sizePx));
         Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(INK2);
         float cx = n / 2f, cy = n / 2f, r = n * 0.26f;
-        if (night) {
+        if (kind == WeatherCodes.ICON_MOON) {
             p.setStyle(Paint.Style.FILL);
             c.drawCircle(cx, cy, r, p);
             Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
             clear.setXfermode(new android.graphics.PorterDuffXfermode(
                     android.graphics.PorterDuff.Mode.CLEAR));
             c.drawCircle(cx + r * 0.55f, cy - r * 0.32f, r * 0.88f, clear);
-        } else {
+            return b;
+        }
+        if (kind == WeatherCodes.ICON_SUN) {
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(Math.max(0.8f, n * 0.045f));
             c.drawCircle(cx, cy, r, p);
@@ -688,11 +693,29 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
                 c.drawLine(cx + dx * r * 1.35f, cy + dy * r * 1.35f,
                         cx + dx * r * 1.85f, cy + dy * r * 1.85f, p);
             }
+            return b;
         }
-        return b;
+        if (kind == WeatherCodes.ICON_PARTLY_CLOUD_NIGHT) {
+            p.setStyle(Paint.Style.FILL);
+            c.drawCircle(n * 0.28f, n * 0.30f, n * 0.12f, p);
+            Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
+            clear.setXfermode(new android.graphics.PorterDuffXfermode(
+                    android.graphics.PorterDuff.Mode.CLEAR));
+            float mr = n * 0.12f;
+            c.drawCircle(n * 0.28f + mr * 0.55f, n * 0.30f - mr * 0.32f, mr * 0.88f, clear);
+            Paint cloud = new Paint(Paint.ANTI_ALIAS_FLAG);
+            cloud.setColor(INK3);
+            cloud.setStyle(Paint.Style.FILL);
+            c.drawCircle(n * 0.42f, n * 0.58f, n * 0.16f, cloud);
+            c.drawCircle(n * 0.62f, n * 0.48f, n * 0.20f, cloud);
+            c.drawRect(n * 0.40f, n * 0.55f, n * 0.76f, n * 0.70f, cloud);
+            return b;
+        }
+        return stubIconBitmap(kind, n, density);
     }
 
-    private static Bitmap hourlyRowsBitmap(JSONArray hourly, int hourNow,
+    private static Bitmap hourlyRowsBitmap(JSONArray hourly, JSONArray hourlyCodes,
+                                           int currentCode, int hourNow,
                                            float sx, float sy, float density) {
         int iw = Math.max(16, Math.round((STUB_W - 28f) * sx * density));
         int rowH = Math.max(12, Math.round(36f * sy * density));
@@ -718,7 +741,10 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
             float tw = temp.measureText(t);
             float ix = iw - tw - iconSize - 7f * sx * density;
             int hour = (hourNow + 1 + i) % 24;
-            Bitmap icon = smallWeatherIcon(hour < 6 || hour >= 18, iconSize, density);
+            int hourCode = hourlyCodes == null || i + 1 >= hourlyCodes.length()
+                    ? currentCode : hourlyCodes.optInt(i + 1, currentCode);
+            Bitmap icon = smallWeatherIconKind(
+                    WeatherCodes.hourlyIconKind(hourCode, hour), iconSize, density);
             c.drawBitmap(icon, ix, y + (rowH - icon.getHeight()) / 2f, null);
             c.drawText(t, ix + iconSize + 7f * sx * density,
                     y + centerBaseline(ft, rowH), temp);

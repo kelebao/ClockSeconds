@@ -169,6 +169,15 @@
                 android:resource="@xml/lime_weather_widget_info" />
         </receiver>
 
+        <!-- vc516: 桌面组件独立看门狗，公共服务停止后恢复秒刷新 -->
+        <receiver
+            android:name=".widget.DesktopClockWatchdogReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="io.github.kelebao.colorosclockseconds.widget.DESKTOP_WATCHDOG" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".widget.DesktopClockWidgetService"
             android:exported="false"

@@ -273,7 +273,7 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
                 boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(context);
                 boolean coastActive = CoastTicketWidgetProvider.hasWidgets(context);
         boolean limeActive = LimeWeatherClockWidgetProvider.hasWidgets(context);
-                if (weatherActive || coastActive) startRefresh(context);
+                if (weatherActive || coastActive || limeActive) startRefresh(context);
                 else context.stopService(new Intent(context, DesktopClockWidgetService.class));
             }
         }

@@ -95,6 +95,7 @@ public class DesktopClockWidgetService extends Service {
                 .apply();
         createChannel();
         startForeground(NOTIFICATION_ID, notification());
+        DesktopClockWatchdogReceiver.schedule(this);
         // vc423: 屏幕点亮/解锁时立刻补一次刷新，避免息屏期间暂停后时间停住。
         try {
             screenReceiver = new android.content.BroadcastReceiver() {
@@ -127,11 +128,15 @@ public class DesktopClockWidgetService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && DesktopClockWatchdogReceiver.SERVICE_ACTION.equals(intent.getAction())) {
+            DesktopClockWatchdogReceiver.recover(this);
+        }
         boolean simpleActive = DesktopClockWidgetProvider.isEnabled(this)
                 && DesktopClockWidgetProvider.hasWidgets(this);
         boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(this);
         boolean coastActive = CoastTicketWidgetProvider.hasWidgets(this);
-        if (!simpleActive && !weatherActive && !coastActive) {
+        boolean limeActive = LimeWeatherClockWidgetProvider.hasWidgets(this);
+        if (!simpleActive && !weatherActive && !coastActive && !limeActive) {
             stopSelf();
             return START_STICKY;
         }

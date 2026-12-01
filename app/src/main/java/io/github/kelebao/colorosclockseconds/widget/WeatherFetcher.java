@@ -40,7 +40,7 @@ public final class WeatherFetcher {
     private static final String FORECAST =
             "https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
                     + "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
-                    + "&hourly=temperature_2m&forecast_days=2&timezone=auto";
+                    + "&hourly=temperature_2m,weather_code&forecast_days=2&timezone=auto";
     private static final String AIR =
             "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%s&longitude=%s"
                     + "&current=pm2_5,us_aqi,european_aqi";
@@ -249,7 +249,9 @@ public final class WeatherFetcher {
         JSONObject hourly = forecast.optJSONObject("hourly");
         JSONArray times = hourly == null ? null : hourly.optJSONArray("time");
         JSONArray temps = hourly == null ? null : hourly.optJSONArray("temperature_2m");
+        JSONArray hourCodes = hourly == null ? null : hourly.optJSONArray("weather_code");
         JSONArray next = new JSONArray();
+        JSONArray nextCodes = new JSONArray();
         double lo = Double.NaN, hi = Double.NaN;
         if (times != null && temps != null && times.length() > 0) {
             String now = current == null ? "" : current.optString("time", "");
@@ -262,6 +264,7 @@ public final class WeatherFetcher {
             int n12 = Math.min(12, times.length() - start);
             for (int i = 0; i < n12; i++) {
                 next.put(round1(temps.optDouble(start + i, 0.0)));
+                nextCodes.put(hourCodes == null ? -1 : hourCodes.optInt(start + i, -1));
             }
             int n24 = Math.min(24, times.length() - start);
             for (int i = 0; i < n24; i++) {
@@ -271,6 +274,7 @@ public final class WeatherFetcher {
             }
         }
         out.put("hourly", next);
+        out.put("hourlyCodes", nextCodes);
         out.put("lo", Double.isNaN(lo) ? 0 : round1(lo));
         out.put("hi", Double.isNaN(hi) ? 0 : round1(hi));
         out.put("fetchedAt", System.currentTimeMillis());
