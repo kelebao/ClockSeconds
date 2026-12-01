@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 
-/** vc540：分钟盘粗线按 5分=1、10分=2、…、55分=11、0/60分=12 标注，当前分钟由数字读窗显示，保留留白金点。 */
+/** vc541：分钟盘粗线恢复每 5 分钟标真实分钟数 0/5/10/…/55，当前分钟由数字读窗显示，保留留白金点。 */
 public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.TREE_TICK";
@@ -206,7 +206,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         cal.setTime(date);
         String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(date);
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
-        String key = "v540|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
+        String key = "v541|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
         Bitmap base = cached(key, () -> baseBitmap(w, h, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
