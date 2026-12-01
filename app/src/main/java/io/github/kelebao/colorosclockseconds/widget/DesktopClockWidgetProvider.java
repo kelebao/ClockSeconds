@@ -123,12 +123,13 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(context);
         boolean coastActive = CoastTicketWidgetProvider.hasWidgets(context);
         boolean limeActive = LimeWeatherClockWidgetProvider.hasWidgets(context);
+        boolean treeActive = AutumnTreeClockWidgetProvider.hasWidgets(context);
         if (simpleActive) {
             scheduleTick(context);
         } else {
             cancelTick(context);
         }
-        if (simpleActive || weatherActive || coastActive || limeActive) {
+        if (simpleActive || weatherActive || coastActive || limeActive || treeActive) {
             scheduleWatchdog(context);
             startRefresh(context);
         } else {
@@ -137,14 +138,15 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    /** 数字、天气、海岸票、绿意天气四者任一存在即启动公共服务；都没有时不驻留。 */
+    /** 数字、天气、海岸票、绿意天气五者任一存在即启动公共服务；都没有时不驻留。 */
     public static void startRefresh(Context context) {
         if (context == null) return;
         boolean simpleActive = isEnabled(context) && hasWidgets(context);
         boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(context);
         boolean coastActive = CoastTicketWidgetProvider.hasWidgets(context);
         boolean limeActive = LimeWeatherClockWidgetProvider.hasWidgets(context);
-        if (!simpleActive && !weatherActive && !coastActive && !limeActive) return;
+        boolean treeActive = AutumnTreeClockWidgetProvider.hasWidgets(context);
+        if (!simpleActive && !weatherActive && !coastActive && !limeActive && !treeActive) return;
         Intent service = new Intent(context, DesktopClockWidgetService.class);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(service);
@@ -240,7 +242,8 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(context);
             boolean coastActive = CoastTicketWidgetProvider.hasWidgets(context);
         boolean limeActive = LimeWeatherClockWidgetProvider.hasWidgets(context);
-            if (!simpleActive && !weatherActive && !coastActive && !limeActive) {
+        boolean treeActive = AutumnTreeClockWidgetProvider.hasWidgets(context);
+            if (!simpleActive && !weatherActive && !coastActive && !limeActive && !treeActive) {
                 cancelTick(context);
                 cancelWatchdog(context);
                 context.stopService(new Intent(context, DesktopClockWidgetService.class));
@@ -273,7 +276,8 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
                 boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(context);
                 boolean coastActive = CoastTicketWidgetProvider.hasWidgets(context);
         boolean limeActive = LimeWeatherClockWidgetProvider.hasWidgets(context);
-                if (weatherActive || coastActive || limeActive) startRefresh(context);
+        boolean treeActive = AutumnTreeClockWidgetProvider.hasWidgets(context);
+                if (weatherActive || coastActive || limeActive || treeActive) startRefresh(context);
                 else context.stopService(new Intent(context, DesktopClockWidgetService.class));
             }
         }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="300dp"
+    android:minHeight="160dp"
+    android:minResizeWidth="300dp"
+    android:minResizeHeight="160dp"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_autumn_tree_clock"
+    android:description="@string/tree_clock_desc"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen" />

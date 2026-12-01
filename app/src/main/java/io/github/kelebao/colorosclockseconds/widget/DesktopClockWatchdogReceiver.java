@@ -25,7 +25,7 @@ public final class DesktopClockWatchdogReceiver extends BroadcastReceiver {
         schedule(app);
     }
 
-    /** 恢复四个组件的重绘、1 秒兜底闹钟和公共服务；广播、直达服务动作共用同一路径。 */
+    /** 恢复五个组件的重绘、1 秒兜底闹钟和公共服务；广播、直达服务动作共用同一路径。 */
     public static void recover(Context app) {
         if (app == null) return;
         // 直接重绘并挂回 1 秒兜底闹钟，不依赖后台启动前台服务（可能被 ROM 拦截）。
@@ -44,12 +44,19 @@ public final class DesktopClockWatchdogReceiver extends BroadcastReceiver {
         try {
             LimeWeatherClockWidgetProvider.refreshAll(app);
         } catch (Throwable ignored) {
+        try {
+            AutumnTreeClockWidgetProvider.refreshAll(app);
+        } catch (Throwable treeIgnored) {
+        }
         }
         if (CoastTicketWidgetProvider.hasWidgets(app)) {
             CoastTicketWidgetProvider.resumeFastTick(app);
         }
         if (LimeWeatherClockWidgetProvider.hasWidgets(app)) {
             LimeWeatherClockWidgetProvider.resumeFastTick(app);
+        }
+        if (AutumnTreeClockWidgetProvider.hasWidgets(app)) {
+            AutumnTreeClockWidgetProvider.resumeFastTick(app);
         }
         if (WeatherClockWidgetProvider.hasWidgets(app)) {
             WeatherClockWidgetProvider.resumeFastTick(app);
@@ -66,7 +73,7 @@ public final class DesktopClockWatchdogReceiver extends BroadcastReceiver {
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
         long at = System.currentTimeMillis() + INTERVAL_MS;
-        // 广播路径恢复四个组件和 1 秒兜底闹钟。
+        // 广播路径恢复五个组件和 1 秒兜底闹钟。
         Intent broadcast = new Intent(context, DesktopClockWatchdogReceiver.class).setAction(ACTION);
         PendingIntent broadcastPi = PendingIntent.getBroadcast(context, REQ, broadcast, flags);
         try {

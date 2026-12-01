@@ -67,7 +67,8 @@ public class DesktopClockWidgetService extends Service {
             boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(DesktopClockWidgetService.this);
             boolean coastActive = CoastTicketWidgetProvider.hasWidgets(DesktopClockWidgetService.this);
             boolean limeActive = LimeWeatherClockWidgetProvider.hasWidgets(DesktopClockWidgetService.this);
-            if (!simpleActive && !weatherActive && !coastActive && !limeActive) {
+            boolean treeActive = AutumnTreeClockWidgetProvider.hasWidgets(DesktopClockWidgetService.this);
+            if (!simpleActive && !weatherActive && !coastActive && !limeActive && !treeActive) {
                 stopSelf();
                 return;
             }
@@ -76,6 +77,7 @@ public class DesktopClockWidgetService extends Service {
             if (weatherActive) WeatherClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
             if (coastActive) CoastTicketWidgetProvider.refreshTime(DesktopClockWidgetService.this);
             if (limeActive) LimeWeatherClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
+            if (treeActive) AutumnTreeClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
             handler.postDelayed(this,
                     ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis()));
         }
@@ -111,6 +113,7 @@ public class DesktopClockWidgetService extends Service {
                         WeatherClockWidgetProvider.resumeFastTick(DesktopClockWidgetService.this);
                         CoastTicketWidgetProvider.resumeFastTick(DesktopClockWidgetService.this);
                         LimeWeatherClockWidgetProvider.resumeFastTick(DesktopClockWidgetService.this);
+                        AutumnTreeClockWidgetProvider.resumeFastTick(DesktopClockWidgetService.this);
                     }
                 }
             };
@@ -136,7 +139,8 @@ public class DesktopClockWidgetService extends Service {
         boolean weatherActive = WeatherClockWidgetProvider.hasWidgets(this);
         boolean coastActive = CoastTicketWidgetProvider.hasWidgets(this);
         boolean limeActive = LimeWeatherClockWidgetProvider.hasWidgets(this);
-        if (!simpleActive && !weatherActive && !coastActive && !limeActive) {
+        boolean treeActive = AutumnTreeClockWidgetProvider.hasWidgets(this);
+        if (!simpleActive && !weatherActive && !coastActive && !limeActive && !treeActive) {
             stopSelf();
             return START_STICKY;
         }

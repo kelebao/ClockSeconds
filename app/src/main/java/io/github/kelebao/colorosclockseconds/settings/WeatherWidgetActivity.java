@@ -41,6 +41,13 @@ public class WeatherWidgetActivity extends Activity {
     private TextView statusView;
     private FrameLayout cardHolder;
     private FrameLayout limeHolder;
+    private FrameLayout treeHolder;
+    private final Runnable treePreviewTick = new Runnable() {
+        @Override public void run() {
+            drawTreePreview();
+            handler.postDelayed(this, 1000L);
+        }
+    };
     private FrameLayout desktopHolder;
     private LocationManager locationManager;
     private LocationListener activeListener;
@@ -59,6 +66,7 @@ public class WeatherWidgetActivity extends Activity {
         desktopHolder = findViewById(R.id.weather_preview_desktop_holder);
         cardHolder = findViewById(R.id.weather_preview_card_holder);
         limeHolder = findViewById(R.id.weather_preview_lime_holder);
+        treeHolder = findViewById(R.id.weather_preview_tree_holder);
         Button locate = findViewById(R.id.weather_preview_locate);
         Button refresh = findViewById(R.id.weather_preview_refresh);
         locate.setOnClickListener(v -> requestLocation());
@@ -72,6 +80,7 @@ public class WeatherWidgetActivity extends Activity {
         });
         locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         redrawPreview();
+        handler.post(treePreviewTick);
         if (getIntent() != null
                 && getIntent().getBooleanExtra(WeatherClockWidgetProvider.EXTRA_REQUEST_LOCATION, false)) {
             requestLocation();
@@ -84,6 +93,7 @@ public class WeatherWidgetActivity extends Activity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacks(locateTimeout);
+        handler.removeCallbacks(treePreviewTick);
         stopLocationUpdates();
         super.onDestroy();
     }
@@ -177,6 +187,7 @@ public class WeatherWidgetActivity extends Activity {
         WeatherFetcher.fetchIfNeeded(this, true, this::redrawPreview);
         WeatherClockWidgetProvider.refreshAll(this);
         io.github.kelebao.colorosclockseconds.widget.LimeWeatherClockWidgetProvider.refreshAll(this);
+        io.github.kelebao.colorosclockseconds.widget.AutumnTreeClockWidgetProvider.refreshAll(this);
     }
 
     /** 两张卡都用组件自己的 RemoteViews 渲染，预览与实际桌面效果同源。 */
@@ -192,6 +203,7 @@ public class WeatherWidgetActivity extends Activity {
         int desktopHeightPx = Math.round(widthPx * 0.36f);
         int weatherHeightPx = Math.round(widthPx * 0.47f);
         int limeHeightPx = Math.round(widthPx * 0.42f);
+        int treeHeightPx = Math.round(widthPx * 0.52f);
         drawCard(desktopHolder, widthPx, desktopHeightPx,
                 DesktopClockWidgetProvider.buildPreviewViews(this,
                         Math.round(widthPx / density), Math.round(desktopHeightPx / density)));
@@ -201,6 +213,9 @@ public class WeatherWidgetActivity extends Activity {
         drawCard(limeHolder, widthPx, limeHeightPx,
                 io.github.kelebao.colorosclockseconds.widget.LimeWeatherClockWidgetProvider.buildPreviewViews(
                         this, Math.round(widthPx / density), Math.round(limeHeightPx / density)));
+        drawCard(treeHolder, widthPx, treeHeightPx,
+                io.github.kelebao.colorosclockseconds.widget.AutumnTreeClockWidgetProvider.buildPreviewViews(
+                        this, Math.round(widthPx / density), Math.round(treeHeightPx / density)));
         updateStatus();
     }
 
@@ -224,6 +239,17 @@ public class WeatherWidgetActivity extends Activity {
         } catch (Throwable ignored) {
             // 预览失败不影响定位与组件刷新；状态文字仍会显示。
         }
+    }
+
+    private void drawTreePreview() {
+        if (isFinishing() || treeHolder == null) return;
+        int widthPx = treeHolder.getWidth();
+        if (widthPx <= 0) return;
+        float density = getResources().getDisplayMetrics().density;
+        int heightPx = Math.round(widthPx * 0.52f);
+        drawCard(treeHolder, widthPx, heightPx,
+                io.github.kelebao.colorosclockseconds.widget.AutumnTreeClockWidgetProvider.buildPreviewViews(
+                        this, Math.round(widthPx / density), Math.round(heightPx / density)));
     }
 
     private void updateStatus() {

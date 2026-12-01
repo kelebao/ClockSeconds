@@ -1,0 +1,18 @@
+package io.github.kelebao.colorosclockseconds.widget;
+
+import org.junit.Test;
+import static org.junit.Assert.assertEquals;
+
+public class AnalogClockAnglesTest {
+    @Test public void hourMinuteSecondAngles() {
+        assertEquals(90f, AnalogClockAngles.hour(3, 0, 0), 0.001f);
+        assertEquals(180f, AnalogClockAngles.minute(0, 30, 0), 0.001f);
+        assertEquals(0f, AnalogClockAngles.second(0L), 0.001f);
+    }
+
+    @Test public void smoothHandAngles() {
+        assertEquals(93f, AnalogClockAngles.hour(3, 6, 0), 0.001f);
+        assertEquals(186f, AnalogClockAngles.minute(0, 31, 0), 0.001f);
+        assertEquals(90f, AnalogClockAngles.second(15000L), 0.001f);
+    }
+}
