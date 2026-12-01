@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 519
-        versionName = "1.3.55-limeweather-iconzoom"
+        versionCode = 520
+        versionName = "1.3.56-coastcloud-shape"
     }
 
     signingConfigs {

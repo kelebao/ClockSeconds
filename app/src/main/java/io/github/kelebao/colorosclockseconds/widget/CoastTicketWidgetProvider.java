@@ -341,7 +341,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
         JSONArray hourlyCodes = cache == null ? null : cache.optJSONArray("hourlyCodes");
         int hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        Bitmap hours = cached("v516|hours|" + sx + "|" + sy + "|" + hourNow + "|"
+        Bitmap hours = cached("v520|hours|" + sx + "|" + sy + "|" + hourNow + "|"
                 + code + "|" + hourly + "|" + hourlyCodes,
                 () -> hourlyRowsBitmap(hourly, hourlyCodes, code, hourNow, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_hours, hours);
@@ -666,6 +666,34 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         return b;
     }
 
+    /** v520: 海岸票三瓣云形，沿用现有配色：INK3 填充、INK2 描边。 */
+    private static void drawCoastCloudShape(Canvas c, float left, float top, float n) {
+        float bottom = top + n * 0.70f;
+        Path path = new Path();
+        path.moveTo(left + n * 0.14f, bottom);
+        path.lineTo(left + n * 0.86f, bottom);
+        path.cubicTo(left + n * 0.98f, bottom, left + n * 1.00f, top + n * 0.50f,
+                left + n * 0.86f, top + n * 0.46f);
+        path.cubicTo(left + n * 0.80f, top + n * 0.24f, left + n * 0.50f, top + n * 0.22f,
+                left + n * 0.42f, top + n * 0.44f);
+        path.cubicTo(left + n * 0.28f, top + n * 0.30f, left + n * 0.06f, top + n * 0.42f,
+                left + n * 0.12f, top + n * 0.60f);
+        path.cubicTo(left + n * 0.02f, top + n * 0.62f, left + n * 0.04f, bottom,
+                left + n * 0.14f, bottom);
+        path.close();
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setColor(INK3);
+        fill.setStyle(Paint.Style.FILL);
+        c.drawPath(path, fill);
+        Paint outline = new Paint(Paint.ANTI_ALIAS_FLAG);
+        outline.setColor(INK2);
+        outline.setStyle(Paint.Style.STROKE);
+        outline.setStrokeWidth(Math.max(0.8f, n * 0.035f));
+        outline.setStrokeJoin(Paint.Join.ROUND);
+        outline.setStrokeCap(Paint.Cap.ROUND);
+        c.drawPath(path, outline);
+    }
+
     /** vc516: 按真实天气形态画小时图标；晴/少云再按昼夜区分太阳与月亮。 */
     private static Bitmap smallWeatherIconKind(int kind, float sizePx, float density) {
         int n = Math.max(8, Math.round(sizePx));
@@ -704,11 +732,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
             float mr = n * 0.12f;
             c.drawCircle(n * 0.28f + mr * 0.55f, n * 0.30f - mr * 0.32f, mr * 0.88f, clear);
             Paint cloud = new Paint(Paint.ANTI_ALIAS_FLAG);
-            cloud.setColor(INK3);
-            cloud.setStyle(Paint.Style.FILL);
-            c.drawCircle(n * 0.42f, n * 0.58f, n * 0.16f, cloud);
-            c.drawCircle(n * 0.62f, n * 0.48f, n * 0.20f, cloud);
-            c.drawRect(n * 0.40f, n * 0.55f, n * 0.76f, n * 0.70f, cloud);
+            drawCoastCloudShape(c, n * 0.18f, n * 0.18f, n * 0.78f);
             return b;
         }
         return stubIconBitmap(kind, n, density);
@@ -787,18 +811,12 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
                         sx0 + dx * sr * 1.9f, sy0 + dy * sr * 1.9f, p);
             }
             p.setStyle(Paint.Style.FILL);
-            p.setColor(INK3);
-            c.drawCircle(n * 0.42f, n * 0.58f, n * 0.16f, p);
-            c.drawCircle(n * 0.62f, n * 0.48f, n * 0.20f, p);
-            c.drawRect(n * 0.40f, n * 0.55f, n * 0.76f, n * 0.70f, p);
+            drawCoastCloudShape(c, n * 0.18f, n * 0.18f, n * 0.78f);
             return b;
         }
         p.setStyle(Paint.Style.FILL);
         p.setColor(INK3);
-        c.drawCircle(n * 0.34f, n * 0.54f, n * 0.17f, p);
-        c.drawCircle(n * 0.56f, n * 0.44f, n * 0.22f, p);
-        c.drawCircle(n * 0.74f, n * 0.55f, n * 0.15f, p);
-        c.drawRect(n * 0.32f, n * 0.52f, n * 0.76f, n * 0.70f, p);
+        drawCoastCloudShape(c, 0, 0, n);
         if (kind == WeatherCodes.ICON_RAIN || kind == WeatherCodes.ICON_SNOW
                 || kind == WeatherCodes.ICON_STORM) {
             p.setStyle(Paint.Style.STROKE);
