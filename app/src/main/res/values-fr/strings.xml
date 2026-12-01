@@ -251,6 +251,10 @@ Code source de ce module : MIT © kelebao</string>
     <string name="settings_battery_test_hint_off">État désactivé : aucun test n’est exécuté.</string>
     <string name="settings_battery_test_hint_idle">Mesure la consommation de la coloration elle-même. Gardez l’écran allumé, n’effectuez aucune action, débranchez la charge USB et laissez reposer environ 60 minutes (30 min coloré + 30 min non coloré).</string>
     <string name="settings_battery_test_hint_usage">Mesure la consommation en usage quotidien. Utilisez l’écran comme d’habitude (tirez le panneau de notifications, changez d’application), débranchez la charge USB et laissez tourner 2–4 heures ; plus vos actions seront typiques, mieux ce sera.</string>
+    <string name="settings_battery_test_switch_desc_standby">Lorsque l’option est activée, choisissez un mode et suivez les instructions ; pour le test en veille écran éteint, débranchez la charge et désactivez le partage de connexion.</string>
+    <string name="settings_battery_test_mode_standby">Test de consommation en veille écran éteint</string>
+    <string name="settings_battery_test_hint_standby">Mesure la consommation écran éteint. Débranchez l’USB, désactivez le partage de connexion, lancez le test et laissez l’écran éteint. Une alarme exacte change de phase ; 240 minutes par phase recommandées.</string>
+    <string name="settings_battery_test_standby_check">Je laisserai l’écran éteint et n’utiliserai pas le téléphone</string>
     <string name="coast_ticket_label">Ticket côtier</string>
     <string name="coast_ticket_desc">Widget d\'horloge météo style ticket</string>
     <string name="lime_widget_label">绿意天气时钟</string>

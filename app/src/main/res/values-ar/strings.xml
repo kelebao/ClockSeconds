@@ -251,6 +251,10 @@
     <string name="settings_battery_test_hint_off">في حالة الإيقاف: لا يُجرى أي اختبار.</string>
     <string name="settings_battery_test_hint_idle">يقايس استهلاك ميزة التلوين نفسها. أبقي الشاشة مضاءة ولا تقم بأي إجراء، وافصل شحن USB واتره لمدة 60 دقيقة تقريبًا (30 دقيقة تلوين + 30 دقيقة بدون تلوين).</string>
     <string name="settings_battery_test_hint_usage">يقايس الاستهلاك في الاستخدام اليومي. شغّل الشاشة كعادتك (سحب لوحة الإشعارات، التنقل بين التطبيقات)، وافصل شحن USB ودعها تعمل 2–4 ساعات؛ وكلما كانت أفعالك اعتيادية كان أفضل.</string>
+    <string name="settings_battery_test_switch_desc_standby">عند التفعيل اختر نمطًا واتبع الإرشادات؛ في اختبار الاستعداد مع إطفاء الشاشة افصل الشحن وأغلق نقطة الاتصال.</string>
+    <string name="settings_battery_test_mode_standby">اختبار استهلاك الاستعداد مع إطفاء الشاشة</string>
+    <string name="settings_battery_test_hint_standby">يقيس الاستهلاك أثناء النوم مع إطفاء الشاشة. افصل شحن USB وأغلق نقطة الاتصال، ثم ابدأ واترك الشاشة مطفأة. ينقّل إنذار دقيق واحد بين المرحلتين؛ يُنصح بـ 240 دقيقة لكل مرحلة.</string>
+    <string name="settings_battery_test_standby_check">سأترك الشاشة مطفأة ولن أستخدم الهاتف</string>
     <string name="coast_ticket_label">تذكرة ساحلية</string>
     <string name="coast_ticket_desc">واجهة ساعة الطقس بنمط التذكرة</string>
     <string name="lime_widget_label">绿意天气时钟</string>

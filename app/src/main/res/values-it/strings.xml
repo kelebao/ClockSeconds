@@ -251,6 +251,10 @@ Codice sorgente di questo modulo: MIT © kelebao</string>
     <string name="settings_battery_test_hint_off">Stato spento: non viene eseguito alcun test.</string>
     <string name="settings_battery_test_hint_idle">Misura il consumo della funzione di tinta in sé. Mantieni lo schermo acceso, non fare nulla, scollega la carica USB e lascia riposare circa 60 minuti (30 min tintate + 30 min non tintate).</string>
     <string name="settings_battery_test_hint_usage">Misura il consumo in uso quotidiano. Utilizza lo schermo come sempre (trascina la tendina delle notifiche, cambia app), scollega la carica USB e tienilo attivo 2–4 ore; più le azioni sono tipiche, meglio è.</string>
+    <string name="settings_battery_test_switch_desc_standby">Quando attivo, scegli una modalità e segui le istruzioni; per il test in stand-by a schermo spento scollega la carica e disattiva l’hotspot.</string>
+    <string name="settings_battery_test_mode_standby">Test di consumo in stand-by a schermo spento</string>
+    <string name="settings_battery_test_hint_standby">Misura il consumo a schermo spento. Scollega l’USB, disattiva l’hotspot, avvia il test e lascia lo schermo spento. Un allarme esatto cambia fase; 240 minuti per fase consigliati.</string>
+    <string name="settings_battery_test_standby_check">Lascerò lo schermo spento e non userò il telefono</string>
     <string name="coast_ticket_label">Biglietto costiero</string>
     <string name="coast_ticket_desc">Widget orologio meteo in stile biglietto</string>
     <string name="lime_widget_label">绿意天气时钟</string>

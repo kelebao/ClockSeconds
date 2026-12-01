@@ -251,6 +251,10 @@
     <string name="settings_battery_test_hint_off">關閉狀態：不進行任何測試。</string>
     <string name="settings_battery_test_hint_idle">測上色功能本身的耗電。保持亮屏、不做任何操作，斷開 USB 充電後靜置約 60 分鐘（上色 30 分鐘 + 不上色 30 分鐘）。</string>
     <string name="settings_battery_test_hint_usage">測日常使用下的耗電。依平時習慣亮屏操作（下拉通知欄、切應用等），斷開 USB 充電後建議運行 2–4 小時，操作越接近日常越好。</string>
+    <string name="settings_battery_test_switch_desc_standby">開啟後請選擇測試模式，並按下方說明操作；息屏待機測試期間需斷開充電並關閉熱點。</string>
+    <string name="settings_battery_test_mode_standby">息屏待機耗電測試</string>
+    <string name="settings_battery_test_hint_standby">測熄屏睡覺時的耗電。斷開 USB 充電、關閉個人熱點後開始，直接鎖屏睡覺；每段結束由一次精確鬧鐘切換，結束後自動恢復不上色，建議每段 240 分鐘。</string>
+    <string name="settings_battery_test_standby_check">我會息屏待機，不操作手機</string>
     <string name="coast_ticket_label">海岸票</string>
     <string name="coast_ticket_desc">票券風格的氣象時鐘小工具</string>
     <string name="lime_widget_label">绿意天气时钟</string>

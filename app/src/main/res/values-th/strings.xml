@@ -251,6 +251,10 @@
     <string name="settings_battery_test_hint_off">สถานะปิด: ไม่ทำการทดสอบใด ๆ</string>
     <string name="settings_battery_test_hint_idle">วัดการใช้พลังงานของฟังก์ชันระบายสีเอง เปิดหน้าจอไว้ ไม่ต้องทำอะไร ถอดการชาร์จ USB แล้วปล่อยทิ้งประมาณ 60 นาที (ระบายสี 30 นาที + ไม่ระบายสี 30 นาที)</string>
     <string name="settings_battery_test_hint_usage">วัดการใช้พลังงานขณะใช้งานปกติ ใช้หน้าจอตามปกติ (ดึงแถบการแจ้งเตือน สลับแอป) ถอดการชาร์จ USB แล้วให้ทำงาน 2–4 ชั่วโมง ยิ่งใกล้พฤติกรรมปกติยิ่งดี</string>
+    <string name="settings_battery_test_switch_desc_standby">เมื่อเปิดใช้งานให้เลือกโหมดและทำตามคำแนะนำ สำหรับการทดสอบสแตนด์บายหน้าจอดับให้ถอดการชาร์จและปิดฮอตสปอต</string>
+    <string name="settings_battery_test_mode_standby">ทดสอบการใช้พลังงานแบบสแตนด์บายหน้าจอดับ</string>
+    <string name="settings_battery_test_hint_standby">วัดการใช้พลังงานขณะหน้าจอดับ ถอด USB ปิดฮอตสปอต เริ่มทดสอบแล้วปล่อยหน้าจอดับไว้ ปลุกที่แม่นยำหนึ่งครั้งจะสลับเฟส แนะนำ 240 นาทีต่อเฟส</string>
+    <string name="settings_battery_test_standby_check">ฉันจะปล่อยหน้าจอดับและไม่ใช้โทรศัพท์</string>
     <string name="coast_ticket_label">ตั๋วชายทะเล</string>
     <string name="coast_ticket_desc">วิดเจ็ตนาฬิกาสภาพอากาศสไตล์ตั๋ว</string>
     <string name="lime_widget_label">绿意天气时钟</string>

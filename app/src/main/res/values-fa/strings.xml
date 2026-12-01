@@ -251,6 +251,10 @@
     <string name="settings_battery_test_hint_off">حالت خاموش: هیچ تست انجام نمی‌شود.</string>
     <string name="settings_battery_test_hint_idle">مصرف خود قابلیت رنگ‌آمیزی را می‌سنجد. صفحه را روشن نگه دارید، چیزی انجام ندهید، شارژ USB را قطع کرده و حدوداً ۶۰ دقیقه رها کنید (۳۰ دقیقه رنگ‌آمیزی + ۳۰ دقیقه بدون رنگ‌آمیزی).</string>
     <string name="settings_battery_test_hint_usage">مصرف در استفاده روزمره را می‌سنجد. صفحه را عادة خود کار کنید (کشیدن نوار الإعلام، تغییر برنامه و غیره)، شارژ USB را قطع کرده و ۲ تا ۴ ساعت اجرا کنید؛ هرچه الگوهایتان معمولی‌تر باشد، بهتر است.</string>
+    <string name="settings_battery_test_switch_desc_standby">هنگام روشن بودن، حالت را انتخاب کنید و دستورات را دنبال کنید؛ در آزمون آماده به خاموشی صفحه، شارژ را جدا و هات اسپات را خاموش کنید.</string>
+    <string name="settings_battery_test_mode_standby">آزمون مصرف در حالت آماده به خاموشی صفحه</string>
+    <string name="settings_battery_test_hint_standby">مصرف را هنگام خاموشی صفحه اندازه می گیرد. USB را جدا کنید، هات اسپات را خاموش کرده، آزمون را آغاز و صفحه را خاموش بگذارید. یک هشدار دقیق مرحله را عوض می کند؛ ۲۴۰ دقیقه برای هر مرحله پیشنهاد می شود.</string>
+    <string name="settings_battery_test_standby_check">صفحه را خاموش می گذارم و از تلفن استفاده نمی کنم</string>
     <string name="coast_ticket_label">بلیت ساحلی</string>
     <string name="coast_ticket_desc">ویجت ساعت آب‌وهوا با سبک بلیت</string>
     <string name="lime_widget_label">绿意天气时钟</string>

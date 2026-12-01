@@ -251,6 +251,10 @@ Mã nguồn của mô-đun này: MIT © kelebao</string>
     <string name="settings_battery_test_hint_off">Trạng thái tắt: không thực hiện thử nghiệm.</string>
     <string name="settings_battery_test_hint_idle">Đo lượng điện tiêu thụ của chính tính năng tô màu. Giữ màn hình bật, không thực hiện thao tác, ngắt sạc USB rồi để khoảng 60 phút (30 phút tô màu + 30 phút không tô màu).</string>
     <string name="settings_battery_test_hint_usage">Đo lượng điện tiêu thụ khi dùng bình thường. Thao tác màn hình như thường lệ (kéo bảng thông báo, chuyển ứng dụng), ngắt sạc USB và cho chạy 2–4 giờ; thao tác càng gần thói quen thường ngày càng tốt.</string>
+    <string name="settings_battery_test_switch_desc_standby">Khi bật, hãy chọn chế độ và làm theo hướng dẫn; với thử nghiệm chờ tắt màn hình, hãy ngắt sạc và tắt điểm truy cập.</string>
+    <string name="settings_battery_test_mode_standby">Thử nghiệm tiêu thụ điện chờ tắt màn hình</string>
+    <string name="settings_battery_test_hint_standby">Đo mức tiêu thụ khi màn hình tắt. Ngắt sạc USB, tắt điểm truy cập, bắt đầu thử nghiệm rồi để màn hình tắt. Một báo thức chính xác sẽ chuyển pha; nên dùng 240 phút mỗi pha.</string>
+    <string name="settings_battery_test_standby_check">Tôi sẽ để màn hình tắt và không dùng điện thoại</string>
     <string name="coast_ticket_label">Vé ven biển</string>
     <string name="coast_ticket_desc">Tiện ích đồng hồ thời tiết kiểu vé</string>
     <string name="lime_widget_label">绿意天气时钟</string>

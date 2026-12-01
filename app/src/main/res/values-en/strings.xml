@@ -251,6 +251,10 @@ Source code of this module: MIT © kelebao</string>
     <string name="settings_battery_test_hint_off">Off state: no test is performed.</string>
     <string name="settings_battery_test_hint_idle">Measures the power cost of the tinting feature itself. Keep the screen on, do nothing, disconnect USB charging and leave it for about 60 minutes (30 min tinting on + 30 min off).</string>
     <string name="settings_battery_test_hint_usage">Measures power under everyday use. Operate the screen as usual (pull the notification shade, switch apps, etc.), disconnect USB charging and run it for 2–4 hours; the more typical your actions, the better.</string>
+    <string name="settings_battery_test_switch_desc_standby">When on, choose a mode and follow the instructions below; for screen-off standby, disconnect charging and turn off the hotspot.</string>
+    <string name="settings_battery_test_mode_standby">Screen-off standby power test</string>
+    <string name="settings_battery_test_hint_standby">Measures power while the screen is off. Disconnect USB charging, turn off the hotspot, start the test, then lock the screen and leave it. One exact alarm switches phases; 240 minutes per segment is recommended.</string>
+    <string name="settings_battery_test_standby_check">I will leave the screen off and not use the phone</string>
     <string name="coast_ticket_label">Coastal Ticket</string>
     <string name="coast_ticket_desc">Ticket-styled weather clock widget</string>
     <string name="lime_widget_label">绿意天气时钟</string>

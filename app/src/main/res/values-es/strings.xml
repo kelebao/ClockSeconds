@@ -251,6 +251,10 @@ Código fuente de este módulo: MIT © kelebao</string>
     <string name="settings_battery_test_hint_off">Estado apagado: no se realiza ninguna prueba.</string>
     <string name="settings_battery_test_hint_idle">Mide el consumo de la función de tintar en sí. Mantén la pantalla encendida, no hagas nada, desconecta la carga USB y deja reposar unos 60 minutos (30 min con tinta + 30 min sin tinta).</string>
     <string name="settings_battery_test_hint_usage">Mide el consumo en uso cotidiano. Usa la pantalla como siempre (arrastra la barra de notificaciones, cambia apps), desconecta la carga USB y deja funcionar 2–4 horas; cuanto más típicas sean tus acciones, mejor.</string>
+    <string name="settings_battery_test_switch_desc_standby">Cuando esté activo, elige un modo y sigue las instrucciones; en la prueba de espera con pantalla apagada, desconecta la carga y desactiva el punto de acceso.</string>
+    <string name="settings_battery_test_mode_standby">Prueba de consumo en espera con pantalla apagada</string>
+    <string name="settings_battery_test_hint_standby">Mide el consumo con la pantalla apagada. Desconecta el USB, desactiva el punto de acceso, inicia la prueba y deja la pantalla apagada. Una alarma exacta cambia de fase; se recomiendan 240 minutos por fase.</string>
+    <string name="settings_battery_test_standby_check">Dejaré la pantalla apagada y no usaré el teléfono</string>
     <string name="coast_ticket_label">Billete costero</string>
     <string name="coast_ticket_desc">Widget de reloj del tiempo estilo billete</string>
     <string name="lime_widget_label">绿意天气时钟</string>

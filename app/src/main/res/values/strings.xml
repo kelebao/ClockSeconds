@@ -251,6 +251,10 @@ Source code of this module: MIT © kelebao</string>
     <string name="settings_battery_test_hint_off">关闭状态：不进行任何测试。</string>
     <string name="settings_battery_test_hint_idle">测上色功能本身的耗电。保持亮屏、不做任何操作，断开 USB 充电后静置约 60 分钟（上色 30 分钟 + 不上色 30 分钟）。</string>
     <string name="settings_battery_test_hint_usage">测日常使用下的耗电。按平时习惯亮屏操作（下拉通知栏、切应用等），断开 USB 充电后建议运行 2–4 小时，操作越接近日常越好。</string>
+    <string name="settings_battery_test_switch_desc_standby">开启后请选择测试模式，并按下方说明操作；息屏待机测试期间需断开充电并关闭热点。</string>
+    <string name="settings_battery_test_mode_standby">息屏待机耗电测试</string>
+    <string name="settings_battery_test_hint_standby">测熄屏睡觉时的耗电。断开 USB 充电、关闭个人热点后开始，直接锁屏睡觉；每段结束由一次精确闹钟切换，结束后自动恢复不上色，建议每段 240 分钟。</string>
+    <string name="settings_battery_test_standby_check">我会息屏待机，不操作手机</string>
     <string name="coast_ticket_label">海岸票</string>
     <string name="coast_ticket_desc">票券风格的天气时钟组件</string>
     <string name="lime_widget_label">绿意天气时钟</string>

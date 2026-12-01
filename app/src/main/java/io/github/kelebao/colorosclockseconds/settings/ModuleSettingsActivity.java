@@ -119,32 +119,33 @@ public final class ModuleSettingsActivity extends Activity {
     private static final String REPO_URL = "https://github.com/kelebao/ClockSeconds";
     private static final String COOLAPK_URL = "https://www.coolapk.com/u/609816";
 
-    private static final String PREFS_NAME = "clock_seconds_settings";
+    public static final String PREFS_NAME = BatteryTestRecorder.PREFS_NAME;
     private static final String KEY_AUTO_UPDATE = "auto_update";
 
     /** 耗电测试：总开关，关闭表示不进行任何测试。 */
-    private static final String KEY_BATTERY_TEST_ENABLED = "battery_test_enabled";
-    /** 耗电测试：模式，idle = 静止亮屏功能级对照，usage = 真实使用模拟。 */
-    private static final String KEY_BATTERY_TEST_MODE = "battery_test_mode";
-    private static final String KEY_BATTERY_TEST_SEGMENT_MIN = "battery_test_segment_min";
-    private static final String KEY_BATTERY_TEST_SESSION_RUNNING = "battery_test_session_running";
-    private static final String KEY_BATTERY_TEST_SESSION_ID = "battery_test_session_id";
-    private static final String KEY_BATTERY_TEST_SESSION_MODE = "battery_test_session_mode";
-    private static final String KEY_BATTERY_TEST_SESSION_START_MS = "battery_test_session_start_ms";
-    private static final String KEY_BATTERY_TEST_SESSION_PHASE = "battery_test_session_phase";
-    private static final String KEY_BATTERY_TEST_SESSION_PHASE_START_MS = "battery_test_session_phase_start_ms";
+    private static final String KEY_BATTERY_TEST_ENABLED = BatteryTestRecorder.KEY_ENABLED;
+    /** 耗电测试：idle = 静止亮屏，usage = 真实使用，standby = 息屏待机。 */
+    private static final String KEY_BATTERY_TEST_MODE = BatteryTestRecorder.KEY_MODE;
+    private static final String KEY_BATTERY_TEST_SEGMENT_MIN = BatteryTestRecorder.KEY_SEGMENT_MIN;
+    private static final String KEY_BATTERY_TEST_SESSION_RUNNING = BatteryTestRecorder.KEY_SESSION_RUNNING;
+    private static final String KEY_BATTERY_TEST_SESSION_ID = BatteryTestRecorder.KEY_SESSION_ID;
+    private static final String KEY_BATTERY_TEST_SESSION_MODE = BatteryTestRecorder.KEY_SESSION_MODE;
+    private static final String KEY_BATTERY_TEST_SESSION_START_MS = BatteryTestRecorder.KEY_SESSION_START_MS;
+    private static final String KEY_BATTERY_TEST_SESSION_PHASE = BatteryTestRecorder.KEY_SESSION_PHASE;
+    private static final String KEY_BATTERY_TEST_SESSION_PHASE_START_MS = BatteryTestRecorder.KEY_SESSION_PHASE_START_MS;
     private static final String KEY_BATTERY_TEST_SESSION_MIN = "battery_test_session_segment_min";
-    private static final String KEY_BATTERY_TEST_SESSION_LOG = "battery_test_session_log";
-    private static final String KEY_BATTERY_TEST_SESSION_PATH = "battery_test_session_path";
+    private static final String KEY_BATTERY_TEST_SESSION_LOG = BatteryTestRecorder.KEY_SESSION_LOG;
+    private static final String KEY_BATTERY_TEST_SESSION_PATH = BatteryTestRecorder.KEY_SESSION_PATH;
     private static final String KEY_BATTERY_TEST_SESSION_GUIDE_STEP = "battery_test_session_guide_step";
-    private static final String KEY_BATTERY_TEST_SESSION_ON_MS = "battery_test_session_on_ms";
-    private static final String KEY_BATTERY_TEST_SESSION_OFF_MS = "battery_test_session_off_ms";
-    private static final String KEY_BATTERY_TEST_SESSION_START_PLUGGED = "battery_test_session_start_plugged";
-    private static final String KEY_BATTERY_TEST_SESSION_START_INTERACTIVE = "battery_test_session_start_interactive";
-    private static final String KEY_BATTERY_TEST_SESSION_START_UNPLUGGED_CHECK = "battery_test_session_start_unplugged_check";
-    private static final String KEY_BATTERY_TEST_SESSION_START_HOTSPOT_CHECK = "battery_test_session_start_hotspot_check";
-    private static final String KEY_BATTERY_TEST_SESSION_START_SCREEN_CHECK = "battery_test_session_start_screen_check";
-    private static final String KEY_BATTERY_TEST_SESSION_START_SNAPSHOT = "battery_test_session_start_snapshot";
+    private static final String KEY_BATTERY_TEST_SESSION_ON_MS = BatteryTestRecorder.KEY_SESSION_ON_MS;
+    private static final String KEY_BATTERY_TEST_SESSION_OFF_MS = BatteryTestRecorder.KEY_SESSION_OFF_MS;
+    private static final String KEY_BATTERY_TEST_SESSION_START_PLUGGED = BatteryTestRecorder.KEY_SESSION_START_PLUGGED;
+    private static final String KEY_BATTERY_TEST_SESSION_START_INTERACTIVE = BatteryTestRecorder.KEY_SESSION_START_INTERACTIVE;
+    private static final String KEY_BATTERY_TEST_SESSION_START_UNPLUGGED_CHECK = BatteryTestRecorder.KEY_SESSION_START_UNPLUGGED_CHECK;
+    private static final String KEY_BATTERY_TEST_SESSION_START_HOTSPOT_CHECK = BatteryTestRecorder.KEY_SESSION_START_HOTSPOT_CHECK;
+    private static final String KEY_BATTERY_TEST_SESSION_START_SCREEN_CHECK = BatteryTestRecorder.KEY_SESSION_START_SCREEN_CHECK;
+    private static final String KEY_BATTERY_TEST_SESSION_START_SNAPSHOT = BatteryTestRecorder.KEY_SESSION_START_SNAPSHOT;
+    private static final String KEY_BATTERY_TEST_SESSION_SCREEN_OFF_SEEN = BatteryTestRecorder.KEY_SESSION_SCREEN_OFF_SEEN;
     private static final String PREF_SEEN_INTRO = "seen_intro";
     /** 每次安装后 API 102 升级提示只弹一次的记账键（值为该次安装的 lastUpdateTime）。 */
     private static final String PREF_SEEN_API102_INSTALL = "seen_api102_notice_install_at";
@@ -2258,9 +2259,11 @@ public final class ModuleSettingsActivity extends Activity {
         mBatteryTestSwitch = sw;
 
         TextView desc = new TextView(this);
-        desc.setText(enabled
-                ? R.string.settings_battery_test_switch_desc_on
-                : R.string.settings_battery_test_switch_desc_off);
+        desc.setText(!enabled
+                ? R.string.settings_battery_test_switch_desc_off
+                : isStandbyMode()
+                        ? R.string.settings_battery_test_switch_desc_standby
+                        : R.string.settings_battery_test_switch_desc_on);
         desc.setTextSize(11f);
         desc.setTextColor(text2());
         desc.setPadding(0, dp(6), 0, 0);
@@ -2286,15 +2289,21 @@ public final class ModuleSettingsActivity extends Activity {
         rbIdle.setId(View.generateViewId());
         final RadioButton rbUsage = makeRadio(R.string.settings_battery_test_mode_usage);
         rbUsage.setId(View.generateViewId());
+        final RadioButton rbStandby = makeRadio(R.string.settings_battery_test_mode_standby);
+        rbStandby.setId(View.generateViewId());
 
         group.addView(rbIdle);
         group.addView(rbUsage);
+        group.addView(rbStandby);
         group.setEnabled(!running);
         rbIdle.setEnabled(!running);
         rbUsage.setEnabled(!running);
+        rbStandby.setEnabled(!running);
 
         if ("usage".equals(batteryTestMode())) {
             rbUsage.setChecked(true);
+        } else if (BatteryTestRecorder.MODE_STANDBY.equals(batteryTestMode())) {
+            rbStandby.setChecked(true);
         } else {
             rbIdle.setChecked(true);
         }
@@ -2304,6 +2313,8 @@ public final class ModuleSettingsActivity extends Activity {
                 prefs().edit().putString(KEY_BATTERY_TEST_MODE, "idle").apply();
             } else if (checkedId == rbUsage.getId()) {
                 prefs().edit().putString(KEY_BATTERY_TEST_MODE, "usage").apply();
+            } else if (checkedId == rbStandby.getId()) {
+                prefs().edit().putString(KEY_BATTERY_TEST_MODE, BatteryTestRecorder.MODE_STANDBY).apply();
             }
             onBatteryTestModeChanged();
         });
@@ -2336,6 +2347,7 @@ public final class ModuleSettingsActivity extends Activity {
             mBatteryTestMinutesInput.setText(String.valueOf(
                     BatteryTestRecorder.defaultMinutes(batteryTestMode())));
         }
+        if (mBatteryTestScreenBox != null) mBatteryTestScreenBox.setText(batteryTestCheckText());
         refreshBatteryTestHint();
         refreshBatteryTestSessionUi();
     }
@@ -2381,7 +2393,7 @@ public final class ModuleSettingsActivity extends Activity {
 
         mBatteryTestUnpluggedBox = makeBatteryTestCheck("已断开 USB 充电");
         mBatteryTestHotspotBox = makeBatteryTestCheck("已关闭个人热点");
-        mBatteryTestScreenBox = makeBatteryTestCheck("我会保持亮屏并尽量不操作（真实使用模式按提示操作）");
+        mBatteryTestScreenBox = makeBatteryTestCheck(batteryTestCheckText());
         box.addView(mBatteryTestUnpluggedBox);
         box.addView(mBatteryTestHotspotBox);
         box.addView(mBatteryTestScreenBox);
@@ -2460,9 +2472,11 @@ public final class ModuleSettingsActivity extends Activity {
     private void refreshBatteryTestSection() {
         boolean enabled = prefs().getBoolean(KEY_BATTERY_TEST_ENABLED, false);
         if (mBatteryTestDesc != null) {
-            mBatteryTestDesc.setText(enabled
-                    ? R.string.settings_battery_test_switch_desc_on
-                    : R.string.settings_battery_test_switch_desc_off);
+            mBatteryTestDesc.setText(!enabled
+                    ? R.string.settings_battery_test_switch_desc_off
+                    : isStandbyMode()
+                            ? R.string.settings_battery_test_switch_desc_standby
+                            : R.string.settings_battery_test_switch_desc_on);
         }
         if (mBatteryTestOptions != null) {
             mBatteryTestOptions.setVisibility(enabled ? View.VISIBLE : View.GONE);
@@ -2478,6 +2492,27 @@ public final class ModuleSettingsActivity extends Activity {
         return prefs().getString(KEY_BATTERY_TEST_MODE, "idle");
     }
 
+    private boolean isStandbyMode() {
+        return BatteryTestRecorder.isStandby(batteryTestMode());
+    }
+
+    private boolean isStandbySessionMode() {
+        return BatteryTestRecorder.isStandby(prefs().getString(
+                KEY_BATTERY_TEST_SESSION_MODE, batteryTestMode()));
+    }
+
+    private String batteryTestModeLabel(String mode) {
+        if ("usage".equals(mode)) return "真实使用模拟";
+        if (BatteryTestRecorder.isStandby(mode)) return "息屏待机测试";
+        return "待机/静止亮屏";
+    }
+
+    private String batteryTestCheckText() {
+        return isStandbyMode()
+                ? getString(R.string.settings_battery_test_standby_check)
+                : "我会保持亮屏并尽量不操作（真实使用模式按提示操作）";
+    }
+
     /** 按开关与所选模式显示使用说明和所需时间。 */
     private void refreshBatteryTestHint() {
         if (mBatteryTestHint == null) return;
@@ -2488,6 +2523,8 @@ public final class ModuleSettingsActivity extends Activity {
         }
         if ("usage".equals(batteryTestMode())) {
             mBatteryTestHint.setText(R.string.settings_battery_test_hint_usage);
+        } else if (isStandbyMode()) {
+            mBatteryTestHint.setText(R.string.settings_battery_test_hint_standby);
         } else {
             mBatteryTestHint.setText(R.string.settings_battery_test_hint_idle);
         }
@@ -2511,37 +2548,23 @@ public final class ModuleSettingsActivity extends Activity {
     }
 
     private boolean isScreenInteractive() {
-        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-        return pm != null && pm.isInteractive();
+        return BatteryTestAlarmReceiver.isInteractive(this);
     }
 
     private int batteryPlugged() {
-        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        return b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1);
+        return BatteryTestAlarmReceiver.plugged(this);
     }
 
     /** 统一快照：充电、电量、温度、亮屏、亮度、当前实际是否上色。 */
     private String batterySnapshot() {
-        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        int level = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
-        int scale = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
-        int status = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
-        int plugged = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1);
-        int temp = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1);
-        int voltage = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1);
-        int brightness = Settings.System.getInt(getContentResolver(),
-                Settings.System.SCREEN_BRIGHTNESS, -1);
-        return "plugged=" + plugged + " status=" + status + " level=" + level + "/" + scale
-                + " tempC=" + (temp < 0 ? "?" : String.format(Locale.US, "%.1f", temp / 10f))
-                + " voltage=" + voltage + " interactive=" + isScreenInteractive()
-                + " brightness=" + brightness
-                + " tint=" + (ClockSecondsConfig.isStatusIconGradientEnabled(getContentResolver()) ? 1 : 0);
+        return BatteryTestAlarmReceiver.snapshot(this);
     }
 
     private String batteryTestChecks() {
         return "unplugged=" + (mBatteryTestUnpluggedBox != null && mBatteryTestUnpluggedBox.isChecked())
                 + " hotspot=" + (mBatteryTestHotspotBox != null && mBatteryTestHotspotBox.isChecked())
-                + " keepScreen=" + (mBatteryTestScreenBox != null && mBatteryTestScreenBox.isChecked());
+                + " keepScreen=" + (mBatteryTestScreenBox != null && mBatteryTestScreenBox.isChecked())
+                + " screenPolicy=" + (isStandbyMode() ? "standby" : "screen-on");
     }
 
     private void appendBatteryTestLog(String event, String detail) {
@@ -2592,15 +2615,22 @@ public final class ModuleSettingsActivity extends Activity {
                 .putString(KEY_BATTERY_TEST_SESSION_START_SNAPSHOT, startSnapshot)
                 .putString(KEY_BATTERY_TEST_SESSION_LOG, header)
                 .putString(KEY_BATTERY_TEST_SESSION_PATH, "")
+                .putBoolean(KEY_BATTERY_TEST_SESSION_SCREEN_OFF_SEEN, false)
                 .putInt(KEY_BATTERY_TEST_SESSION_GUIDE_STEP, -1)
                 .apply();
         appendBatteryTestLog("START", "mode=" + mode + " segment_min=" + minutes
                 + " " + startSnapshot + " " + checks);
         appendBatteryTestLog("HISTORY_POLICY", "只读取 batterystats；不执行 --reset，不清空系统电池历史");
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        boolean standby = BatteryTestRecorder.isStandby(mode);
+        if (!standby) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         applyBatteryTestPhase(0, false, false, now);
-        mBatteryTestHandler.removeCallbacks(mBatteryTestTick);
-        mBatteryTestHandler.postDelayed(mBatteryTestTick, 10_000L);
+        if (standby) {
+            BatteryTestAlarmReceiver.scheduleStandbySession(this, now, batteryTestSegmentMillis());
+        } else {
+            BatteryTestAlarmReceiver.cancel(this);
+            mBatteryTestHandler.removeCallbacks(mBatteryTestTick);
+            mBatteryTestHandler.postDelayed(mBatteryTestTick, 10_000L);
+        }
         refreshBatteryTestSessionUi();
         Toast.makeText(this, "测试已开始；两段完成后自动结束，也可手动结束。", Toast.LENGTH_LONG).show();
     }
@@ -2640,6 +2670,7 @@ public final class ModuleSettingsActivity extends Activity {
 
     private void checkBatteryTestSchedule(long now) {
         if (!isBatteryTestRunning()) return;
+        if (isStandbySessionMode()) return;
         long seg = batteryTestSegmentMillis();
         long phaseStart = prefs().getLong(KEY_BATTERY_TEST_SESSION_PHASE_START_MS, now);
         if (now - phaseStart < seg) return;
@@ -2672,6 +2703,11 @@ public final class ModuleSettingsActivity extends Activity {
             }
         }
         if (isBatteryTestRunning()) {
+            if (isStandbySessionMode()) {
+                BatteryTestAlarmReceiver.scheduleStandbySession(this,
+                        prefs().getLong(KEY_BATTERY_TEST_SESSION_PHASE_START_MS, System.currentTimeMillis()),
+                        batteryTestSegmentMillis());
+            }
             mBatteryTestHandler.removeCallbacks(mBatteryTestTick);
             mBatteryTestHandler.postDelayed(mBatteryTestTick, 10_000L);
         }
@@ -2679,6 +2715,7 @@ public final class ModuleSettingsActivity extends Activity {
 
     private void stopBatteryTestSession(String reason, long endMs) {
         if (!isBatteryTestRunning()) return;
+        BatteryTestAlarmReceiver.cancel(this);
         long now = endMs > 0 ? endMs : System.currentTimeMillis();
         long startMs = prefs().getLong(KEY_BATTERY_TEST_SESSION_START_MS, now);
         long seg = batteryTestSegmentMillis();
@@ -2703,17 +2740,25 @@ public final class ModuleSettingsActivity extends Activity {
         boolean checkedScreen = prefs().getBoolean(
                 KEY_BATTERY_TEST_SESSION_START_SCREEN_CHECK, false);
         boolean tintAtEnd = ClockSecondsConfig.isStatusIconGradientEnabled(getContentResolver());
-
-        List<String> invalid = new ArrayList<>();
-        if (startPlugged || endPlugged) invalid.add("充电状态不符");
-        if (!checkedUnplugged) invalid.add("开始前未确认断开充电");
-        if (!checkedHotspot) invalid.add("未确认关闭个人热点");
-        if (!checkedScreen) invalid.add("未确认保持亮屏");
-        if (!startInteractive || !endInteractive) invalid.add("屏幕非亮屏");
+        boolean screenOffSeen = prefs().getBoolean(KEY_BATTERY_TEST_SESSION_SCREEN_OFF_SEEN, false);
+        boolean standby = isStandbySessionMode();
         long minMs = seg * 80L / 100L;
-        if (onMs < minMs) invalid.add("上色段不足计划时长");
-        if (offMs < minMs) invalid.add("不上色段不足计划时长");
-        if (tintAtEnd) invalid.add("结束时仍处于上色状态");
+        List<String> invalid;
+        if (standby) {
+            invalid = BatteryTestRecorder.standbyInvalidReasons(startPlugged, endPlugged,
+                    checkedUnplugged, checkedHotspot, screenOffSeen, tintAtEnd,
+                    onMs, offMs, minMs);
+        } else {
+            invalid = new ArrayList<>();
+            if (startPlugged || endPlugged) invalid.add("充电状态不符");
+            if (!checkedUnplugged) invalid.add("开始前未确认断开充电");
+            if (!checkedHotspot) invalid.add("未确认关闭个人热点");
+            if (!checkedScreen) invalid.add("未确认保持亮屏");
+            if (!startInteractive || !endInteractive) invalid.add("屏幕非亮屏");
+            if (onMs < minMs) invalid.add("上色段不足计划时长");
+            if (offMs < minMs) invalid.add("不上色段不足计划时长");
+            if (tintAtEnd) invalid.add("结束时仍处于上色状态");
+        }
 
         String endSnapshot = batterySnapshot();
         appendBatteryTestLog("END", "reason=" + reason + " " + endSnapshot
@@ -2733,6 +2778,8 @@ public final class ModuleSettingsActivity extends Activity {
         summary.put("end_plugged", String.valueOf(endPlugged));
         summary.put("start_interactive", String.valueOf(startInteractive));
         summary.put("end_interactive", String.valueOf(endInteractive));
+        summary.put("screen_off_seen", String.valueOf(screenOffSeen));
+        summary.put("screen_policy", standby ? "standby" : "screen-on");
         summary.put("start_snapshot", prefs().getString(
                 KEY_BATTERY_TEST_SESSION_START_SNAPSHOT, ""));
         summary.put("end_snapshot", endSnapshot);
@@ -2777,7 +2824,8 @@ public final class ModuleSettingsActivity extends Activity {
         String phase = prefs().getString(KEY_BATTERY_TEST_SESSION_PHASE,
                 BatteryTestRecorder.PHASE_TINTED);
         if (mBatteryTestNextBtn != null) {
-            boolean show = running && BatteryTestRecorder.PHASE_TINTED.equals(phase);
+            boolean show = running && !isStandbySessionMode()
+                    && BatteryTestRecorder.PHASE_TINTED.equals(phase);
             mBatteryTestNextBtn.setVisibility(show ? View.VISIBLE : View.GONE);
             mBatteryTestNextBtn.setText("切到不上色段");
         }
@@ -2797,8 +2845,8 @@ public final class ModuleSettingsActivity extends Activity {
                     System.currentTimeMillis());
             long now = System.currentTimeMillis();
             long remain = Math.max(0L, seg - (now - phaseStart));
-            String mode = "usage".equals(prefs().getString(KEY_BATTERY_TEST_SESSION_MODE,
-                    batteryTestMode())) ? "真实使用模拟" : "待机/静止亮屏";
+            String mode = batteryTestModeLabel(prefs().getString(
+                    KEY_BATTERY_TEST_SESSION_MODE, batteryTestMode()));
             mBatteryTestSessionView.setText("进行中｜" + mode + "｜"
                     + BatteryTestRecorder.phaseLabel(phase) + "\n"
                     + "总时长 " + BatteryTestRecorder.formatElapsed(now - start)
@@ -2838,6 +2886,11 @@ public final class ModuleSettingsActivity extends Activity {
                     + "第 " + (step + 1) + " 步：" + BatteryTestRecorder.usagePrompt(step)
                     + "\n当前阶段：" + BatteryTestRecorder.phaseLabel(phase)
                     + "；请保持亮屏并尽量贴近日常。");
+        } else if (BatteryTestRecorder.isStandby(mode)) {
+            mBatteryTestGuideView.setText("息屏待机：开始后直接锁屏睡觉，不要操作手机；"
+                    + "段末由一次精确闹钟自动切换，结束后自动恢复不上色。"
+                    + "\n当前阶段：" + BatteryTestRecorder.phaseLabel(phase)
+                    + "；系统会在 SCREEN_OFF / SCREEN_ON 时写入快照。\n" + batterySnapshot());
         } else {
             mBatteryTestGuideView.setText("静止亮屏：不要操作，保持屏幕点亮；每段结束会自动切换。"
                     + "\n当前阶段：" + BatteryTestRecorder.phaseLabel(phase)

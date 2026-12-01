@@ -2,6 +2,8 @@ package io.github.kelebao.colorosclockseconds.settings;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -9,10 +11,35 @@ import java.util.TimeZone;
 
 /** 耗电测试会话的纯逻辑：无 Android 依赖，便于 JVM 单测。 */
 public final class BatteryTestRecorder {
+    public static final String MODE_IDLE = "idle";
+    public static final String MODE_USAGE = "usage";
+    public static final String MODE_STANDBY = "standby";
+    public static final String PREFS_NAME = "clock_seconds_settings";
+    public static final String KEY_ENABLED = "battery_test_enabled";
+    public static final String KEY_MODE = "battery_test_mode";
+    public static final String KEY_SEGMENT_MIN = "battery_test_segment_min";
+    public static final String KEY_SESSION_RUNNING = "battery_test_session_running";
+    public static final String KEY_SESSION_ID = "battery_test_session_id";
+    public static final String KEY_SESSION_MODE = "battery_test_session_mode";
+    public static final String KEY_SESSION_START_MS = "battery_test_session_start_ms";
+    public static final String KEY_SESSION_PHASE = "battery_test_session_phase";
+    public static final String KEY_SESSION_PHASE_START_MS = "battery_test_session_phase_start_ms";
+    public static final String KEY_SESSION_ON_MS = "battery_test_session_on_ms";
+    public static final String KEY_SESSION_OFF_MS = "battery_test_session_off_ms";
+    public static final String KEY_SESSION_LOG = "battery_test_session_log";
+    public static final String KEY_SESSION_PATH = "battery_test_session_path";
+    public static final String KEY_SESSION_START_PLUGGED = "battery_test_session_start_plugged";
+    public static final String KEY_SESSION_START_INTERACTIVE = "battery_test_session_start_interactive";
+    public static final String KEY_SESSION_START_UNPLUGGED_CHECK = "battery_test_session_start_unplugged_check";
+    public static final String KEY_SESSION_START_HOTSPOT_CHECK = "battery_test_session_start_hotspot_check";
+    public static final String KEY_SESSION_START_SCREEN_CHECK = "battery_test_session_start_screen_check";
+    public static final String KEY_SESSION_START_SNAPSHOT = "battery_test_session_start_snapshot";
+    public static final String KEY_SESSION_SCREEN_OFF_SEEN = "battery_test_session_screen_off_seen";
     public static final String PHASE_TINTED = "tinted";
     public static final String PHASE_PLAIN = "plain";
     public static final long DEFAULT_IDLE_MINUTES = 30L;
     public static final long DEFAULT_USAGE_MINUTES = 120L;
+    public static final long DEFAULT_STANDBY_MINUTES = 240L;
     public static final long MIN_MINUTES = 5L;
     public static final long MAX_MINUTES = 240L;
     private static final long STEP_MS = 10L * 60L * 1000L;
@@ -28,7 +55,13 @@ public final class BatteryTestRecorder {
     private BatteryTestRecorder() {}
 
     public static long defaultMinutes(String mode) {
-        return "usage".equals(mode) ? DEFAULT_USAGE_MINUTES : DEFAULT_IDLE_MINUTES;
+        if (MODE_USAGE.equals(mode)) return DEFAULT_USAGE_MINUTES;
+        if (MODE_STANDBY.equals(mode)) return DEFAULT_STANDBY_MINUTES;
+        return DEFAULT_IDLE_MINUTES;
+    }
+
+    public static boolean isStandby(String mode) {
+        return MODE_STANDBY.equals(mode);
     }
 
     public static long clampMinutes(String raw, long fallback) {
@@ -75,6 +108,22 @@ public final class BatteryTestRecorder {
         f.setTimeZone(TimeZone.getDefault());
         String d = detail == null ? "" : detail.replace("\n", " ");
         return f.format(new Date()) + " | " + event + " | " + d;
+    }
+
+    /** 息屏待机模式专用有效性判定：不要求亮屏，但必须有真实息屏证据。 */
+    public static List<String> standbyInvalidReasons(boolean startPlugged, boolean endPlugged,
+                                                      boolean checkedUnplugged, boolean checkedHotspot,
+                                                      boolean screenOffSeen, boolean tintAtEnd,
+                                                      long onMs, long offMs, long minMs) {
+        List<String> invalid = new ArrayList<>();
+        if (startPlugged || endPlugged) invalid.add("充电状态不符");
+        if (!checkedUnplugged) invalid.add("开始前未确认断开充电");
+        if (!checkedHotspot) invalid.add("未确认关闭个人热点");
+        if (!screenOffSeen) invalid.add("未观察到息屏");
+        if (onMs < minMs) invalid.add("上色段不足计划时长");
+        if (offMs < minMs) invalid.add("不上色段不足计划时长");
+        if (tintAtEnd) invalid.add("结束时仍处于上色状态");
+        return invalid;
     }
 
     public static String header(String sessionId, String mode, long minutes,

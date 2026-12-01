@@ -251,6 +251,10 @@ Código-fonte deste módulo: MIT © kelebao</string>
     <string name="settings_battery_test_hint_off">Estado desligado: nenhum teste é realizado.</string>
     <string name="settings_battery_test_hint_idle">Mede o consumo da função de coloração em si. Mantenha a tela acesa, não faça nada, desconecte a carga USB e deixe descansar por cerca de 60 minutos (30 min colorida + 30 min sem coloração).</string>
     <string name="settings_battery_test_hint_usage">Mede o consumo no uso cotidiano. Use a tela como sempre (puxar o painel de notificações, trocar apps), desconecte a carga USB e mantenha rodando 2–4 horas; quanto mais típicas as ações, melhor.</string>
+    <string name="settings_battery_test_switch_desc_standby">Quando ativado, escolha um modo e siga as instruções; no teste de espera com tela desligada, desconecte a carga e desative o hotspot.</string>
+    <string name="settings_battery_test_mode_standby">Teste de consumo em espera com tela desligada</string>
+    <string name="settings_battery_test_hint_standby">Mede o consumo com a tela desligada. Desconecte o USB, desative o hotspot, inicie o teste e deixe a tela desligada. Um alarme exato troca a fase; 240 minutos por fase é o recomendado.</string>
+    <string name="settings_battery_test_standby_check">Vou deixar a tela desligada e não usarei o telefone</string>
     <string name="coast_ticket_label">Bilhete costeiro</string>
     <string name="coast_ticket_desc">Widget de relógio do tempo estilo bilhete</string>
     <string name="lime_widget_label">绿意天气时钟</string>

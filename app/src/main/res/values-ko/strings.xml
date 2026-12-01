@@ -251,6 +251,10 @@
     <string name="settings_battery_test_hint_off">꺼진 상태에서는 테스트를 하지 않습니다.</string>
     <string name="settings_battery_test_hint_idle">색상 기능 자체의 전력 소모를 측정합니다. 화면을 켠 채로 가만히 두고, USB 충전을 끊은 후 약 60분 방치하세요(색상 30분 + 무색상 30분).</string>
     <string name="settings_battery_test_hint_usage">일상 사용 시 전력 소모를 측정합니다. 평소처럼 화면을 조작(알림창 내리기, 앱 전환 등)하고 USB 충전을 끊은 후 2~4시간 운영하세요. 평소와 비슷할수록 좋습니다.</string>
+    <string name="settings_battery_test_switch_desc_standby">켜면 모드를 선택하고 아래 지침을 따르세요. 화면 끄기 대기 테스트에서는 충전을 끊고 핫스팟을 끄세요.</string>
+    <string name="settings_battery_test_mode_standby">화면 끄기 대기 전력 소모 테스트</string>
+    <string name="settings_battery_test_hint_standby">화면이 꺼진 상태의 소비 전력을 측정합니다. USB 충전을 끊고 핫스팟을 끈 뒤 테스트를 시작하고 화면을 그대로 끄세요. 정확한 알람 한 번이 단계를 전환합니다. 각 단계는 240분을 권장합니다.</string>
+    <string name="settings_battery_test_standby_check">화면을 끈 상태로 두고 휴대폰을 사용하지 않겠습니다</string>
     <string name="coast_ticket_label">해안 티켓</string>
     <string name="coast_ticket_desc">티켓 스타일 날씨 시계 위젯</string>
     <string name="lime_widget_label">绿意天气时钟</string>
