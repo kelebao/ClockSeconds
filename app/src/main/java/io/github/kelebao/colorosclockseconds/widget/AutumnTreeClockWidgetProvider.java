@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 
-/** vc542：背景改为 D 夜色银盘（深蓝渐变+银灰雪地），小时 00 左移，分钟盘继续每 5 分钟标真实分钟数。 */
+/** vc544：按 overall-silver.png 最终校准夜色银盘：深蓝渐变、左侧暗角、银灰雪地；小时 00 保持左移。 */
 public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.TREE_TICK";
@@ -206,7 +206,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         cal.setTime(date);
         String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(date);
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
-        String key = "v542|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
+        String key = "v544|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
         Bitmap base = cached(key, () -> baseBitmap(w, h, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
@@ -239,7 +239,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     private static void drawSky(Canvas c) {
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
         bg.setShader(new LinearGradient(0, 0, 0, H,
-                new int[]{0xFF313D60, 0xFF354369, 0xFF404F7C, 0xFF555A90, 0xFF5C6195},
+                new int[]{0xFF313D60, 0xFF354369, 0xFF475383, 0xFF5C6195, 0xFF646AA0},
                 new float[]{0f, 0.18f, 0.38f, 0.58f, 1f}, Shader.TileMode.CLAMP));
         c.drawRoundRect(new RectF(0, 0, W, H), 110, 110, bg);
         Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -249,7 +249,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         c.drawRoundRect(new RectF(0, 0, W, H), 110, 110, glow);
         Paint left = new Paint(Paint.ANTI_ALIAS_FLAG);
         left.setShader(new LinearGradient(0, 0, 1050, 0,
-                new int[]{0xD4090E22, 0x70111833, 0x002E3860},
+                new int[]{0xD4050814, 0x70080D1E, 0x00222A4C},
                 new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
         c.drawRoundRect(new RectF(0, 0, W, H), 110, 110, left);
     }
@@ -257,7 +257,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     private static void drawSnow(Canvas c) {
         Paint snow = new Paint(Paint.ANTI_ALIAS_FLAG);
         snow.setShader(new LinearGradient(0, 800, 0, H,
-                new int[]{0xFF7176A7, 0xFF8F95AE, 0xFF989EB5},
+                new int[]{0xFF8289A4, 0xFF9096AD, 0xFF9BA1B7},
                 new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
         Path path = new Path();
         path.moveTo(0, 840);
@@ -267,8 +267,8 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         path.lineTo(0, H);
         path.close();
         c.drawPath(path, snow);
-        Paint haze = paint(0x2A3A4166);
-        c.drawPath(path, haze);
+
+
     }
 
     private static void drawTree(Canvas c) {
