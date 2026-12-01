@@ -54,7 +54,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
     private static final int DARK = 0xFF18442E;
     private static final int YELLOW = 0xFFF4C84A;
     private static final int CREAM = 0xFFFBF9EA;
-    private static final int CLOUD = 0xFF7FA66F;
+    private static final int CLOUD = 0xFF8CC9E8;
     private static final int LINE = 0xFFC1DA97;
     private static Bitmap sCatBitmap = null;
 
@@ -474,7 +474,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
             int hh = (hour + 1 + i) % 24;
             int hourCode = hourlyCodes == null || i + 1 >= hourlyCodes.length()
                     ? code : hourlyCodes.optInt(i + 1, code);
-            drawWeatherIconKind(c, x, 690, 96,
+            drawWeatherIconKind(c, x, 680, 124,
                     WeatherCodes.hourlyIconKind(hourCode, hh));
             text(c, String.format(Locale.US, "%02d:00", hh), x, 805, 54, DARK, true, Paint.Align.CENTER);
             double tv = Double.NaN;
@@ -567,6 +567,32 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         c.drawCircle(x, y - 12, 10, p);
     }
 
+    /** v518: 统一的三瓣云形，浅蓝填充 + 墨绿描边，缩小后仍清晰。 */
+    private static void drawCloudShape(Canvas c, float left, float top, float n) {
+        float bottom = top + n * 0.70f;
+        Path path = new Path();
+        path.moveTo(left + n * 0.14f, bottom);
+        path.lineTo(left + n * 0.86f, bottom);
+        path.cubicTo(left + n * 0.98f, bottom, left + n * 1.00f, top + n * 0.50f,
+                left + n * 0.86f, top + n * 0.46f);
+        path.cubicTo(left + n * 0.80f, top + n * 0.24f, left + n * 0.50f, top + n * 0.22f,
+                left + n * 0.42f, top + n * 0.44f);
+        path.cubicTo(left + n * 0.28f, top + n * 0.30f, left + n * 0.06f, top + n * 0.42f,
+                left + n * 0.12f, top + n * 0.60f);
+        path.cubicTo(left + n * 0.02f, top + n * 0.62f, left + n * 0.04f, bottom,
+                left + n * 0.14f, bottom);
+        path.close();
+        Paint fill = paint(CLOUD);
+        fill.setStyle(Paint.Style.FILL);
+        c.drawPath(path, fill);
+        Paint outline = paint(DARK);
+        outline.setStyle(Paint.Style.STROKE);
+        outline.setStrokeWidth(Math.max(1f, n * 0.035f));
+        outline.setStrokeJoin(Paint.Join.ROUND);
+        outline.setStrokeCap(Paint.Cap.ROUND);
+        c.drawPath(path, outline);
+    }
+
     /** vc516: 直接按图标形态绘制，支持夜间月亮和逐小时真实天气。 */
     private static void drawWeatherIconKind(Canvas c, float cx, float cy, float n, int kind) {
         float left = cx - n / 2f, top = cy - n / 2f;
@@ -588,12 +614,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
             Paint cut = paint(BG);
             cut.setStyle(Paint.Style.FILL);
             c.drawCircle(sx0 + sr * 0.55f, sy0 - sr * 0.32f, sr * 0.88f, cut);
-            Paint cloud = paint(CLOUD);
-            cloud.setStyle(Paint.Style.FILL);
-            c.drawCircle(left + n * 0.42f, top + n * 0.58f, n * 0.16f, cloud);
-            c.drawCircle(left + n * 0.62f, top + n * 0.48f, n * 0.20f, cloud);
-            c.drawRoundRect(new RectF(left + n * 0.40f, top + n * 0.55f,
-                    left + n * 0.76f, top + n * 0.70f), n * 0.08f, n * 0.08f, cloud);
+            drawCloudShape(c, left + n * 0.18f, top + n * 0.18f, n * 0.78f);
             return;
         }
         drawWeatherIcon(c, cx, cy, n, kind);
@@ -601,7 +622,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
 
     private static void drawWeatherIcon(Canvas c, float cx, float cy, float n, int code) {
         // vc515: 几何与海岸票 stubIconBitmap 完全一致，配色沿用绿意主题
-        // （线条=墨绿 DARK、太阳填充=黄 YELLOW、云朵=中绿 CLOUD）。
+        // （线条=墨绿 DARK、太阳填充=黄 YELLOW、云朵=浅蓝 CLOUD + 深绿描边）。
         // vc516: 入参是直接绘制的图标形态，不再把形态值当天气码二次映射。
         int kind = code;
         float left = cx - n / 2f, top = cy - n / 2f;
@@ -633,26 +654,17 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
                 c.drawLine(sx0 + dx * sr * 1.4f, sy0 + dy * sr * 1.4f,
                         sx0 + dx * sr * 1.9f, sy0 + dy * sr * 1.9f, p);
             }
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(CLOUD);
-            c.drawCircle(left + n * 0.42f, top + n * 0.58f, n * 0.16f, p);
-            c.drawCircle(left + n * 0.62f, top + n * 0.48f, n * 0.20f, p);
-            c.drawRect(left + n * 0.40f, top + n * 0.55f, left + n * 0.76f, top + n * 0.70f, p);
+            drawCloudShape(c, left + n * 0.18f, top + n * 0.18f, n * 0.78f);
             return;
         }
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(CLOUD);
-        c.drawCircle(left + n * 0.34f, top + n * 0.54f, n * 0.17f, p);
-        c.drawCircle(left + n * 0.56f, top + n * 0.44f, n * 0.22f, p);
-        c.drawCircle(left + n * 0.74f, top + n * 0.55f, n * 0.15f, p);
-        c.drawRect(left + n * 0.32f, top + n * 0.52f, left + n * 0.76f, top + n * 0.70f, p);
+        drawCloudShape(c, left, top, n);
         if (kind == WeatherCodes.ICON_RAIN || kind == WeatherCodes.ICON_SNOW
                 || kind == WeatherCodes.ICON_STORM) {
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(Math.max(1f, n * 0.04f));
             p.setStrokeCap(Paint.Cap.ROUND);
             if (kind == WeatherCodes.ICON_RAIN) {
-                p.setColor(0xFF7FD3FF);
+                p.setColor(DARK);
                 for (int i = 0; i < 3; i++) {
                     float x = left + n * (0.40f + 0.14f * i);
                     c.drawLine(x, top + n * 0.74f, x - n * 0.05f, top + n * 0.90f, p);
@@ -685,10 +697,10 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
     }
 
 private static void drawCat(Canvas c, float x, float y) {
-        Paint cloud = paint(CLOUD);
-        c.drawCircle(x - 78, y + 52, 38, cloud);
-        c.drawCircle(x - 18, y + 34, 54, cloud);
-        c.drawCircle(x + 54, y + 50, 42, cloud);
+        Paint cream = paint(CREAM);
+        c.drawCircle(x - 78, y + 52, 38, cream);
+        c.drawCircle(x - 18, y + 34, 54, cream);
+        c.drawCircle(x + 54, y + 50, 42, cream);
 
         Paint black = paint(DARK);
         black.setStyle(Paint.Style.FILL);
