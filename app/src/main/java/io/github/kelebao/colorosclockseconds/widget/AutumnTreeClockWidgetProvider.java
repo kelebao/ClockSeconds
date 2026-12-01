@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 
-/** vc528：晚霞枯树刻度时钟，静态层缓存，双环按分钟连续旋转，数字时间每秒重画。 */
+/** vc529：晚霞枯树刻度时钟；内圈分钟、外圈秒双速旋转，数字时间缩小上移避免遮挡刻度。 */
 public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.TREE_TICK";
@@ -205,7 +205,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         cal.setTime(date);
         String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(date);
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
-        String key = "v528|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
+        String key = "v529|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
         Bitmap base = cached(key, () -> baseBitmap(w, h, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
@@ -322,14 +322,13 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     }
 
     /**
-     * v528: 两条同心刻标以分钟角旋转（当前分钟对准读窗，秒/毫秒插值使其连续）；纯白无描边刻标。
+     * v529: 内圈按分钟角旋转并对准读窗；外圈按秒角旋转（每秒6°）提供明显圆顺运动。
      */
     private static void drawRotatingDial(Canvas c, long now) {
-        float rotation = AnalogClockAngles.minuteScale(now);
-        drawRing(c, rotation, DIAL_CX, DIAL_CY, OUTER_R, DIAL_OUTER_READ_ANGLE,
-                0xE1FFFFFF, 0xE1FFFFFF, 52, 14, 32);
-        drawRing(c, rotation, DIAL_CX, DIAL_CY, INNER_R, DIAL_INNER_READ_ANGLE,
-                WHITE, WHITE, 52, 14, 32);
+        drawRing(c, AnalogClockAngles.secondScale(now), DIAL_CX, DIAL_CY, OUTER_R,
+                DIAL_OUTER_READ_ANGLE, 0xB3FFFFFF, 0xB3FFFFFF, 48, 12, 28);
+        drawRing(c, AnalogClockAngles.minuteScale(now), DIAL_CX, DIAL_CY, INNER_R,
+                DIAL_INNER_READ_ANGLE, WHITE, WHITE, 52, 14, 32);
     }
 
     private static void drawRing(Canvas c, float rotation, int cx, int cy, int radius, float readAngle,
@@ -362,18 +361,18 @@ private static void drawDigitalTime(Canvas c, Calendar cal) {
         String minute = String.format(Locale.US, "%02d", cal.get(Calendar.MINUTE));
         Paint big = paint(WHITE);
         big.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        big.setTextSize(300);
-        c.drawText(hour, 120, 880, big);
+        big.setTextSize(240);
+        c.drawText(hour, 120, 760, big);
         Paint pill = paint(0x00000000);
         pill.setStyle(Paint.Style.STROKE);
-        pill.setStrokeWidth(6);
+        pill.setStrokeWidth(5);
         pill.setColor(0xE6FFFFFF);
-        c.drawRoundRect(new RectF(525, 690, 890, 885), 95, 95, pill);
+        c.drawRoundRect(new RectF(470, 600, 830, 780), 85, 85, pill);
         Paint small = paint(WHITE);
         small.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        small.setTextSize(160);
+        small.setTextSize(140);
         small.setTextAlign(Paint.Align.CENTER);
-        c.drawText(minute, 707, 838, small);
+        c.drawText(minute, 650, 730, small);
     }
 
     private static void drawDate(Canvas c, String dateText, String weekday) {

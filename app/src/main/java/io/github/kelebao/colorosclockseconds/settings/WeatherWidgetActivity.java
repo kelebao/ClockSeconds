@@ -45,7 +45,7 @@ public class WeatherWidgetActivity extends Activity {
     private final Runnable treePreviewTick = new Runnable() {
         @Override public void run() {
             drawTreePreview();
-            handler.postDelayed(this, 1000L);
+            handler.postDelayed(this, 100L);
         }
     };
     private FrameLayout desktopHolder;

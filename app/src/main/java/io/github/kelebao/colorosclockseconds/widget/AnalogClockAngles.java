@@ -10,6 +10,11 @@ public final class AnalogClockAngles {
         return (float) sec * 6f + (float) millis * 0.006f;
     }
 
+    /** 外圈秒刻度盘角度：每秒 6°，60 秒一圈；毫秒插值保证圆顺。 */
+    public static float secondScale(long nowMillis) {
+        return second(nowMillis);
+    }
+
     /** 分钟刻度盘角度：当前分钟对准固定读点，秒与毫秒只做连续插值。 */
     public static float minuteScale(long nowMillis) {
         long minute = Math.floorMod(nowMillis / 60000L, 60L);

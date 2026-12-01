@@ -29,4 +29,11 @@ public class AnalogClockAnglesTest {
         assertEquals(165f, AnalogClockAngles.minuteScale(27L * 60L * 1000L + 30000L), 0.001f);
         assertEquals(0f, AnalogClockAngles.minuteScale(60L * 60L * 1000L), 0.001f);
     }
+
+    @Test public void secondScaleDrivesVisibleOuterRing() {
+        assertEquals(0f, AnalogClockAngles.secondScale(0L), 0.001f);
+        assertEquals(6f, AnalogClockAngles.secondScale(1000L), 0.001f);
+        assertEquals(354f, AnalogClockAngles.secondScale(59000L), 0.001f);
+        assertEquals(0f, AnalogClockAngles.secondScale(60000L), 0.001f);
+    }
 }
