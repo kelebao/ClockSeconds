@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 
-/** vc541：分钟盘粗线恢复每 5 分钟标真实分钟数 0/5/10/…/55，当前分钟由数字读窗显示，保留留白金点。 */
+/** vc542：背景改为 D 夜色银盘（深蓝渐变+银灰雪地），小时 00 左移，分钟盘继续每 5 分钟标真实分钟数。 */
 public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.TREE_TICK";
@@ -206,7 +206,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         cal.setTime(date);
         String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(date);
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
-        String key = "v541|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
+        String key = "v542|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
         Bitmap base = cached(key, () -> baseBitmap(w, h, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
@@ -239,17 +239,17 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     private static void drawSky(Canvas c) {
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
         bg.setShader(new LinearGradient(0, 0, 0, H,
-                new int[]{0xFF241426, 0xFF6B2A28, 0xFFC85B29, 0xFFD9A0A0, 0xFFC9C4E6},
+                new int[]{0xFF313D60, 0xFF354369, 0xFF404F7C, 0xFF555A90, 0xFF5C6195},
                 new float[]{0f, 0.18f, 0.38f, 0.58f, 1f}, Shader.TileMode.CLAMP));
         c.drawRoundRect(new RectF(0, 0, W, H), 110, 110, bg);
         Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
         glow.setShader(new RadialGradient(2040f, 180f, 40f, 2040f, 180f, 1150f,
-                new long[]{android.graphics.Color.pack(0x66FFB45A), android.graphics.Color.pack(0x00000000)},
+                new long[]{android.graphics.Color.pack(0x245C6195), android.graphics.Color.pack(0x00000000)},
                 new float[]{0f, 1f}, Shader.TileMode.CLAMP));
         c.drawRoundRect(new RectF(0, 0, W, H), 110, 110, glow);
         Paint left = new Paint(Paint.ANTI_ALIAS_FLAG);
         left.setShader(new LinearGradient(0, 0, 1050, 0,
-                new int[]{0xD41A1024, 0x701A1024, 0x001A1024},
+                new int[]{0xD4090E22, 0x70111833, 0x002E3860},
                 new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
         c.drawRoundRect(new RectF(0, 0, W, H), 110, 110, left);
     }
@@ -257,7 +257,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     private static void drawSnow(Canvas c) {
         Paint snow = new Paint(Paint.ANTI_ALIAS_FLAG);
         snow.setShader(new LinearGradient(0, 800, 0, H,
-                new int[]{0xFFABA6D2, 0xFFE9E6F3, 0xFFF6F3FA},
+                new int[]{0xFF7176A7, 0xFF8F95AE, 0xFF989EB5},
                 new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
         Path path = new Path();
         path.moveTo(0, 840);
@@ -267,7 +267,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         path.lineTo(0, H);
         path.close();
         c.drawPath(path, snow);
-        Paint haze = paint(0x8C3E3B4E);
+        Paint haze = paint(0x2A3A4166);
         c.drawPath(path, haze);
     }
 
@@ -372,7 +372,7 @@ private static void drawDigitalTime(Canvas c, Calendar cal) {
         Paint.FontMetrics bigMetrics = big.getFontMetrics();
         float centerY = DIAL_CY;
         float bigBaseline = centerY - (bigMetrics.ascent + bigMetrics.descent) / 2f;
-        c.drawText(hour, 80, bigBaseline, big);
+        c.drawText(hour, 48, bigBaseline, big);
         int readX = Math.round(DIAL_CX + INNER_R * (float) Math.cos(Math.toRadians(DIAL_INNER_READ_ANGLE)));
         Paint small = paint(WHITE);
         small.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
