@@ -202,7 +202,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         cal.setTime(date);
         String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(date);
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
-        String key = "v521|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
+        String key = "v522|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
         Bitmap base = cached(key, () -> baseBitmap(w, h, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
@@ -210,7 +210,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         float sy = (float) h / H;
         c.save();
         c.scale(sx, sy);
-        drawHands(c, now);
+        drawRotatingDial(c, now);
         drawDigitalTime(c, cal);
         c.restore();
         out.setHasAlpha(true);
@@ -227,7 +227,6 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         drawSky(c);
         drawSnow(c);
         drawTree(c);
-        drawDial(c);
         drawDate(c, dateText, weekday);
         c.restore();
         out.setHasAlpha(true);
@@ -317,12 +316,14 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         c.drawPath(limb, p);
     }
 
-    private static void drawDial(Canvas c) {
+    /** v522: 刻标圈整体随时间旋转；数字保持正向，组件里没有指针。 */
+    private static void drawRotatingDial(Canvas c, long now) {
+        float rotation = AnalogClockAngles.second(now);
         Paint arc = paint(0x99FFFFFF);
         arc.setStyle(Paint.Style.STROKE);
         arc.setStrokeWidth(5);
         c.drawArc(new RectF(DIAL_CX - DIAL_R, DIAL_CY - DIAL_R,
-                DIAL_CX + DIAL_R, DIAL_CY + DIAL_R), -70, 140, false, arc);
+                DIAL_CX + DIAL_R, DIAL_CY + DIAL_R), -70 + rotation, 140, false, arc);
         String[] labels = {"40", "35", "30", "25", "20", "15"};
         Paint tick = paint(0xB3FFFFFF);
         tick.setStrokeCap(Paint.Cap.ROUND);
@@ -331,7 +332,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         label.setTextSize(48);
         label.setTextAlign(Paint.Align.CENTER);
         for (int i = 0; i <= 10; i++) {
-            double a = Math.toRadians(-70 + 14 * i);
+            double a = Math.toRadians(-70 + 14 * i + rotation);
             float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
             boolean major = i % 2 == 0;
             tick.setStrokeWidth(major ? 5 : 2);
@@ -345,31 +346,6 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
                         DIAL_CY + dy * lr + 17, label);
             }
         }
-    }
-
-    private static void drawHands(Canvas c, long now) {
-        Calendar cal = Calendar.getInstance(Locale.CHINA);
-        cal.setTimeInMillis(now);
-        int h = cal.get(Calendar.HOUR_OF_DAY);
-        int m = cal.get(Calendar.MINUTE);
-        int s = cal.get(Calendar.SECOND);
-        drawHand(c, AnalogClockAngles.hour(h, m, s), 320, 16, 0xCCFFFFFF);
-        drawHand(c, AnalogClockAngles.minute(h, m, s), 410, 10, 0xE6FFFFFF);
-        drawHand(c, AnalogClockAngles.second(now), 455, 5, 0xFFFF6B5B);
-        Paint hub = paint(WHITE);
-        hub.setStyle(Paint.Style.FILL);
-        c.drawCircle(DIAL_CX, DIAL_CY, 14, hub);
-    }
-
-    private static void drawHand(Canvas c, float angle, float length, float width, int color) {
-        double a = Math.toRadians(angle - 90);
-        Paint p = paint(color);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeCap(Paint.Cap.ROUND);
-        p.setStrokeWidth(width);
-        c.drawLine(DIAL_CX, DIAL_CY,
-                DIAL_CX + (float) Math.cos(a) * length,
-                DIAL_CY + (float) Math.sin(a) * length, p);
     }
 
     private static void drawDigitalTime(Canvas c, Calendar cal) {
