@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 
-/** vc545：背景改回暖黄晚霞渐变，保留小时 00 左移与分钟盘每 5 分钟真实分钟数。 */
+/** vc546：年月日字号放大，年月日与星期整体左移；保留暖黄晚霞、00 左移和五分钟刻度。 */
 public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.TREE_TICK";
@@ -206,7 +206,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         cal.setTime(date);
         String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(date);
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
-        String key = "v545|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
+        String key = "v546|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
         Bitmap base = cached(key, () -> baseBitmap(w, h, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
@@ -388,12 +388,12 @@ private static void drawDigitalTime(Canvas c, Calendar cal) {
 private static void drawDate(Canvas c, String dateText, String weekday) {
         Paint date = paint(WHITE);
         date.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        date.setTextSize(92);
-        c.drawText(dateText, 1660, 690, date);
+        date.setTextSize(112);
+        c.drawText(dateText, 1520, 690, date);
         Paint day = paint(WHITE);
         day.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         day.setTextSize(132);
-        c.drawText(weekday, 1660, 850, day);
+        c.drawText(weekday, 1520, 850, day);
     }
 
     private static String weekday(int day) {
