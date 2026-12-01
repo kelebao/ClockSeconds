@@ -451,7 +451,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         float condStart = tempStart - 40f - condWidth;
         text(c, cond, condStart, 330, 104, DARK, true, Paint.Align.LEFT);
         text(c, temp, tempStart, 330, 104, DARK, true, Paint.Align.LEFT);
-        drawWeatherIcon(c, inkCenter - 69f, 445, 150, WeatherCodes.iconKind(code));
+        drawWeatherIcon(c, inkCenter - 69f, 445, 180, WeatherCodes.iconKind(code));
 
         Paint timeline = paint(DARK);
         timeline.setStrokeWidth(6);
@@ -474,7 +474,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
             int hh = (hour + 1 + i) % 24;
             int hourCode = hourlyCodes == null || i + 1 >= hourlyCodes.length()
                     ? code : hourlyCodes.optInt(i + 1, code);
-            drawWeatherIconKind(c, x, 680, 124,
+            drawWeatherIconKind(c, x, 700, 150,
                     WeatherCodes.hourlyIconKind(hourCode, hh));
             text(c, String.format(Locale.US, "%02d:00", hh), x, 805, 54, DARK, true, Paint.Align.CENTER);
             double tv = Double.NaN;
