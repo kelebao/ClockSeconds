@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 
-/** vc534：刻度盘恢复原坐标；直线径向刻线，分钟读窗对准内圈当前分钟。 */
+/** vc535：时间数字按刻度盘圆心垂直居中，分钟数字无外框且对准内圈当前分钟。 */
 public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.TREE_TICK";
@@ -205,7 +205,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         cal.setTime(date);
         String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(date);
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
-        String key = "v534|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
+        String key = "v535|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
         Bitmap base = cached(key, () -> baseBitmap(w, h, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
@@ -362,22 +362,21 @@ private static void drawDigitalTime(Canvas c, Calendar cal) {
         Paint big = paint(WHITE);
         big.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         big.setTextSize(240);
-        c.drawText(hour, 80, 780, big);
+        Paint.FontMetrics bigMetrics = big.getFontMetrics();
+        float centerY = DIAL_CY;
+        float bigBaseline = centerY - (bigMetrics.ascent + bigMetrics.descent) / 2f;
+        c.drawText(hour, 80, bigBaseline, big);
         int readX = Math.round(DIAL_CX + INNER_R * (float) Math.cos(Math.toRadians(DIAL_INNER_READ_ANGLE)));
-        int readY = Math.round(DIAL_CY + INNER_R * (float) Math.sin(Math.toRadians(DIAL_INNER_READ_ANGLE)));
-        Paint pill = paint(0x00000000);
-        pill.setStyle(Paint.Style.STROKE);
-        pill.setStrokeWidth(5);
-        pill.setColor(0xE6FFFFFF);
-        c.drawRoundRect(new RectF(readX - 165, readY - 92, readX + 165, readY + 92), 85, 85, pill);
         Paint small = paint(WHITE);
         small.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         small.setTextSize(140);
         small.setTextAlign(Paint.Align.CENTER);
-        c.drawText(minute, readX, readY + 38, small);
+        Paint.FontMetrics smallMetrics = small.getFontMetrics();
+        float smallBaseline = centerY - (smallMetrics.ascent + smallMetrics.descent) / 2f;
+        c.drawText(minute, readX, smallBaseline, small);
     }
 
-    private static void drawDate(Canvas c, String dateText, String weekday) {
+private static void drawDate(Canvas c, String dateText, String weekday) {
         Paint date = paint(WHITE);
         date.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         date.setTextSize(92);
