@@ -256,5 +256,5 @@ Código-fonte deste módulo: MIT © kelebao</string>
     <string name="lime_widget_label">绿意天气时钟</string>
     <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
     <string name="tree_clock_label">秋树时钟</string>
-    <string name="tree_clock_desc">晚霞枯树指针时钟，显示实时日期与旋转指针。</string>
+    <string name="tree_clock_desc">晚霞枯树刻度时钟，显示实时日期与旋转刻度。</string>
 </resources>

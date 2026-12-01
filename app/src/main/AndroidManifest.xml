@@ -169,7 +169,7 @@
                 android:resource="@xml/lime_weather_widget_info" />
         </receiver>
 
-        <!-- vc521: 晚霞枯树指针时钟 -->
+        <!-- vc522: 晚霞枯树刻度时钟 -->
         <receiver
             android:name=".widget.AutumnTreeClockWidgetProvider"
             android:exported="false"

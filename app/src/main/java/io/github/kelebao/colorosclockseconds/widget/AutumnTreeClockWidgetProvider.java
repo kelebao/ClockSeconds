@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 
-/** vc521：晚霞枯树指针时钟，静态层缓存，指针和数字时间每秒重画。 */
+/** vc522：晚霞枯树刻度时钟，静态层缓存，刻度圈和数字时间每秒重画。 */
 public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.TREE_TICK";
@@ -142,7 +142,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    /** 秒级路径：静态背景命中缓存，只重画指针与数字时间；同秒去重。 */
+    /** 秒级路径：静态背景命中缓存，只重画刻度圈与数字时间；同秒去重。 */
     public static void refreshTime(Context context) {
         if (context == null) return;
         long now = System.currentTimeMillis();

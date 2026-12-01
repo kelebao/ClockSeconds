@@ -1,6 +1,6 @@
 package io.github.kelebao.colorosclockseconds.widget;
 
-/** 纯时间角度计算：0° 指向 3 点方向，顺时针增加，供 AppWidget 指针复用。 */
+/** 纯时间角度计算：0° 指向 3 点方向，顺时针增加，供 AppWidget 刻度圈角度计算复用。 */
 public final class AnalogClockAngles {
     private AnalogClockAngles() {}
 
