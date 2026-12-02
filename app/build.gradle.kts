@@ -12,6 +12,12 @@ val hasReleaseSigning = listOf(
     releaseKeyAlias,
     releaseKeyPassword,
 ).all { !it.isNullOrBlank() }
+if (!hasReleaseSigning) {
+    throw GradleException(
+        "RELEASE_KEYSTORE_FILE, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD " +
+            "are required: all four variants use the production signing key"
+    )
+}
 
 android {
     namespace = "io.github.kelebao.colorosclockseconds"
@@ -21,18 +27,16 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 554
-        versionName = "1.3.90-preview-toolbar-polish"
+        versionCode = 555
+        versionName = "1.3.91-audit-fixes"
     }
 
     signingConfigs {
-        if (hasReleaseSigning) {
-            create("release") {
-                storeFile = rootProject.file(requireNotNull(releaseStoreFile))
-                storePassword = requireNotNull(releaseStorePassword)
-                keyAlias = requireNotNull(releaseKeyAlias)
-                keyPassword = requireNotNull(releaseKeyPassword)
-            }
+        create("release") {
+            storeFile = rootProject.file(requireNotNull(releaseStoreFile))
+            storePassword = requireNotNull(releaseStorePassword)
+            keyAlias = requireNotNull(releaseKeyAlias)
+            keyPassword = requireNotNull(releaseKeyPassword)
         }
     }
 
@@ -44,17 +48,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            if (hasReleaseSigning) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            signingConfig = signingConfigs.getByName("release")
         }
         debug {
             versionNameSuffix = "-test.clockprobe"
             buildConfigField("boolean", "ENABLE_DIAGNOSTICS", "true")
-            // 调试期用生产 key 签名，便于直接覆盖安�?v1.0.4 �?release 包抓日志（无需卸载）�?
-            if (hasReleaseSigning) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            // debug 也使用生产 key 签名，便于直接覆盖现网 release 包；缺 RELEASE_* 环境变量时上面的门禁已让构建失败
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

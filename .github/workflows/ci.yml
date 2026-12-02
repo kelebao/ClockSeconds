@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  build-test:
+  four-package-gate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,8 +17,6 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # ubuntu-latest 已预装 Android SDK；不再用 android-actions/setup-android@v3
-      # （该 action 会执行 sdkmanager "tools"，而 tools 包已从 SDK 仓库移除 → 直接失败）。
       - name: Locate preinstalled Android SDK
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
@@ -41,19 +39,21 @@ jobs:
           fi
           ls "$SDK/platforms" || true
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x ./gradlew
+      - name: Grant execute permission for scripts
+        run: chmod +x ./gradlew tools/verify_four_packages.sh
 
-      - name: Lint
-        run: ./gradlew lintLegacyDebug lintModernDebug --no-daemon
-
-      - name: Unit tests
-        run: ./gradlew testLegacyDebugUnitTest --no-daemon
-
-      # CI 无本地签名 secrets → 走 unsigned 路径（build.gradle.kts 的 hasReleaseSigning 判断），
-      # 构建仍成功；此步用于尽早发现 release 变体的打包/资源/lintVital 问题。
-      - name: Assemble release (unsigned in CI)
-        run: ./gradlew assembleRelease --no-daemon
-
-      - name: i18n consistency check
-        run: python3 tools/check_i18n.py
+      - name: Four-package gate
+        env:
+          RELEASE_KEYSTORE_FILE: ${{ runner.temp }}/coloros-clock-release.jks
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$RELEASE_KEYSTORE_BASE64" || { echo "::error::Missing RELEASE_KEYSTORE_BASE64"; exit 1; }
+          test -n "$RELEASE_STORE_PASSWORD" || { echo "::error::Missing RELEASE_STORE_PASSWORD"; exit 1; }
+          test -n "$RELEASE_KEY_ALIAS" || { echo "::error::Missing RELEASE_KEY_ALIAS"; exit 1; }
+          test -n "$RELEASE_KEY_PASSWORD" || { echo "::error::Missing RELEASE_KEY_PASSWORD"; exit 1; }
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RELEASE_KEYSTORE_FILE"
+          bash tools/verify_four_packages.sh

@@ -2,9 +2,11 @@
 为 ColorOSClockSeconds 模块生成应用图标。
 
 输入:
-  - clipboard-2026-10-16T09-28-47-147Z-4665d148.jpg  (用户提供的二次元头像 JPG)
+  - 环境变量 CLOCKSECONDS_ICON_SOURCE=path/to/source.jpg，或命令行第一个参数。
+  - 默认候选：仓库根目录 clipboard-2026-10-16T09-28-47-147Z-4665d148.jpg（若存在）。
 
 输出:
+  - 默认写到仓库内 app/src/main/res；可用 CLOCKSECONDS_ICON_RES=path/to/res 覆盖。
   - mipmap-<dpi>/ic_launcher.png         (方形图标，<= Android 7 fallback / LSPosed 图标)
   - mipmap-<dpi>/ic_launcher_round.png   (圆形图标，同上)
   - mipmap-xxxhdpi/ic_launcher_foreground.png (自适应图标前景源)
@@ -16,11 +18,25 @@
 """
 
 import os
+import sys
+from pathlib import Path
+
 from PIL import Image, ImageDraw
 
-# -------- 路径 --------
-SRC = r"C:\Users\HSG\.workbuddy-ai\clipboard-images\clipboard-2026-10-16T09-28-47-147Z-4665d148.jpg"
-RES = r"C:\Users\HSG\Documents\AIKF\ColorOS15ClockSeconds\app\src\main\res"
+# -------- 路径（全部相对仓库或由环境变量提供） --------
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+DEFAULT_SOURCE = ROOT / "clipboard-2026-10-16T09-28-47-147Z-4665d148.jpg"
+SRC_VALUE = os.environ.get("CLOCKSECONDS_ICON_SOURCE") or (sys.argv[1] if len(sys.argv) > 1 else str(DEFAULT_SOURCE))
+SRC = Path(SRC_VALUE).expanduser()
+if not SRC.is_absolute():
+    SRC = ROOT / SRC
+SRC = SRC.resolve()
+RES_VALUE = os.environ.get("CLOCKSECONDS_ICON_RES") or str(ROOT / "app" / "src" / "main" / "res")
+RES = Path(RES_VALUE).expanduser()
+if not RES.is_absolute():
+    RES = ROOT / RES
+RES = RES.resolve()
 
 # 各 dpi 标准 launcher 尺寸
 DPI_SIZES = {
@@ -49,6 +65,8 @@ BG_COLOR_LIGHT = (227, 242, 253, 255)  # #E3F2FD Light Blue 50
 
 
 def open_source():
+    if not SRC.is_file():
+        raise SystemExit("ERROR: source image not found: %s (set CLOCKSECONDS_ICON_SOURCE)" % SRC)
     img = Image.open(SRC).convert("RGBA")
     print(f"[src] {SRC} -> mode=RGBA size={img.size}")
     return img
@@ -118,20 +136,20 @@ def make_adaptive_foreground(src_img, canvas_size):
 def main():
     src = open_source()
     for dpi, size in DPI_SIZES.items():
-        out_dir = os.path.join(RES, f"mipmap-{dpi}")
+        out_dir = RES / f"mipmap-{dpi}"
         os.makedirs(out_dir, exist_ok=True)
         square = make_square_icon(src, size)
-        square.save(os.path.join(out_dir, "ic_launcher.png"))
+        square.save(out_dir / "ic_launcher.png")
         rnd = make_round_icon(src, size)
-        rnd.save(os.path.join(out_dir, "ic_launcher_round.png"))
+        rnd.save(out_dir / "ic_launcher_round.png")
         print(f"[{dpi}] square {size}x{size} + round saved")
 
     # adaptive icon 前景（每个 dpi 一份以便 anydpi-v26 之外的设备也能取到）
     for dpi, csize in FG_CANVAS.items():
-        out_dir = os.path.join(RES, f"mipmap-{dpi}")
+        out_dir = RES / f"mipmap-{dpi}"
         os.makedirs(out_dir, exist_ok=True)
         fg = make_adaptive_foreground(src, csize)
-        fg.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
+        fg.save(out_dir / "ic_launcher_foreground.png")
         print(f"[{dpi}] foreground {csize}x{csize} saved")
 
 

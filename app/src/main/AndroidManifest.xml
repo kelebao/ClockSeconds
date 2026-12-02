@@ -63,7 +63,7 @@
         <!-- vc435：天气组件定位授权 / 卡片预览页（无 intent-filter，仅由组件和桌面入口显式调用） -->
         <activity
             android:name=".settings.WeatherWidgetActivity"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/weather_widget_label" />
 
         <!-- 下拉通知栏磁贴：一键切换状态栏显秒。图标/文案来自应用资源。 -->
@@ -122,6 +122,9 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.USER_UNLOCKED" />
+                <action android:name="android.intent.action.SCREEN_ON" />
+                <action android:name="android.intent.action.USER_PRESENT" />
+                <action android:name="android.intent.action.SCREEN_OFF" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

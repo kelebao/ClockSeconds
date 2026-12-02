@@ -236,6 +236,12 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
             ensureService(context);
             scheduleWatchdog(context);
             scheduleFetch(context);
+        } else if (Intent.ACTION_SCREEN_ON.equals(action)
+                || Intent.ACTION_USER_PRESENT.equals(action)) {
+            // 亮屏只恢复一次快刷：resumeFastTick 内部已含 scheduleFastTick，不再重复挂闹钟。
+            resumeFastTick(context);
+        } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+            cancelFastTick(context);
         } else if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
                 || Intent.ACTION_BOOT_COMPLETED.equals(action)
                 || Intent.ACTION_USER_UNLOCKED.equals(action)) {
@@ -618,7 +624,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         JSONObject cache = WeatherFetcher.cache(context);
         int cachedCode = cache == null ? -999 : cache.optInt("code", -1);
         long cachedAt = cache == null ? 0L : cache.optLong("fetchedAt", 0L);
-        String bitsKey = widthDp + "x" + heightDp + "|"
+        String bitsKey = "v555|" + widthDp + "x" + heightDp + "|"
                 + new SimpleDateFormat("yyyyMMddHHmm", Locale.US).format(date)
                 + "|" + cachedCode + "|" + cachedAt;
         String monthText = new SimpleDateFormat("yyyy年M月", Locale.getDefault()).format(date);
@@ -707,8 +713,9 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         // vc479：时间文字 → 代码绘制的刷新箭头（零图片资源，APK 体积不增）。
         // 原「更新于 HH:mm」退到无障碍描述，读屏仍能播报；点箭头立即拉一次天气。
         int refreshPx = Math.max(12, Math.round(12f * density));
-        Bitmap refreshBmp = cachedBit("refresh|" + refreshPx);
-        if (refreshBmp == null) refreshBmp = putBit("refresh|" + refreshPx,
+        String refreshKey = "v555|refresh|" + refreshPx;
+        Bitmap refreshBmp = cachedBit(refreshKey);
+        if (refreshBmp == null) refreshBmp = putBit(refreshKey,
                 refreshGlyph(refreshPx));
         logBit("refresh", refreshBmp);
         views.setImageViewBitmap(R.id.widget_weather_updated, refreshBmp);
@@ -739,13 +746,17 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         return views;
     }
 
+    /** 缓存里的位图不直接交给 RemoteViews，交付前复制，与海岸票/绿意/秋树一致。 */
     private static Bitmap cachedBit(String key) {
-        synchronized (sBitsLock) { return sBits.get(key); }
+        synchronized (sBitsLock) {
+            Bitmap cached = sBits.get(key);
+            return cached == null ? null : Bitmap.createBitmap(cached);
+        }
     }
 
     private static Bitmap putBit(String key, Bitmap bitmap) {
         synchronized (sBitsLock) { sBits.put(key, bitmap); }
-        return bitmap;
+        return bitmap == null ? null : Bitmap.createBitmap(bitmap);
     }
 
     private static int[] sizeDp(AppWidgetManager manager, int id, Bundle provided) {

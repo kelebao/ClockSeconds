@@ -10,7 +10,7 @@
 
 让状态栏时间显示**秒**，单击即切换；**六个数字可逐位上色**，也能整串铺一条**渐变**；<br>**长按**弹出毛玻璃浮窗实时显示**网络时间**（可拖动、可拉伸，同样支持渐变）；<br>还能给「整点 / 每天某时刻」排**自定义任务**，到点自动开秒。<br>核心链路只用 AOSP 公开 API（OPPO / 一加 / 真我的私有类兼容为可选增强、找不到即跳过），已在 ColorOS 15 / 16 真机验证。<br>桌面组件的刷新节奏与省电取舍见 [组件省电规范](docs/组件省电规范.md)；状态栏图标整排渐变的跨机型兼容规则见 [状态栏图标兼容原则](docs/状态栏图标兼容原则.md)。
 
-[![version](https://img.shields.io/badge/version-1.3.2-blue.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/releases/latest)
+[![version](https://img.shields.io/badge/version-1.3.91-audit-fixes-blue.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/releases/latest)
 ![android](https://img.shields.io/badge/Android-10%2B-brightgreen.svg?style=flat-square)
 [![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/Xposed-Modules-Repo/io.github.kelebao.colorosclockseconds/releases)
 ![coloros](https://img.shields.io/badge/ColorOS%2015%2F16-verified-success.svg?style=flat-square)
@@ -43,7 +43,7 @@
 | 界面语言 | 应用内界面已适配 **21 种语言**（跟随系统语言自动切换）：简体中文、English、繁體中文、日本語、한국어、Türkçe、Русский、Tiếng Việt、ไทย、Deutsch、Español、Français、Українська、Polski、Português (Brasil)、فارسی、العربية、Bahasa Indonesia、Italiano、Ελληνικά、ქართული；其余语言回落到英文 |
 | 持久化 / 适配范围 | 状态存于 `Settings.Secure`，跨进程共享，重启 SystemUI 或重启设备后保持。**ColorOS 15 / 16（Android 15 / 16）已真机验证**；核心链路只用 AOSP 公开 API，理论上其它厂商同样生效，但作者手上只有 OPPO / 一加的机器，**其它厂商尚未真机验证**。最低支持 Android 10 |
 
-> 当前正式版为 **v1.3.2**（versionCode 355，modern API 102 为 `1.3.2-api102`）。更新说明见 [CHANGELOG](CHANGELOG.md) 与 [v1.3.2 Release](https://github.com/kelebao/ClockSeconds/releases/tag/v1.3.2)；上一版说明见 [v1.3.0 → v1.3.1](docs/更新说明-v1.3.1.md)。
+> 当前构建版本为 **vc555 / 1.3.91-audit-fixes**（modern API 102 为 `1.3.91-audit-fixes-api102`）。更新说明见 [CHANGELOG](CHANGELOG.md)。发布 tag 必须与 `versionCode-versionName` 完全一致，例如 `555-1.3.91-audit-fixes`。
 
 ## 颜色效果
 
@@ -138,7 +138,21 @@
 
 ```bash
 export JAVA_HOME=/path/to/jdk-17-or-21
-./gradlew assembleDebug
+export ANDROID_HOME=/path/to/android-sdk
+
+# 四个变体（modern/legacy × debug/release）都要求正式签名环境变量；缺任一变量构建直接失败。
+export RELEASE_KEYSTORE_FILE=/path/to/release.jks
+export RELEASE_STORE_PASSWORD=...
+export RELEASE_KEY_ALIAS=...
+export RELEASE_KEY_PASSWORD=...
+
+# 四包门禁：构建、四变体单测、i18n、四个 APK 的 versionCode/versionName 与证书指纹校验；不安装设备。
+bash tools/verify_four_packages.sh 555 1.3.91-audit-fixes
+
+# 发布脚本仅接受显式 tag/APK/body，且必须先 --dry-run 验证 APK 版本与签名：
+python tools/create_release.py --tag 555-1.3.91-audit-fixes \
+  --apk app/build/outputs/apk/modern/release/app-modern-release.apk \
+  --body release-body.md --dry-run
 ```
 
 ## 备份与续开发（重要）
@@ -148,14 +162,14 @@ export JAVA_HOME=/path/to/jdk-17-or-21
 | 类别 | 文件 | 说明 |
 |------|------|------|
 | 构建脚本 | `settings.gradle.kts`、`build.gradle.kts`、`app/build.gradle.kts`、`gradle.properties`、`keystore.properties` | 版本、依赖、编译参数、签名配置 |
-| Gradle Wrapper | `gradlew`、`gradlew.bat`、`gradle/wrapper/*` | 锁定 Gradle 8.14.5 |
+| Gradle Wrapper | `gradlew`、`gradlew.bat`、`gradle/wrapper/*` | 锁定 Gradle 9.8.1 |
 | 源码 | `app/src/main/java/**`（20 个 `.java`） | 模块逻辑、设置页、绘制类 |
 | 资源 | `app/src/main/res/**` | 字符串（默认中文 + 21 种语言 values-xx）、主题 |
 | Xposed 元数据 | `app/src/main/resources/META-INF/xposed/*` | 入口类、scope、API 版本 |
 | 清单 | `app/src/main/AndroidManifest.xml` | 权限、Activity |
 | 工具脚本 | `tools/**` | README 21 语言生成器、i18n 校验、发版脚本 |
 | 文档 | `README*.md`、`docs/**`、`CHANGELOG.md` | 说明文档、截图、更新日志 |
-| CI | `.github/workflows/*.yml` | 打 tag 出签名包 |
+| CI | `.github/workflows/*.yml`、`tools/verify_four_packages.sh` | 四包门禁；tag 必须与 versionCode-versionName 一致才出签名包 |
 
 ## 排查
 

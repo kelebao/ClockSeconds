@@ -70,41 +70,85 @@ public final class UpdateChecker {
         void onResult(String remoteVersion, boolean failed);
     }
 
+    /** 可取消句柄：Activity 销毁时取消，后台三级检查在下一步停止。 */
+    public static final class Handle {
+        private volatile boolean cancelled;
+        private volatile Thread thread;
+        private volatile HttpURLConnection connection;
+
+        public void cancel() {
+            cancelled = true;
+            Thread t = thread;
+            if (t != null) t.interrupt();
+            HttpURLConnection c = connection;
+            if (c != null) c.disconnect();
+        }
+
+        boolean isCancelled() {
+            return cancelled;
+        }
+
+        void bind(Thread t) {
+            thread = t;
+            if (cancelled) t.interrupt();
+        }
+
+        void track(HttpURLConnection c) {
+            connection = c;
+            if (cancelled) c.disconnect();
+        }
+
+        void clear(HttpURLConnection c) {
+            if (connection == c) connection = null;
+        }
+    }
+
     private UpdateChecker() {
     }
 
     /** 异步检查；结果经主线程回调。失败时 remoteVersion=null、failed=true。 */
-    public static void check(Context context, Callback callback) {
+    public static Handle check(Context context, Callback callback) {
+        final Handle handle = new Handle();
         Handler main = new Handler(Looper.getMainLooper());
-        new Thread(() -> {
-            String remote = tryApi();
-            if (remote == null) {
-                remote = tryWebRedirect();
+        Thread thread = new Thread(() -> {
+            String remote = tryApi(handle);
+            if (!handle.isCancelled() && remote == null) {
+                remote = tryWebRedirect(handle);
             }
-            if (remote == null) {
-                remote = tryAtom();
+            if (!handle.isCancelled() && remote == null) {
+                remote = tryAtom(handle);
             }
+            if (handle.isCancelled()) return;
             final String result = remote;
             final boolean isFailed = (remote == null);
-            main.post(() -> callback.onResult(result, isFailed));
-        }, "update-check").start();
+            main.post(() -> {
+                if (!handle.isCancelled()) callback.onResult(result, isFailed);
+            });
+        }, "update-check");
+        handle.bind(thread);
+        thread.start();
+        return handle;
     }
 
     /** 一级：API JSON。403（限额耗尽）或其他异常都返回 null，交给下一级。 */
-    private static String tryApi() {
+    private static String tryApi(Handle handle) {
         HttpURLConnection conn = null;
         try {
+            if (handle.isCancelled()) return null;
             conn = open(API_URL);
+            handle.track(conn);
             conn.setRequestProperty("Accept", "application/vnd.github+json");
             conn.setRequestProperty("User-Agent", "ClockSeconds-Module");
             int code = conn.getResponseCode();
+            if (handle.isCancelled()) return null;
             if (BuildConfig.DEBUG) {
                 Log.i(TAG, "GET releases/latest -> HTTP " + code);
             }
             if (code != HttpURLConnection.HTTP_OK) {
                 return null;
             }
-            String body = readAll(conn, 64 * 1024);
+            String body = readAll(conn, 64 * 1024, handle);
+            if (body == null || handle.isCancelled()) return null;
             String tag = new JSONObject(body).optString("tag_name", "");
             return versionFromTag(tag);
         } catch (Throwable e) {
@@ -113,6 +157,7 @@ public final class UpdateChecker {
             }
             return null;
         } finally {
+            handle.clear(conn);
             if (conn != null) {
                 conn.disconnect();
             }
@@ -123,17 +168,21 @@ public final class UpdateChecker {
      * 二级：网页 {@code /releases/latest}。不跟随跳转，只读 {@code Location} 头里的
      * {@code /releases/tag/<tag>}。不受 API 限额影响，且几乎不产生流量。
      */
-    private static String tryWebRedirect() {
+    private static String tryWebRedirect(Handle handle) {
         HttpURLConnection conn = null;
         try {
+            if (handle.isCancelled()) return null;
             conn = open(WEB_LATEST_URL);
+            handle.track(conn);
             conn.setInstanceFollowRedirects(false);
             conn.setRequestProperty("User-Agent", "ClockSeconds-Module");
             int code = conn.getResponseCode();
+            if (handle.isCancelled()) return null;
             if (BuildConfig.DEBUG) {
                 Log.i(TAG, "GET web releases/latest -> HTTP " + code);
             }
             String location = conn.getHeaderField("Location");
+            if (handle.isCancelled()) return null;
             return versionFromTagUrl(location);
         } catch (Throwable e) {
             if (BuildConfig.DEBUG) {
@@ -141,6 +190,7 @@ public final class UpdateChecker {
             }
             return null;
         } finally {
+            handle.clear(conn);
             if (conn != null) {
                 conn.disconnect();
             }
@@ -148,25 +198,31 @@ public final class UpdateChecker {
     }
 
     /** 三级：atom feed，取第一条 entry 的 {@code /releases/tag/<tag>}。 */
-    private static String tryAtom() {
+    private static String tryAtom(Handle handle) {
         HttpURLConnection conn = null;
         try {
+            if (handle.isCancelled()) return null;
             conn = open(ATOM_URL);
+            handle.track(conn);
             conn.setRequestProperty("User-Agent", "ClockSeconds-Module");
             int code = conn.getResponseCode();
+            if (handle.isCancelled()) return null;
             if (BuildConfig.DEBUG) {
                 Log.i(TAG, "GET releases.atom -> HTTP " + code);
             }
             if (code != HttpURLConnection.HTTP_OK) {
                 return null;
             }
-            return versionFromTagUrl(readAll(conn, ATOM_MAX_CHARS));
+            String body = readAll(conn, ATOM_MAX_CHARS, handle);
+            if (body == null || handle.isCancelled()) return null;
+            return versionFromTagUrl(body);
         } catch (Throwable e) {
             if (BuildConfig.DEBUG) {
                 Log.w(TAG, "atom check failed", e);
             }
             return null;
         } finally {
+            handle.clear(conn);
             if (conn != null) {
                 conn.disconnect();
             }
@@ -181,20 +237,21 @@ public final class UpdateChecker {
         return conn;
     }
 
-    private static String readAll(HttpURLConnection conn, int maxChars) throws Exception {
+    private static String readAll(HttpURLConnection conn, int maxChars, Handle handle) throws Exception {
         StringBuilder sb = new StringBuilder();
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
             char[] buf = new char[8192];
             int n;
             while ((n = reader.read(buf)) > 0) {
+                if (handle.isCancelled()) return null;
                 if (sb.length() >= maxChars) {
                     break;
                 }
                 sb.append(buf, 0, n);
             }
         }
-        return sb.toString();
+        return handle.isCancelled() ? null : sb.toString();
     }
 
     /** 从 {@code .../releases/tag/346-1.3.0} 这类文本里取第一个 tag。 */

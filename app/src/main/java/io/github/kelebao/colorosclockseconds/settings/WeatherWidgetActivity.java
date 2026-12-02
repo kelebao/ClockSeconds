@@ -53,6 +53,7 @@ public class WeatherWidgetActivity extends Activity {
     private static final long WEATHER_RETRY_DELAY_MS = 600L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable pendingPreviewDraw = this::redrawPreview;
     private boolean weatherRefreshing;
     private Runnable pendingWeatherRetry;
     private TextView statusView;
@@ -60,19 +61,14 @@ public class WeatherWidgetActivity extends Activity {
     private FrameLayout coastHolder;
     private FrameLayout limeHolder;
     private FrameLayout treeHolder;
-    private final Runnable treePreviewTick = new Runnable() {
-        @Override public void run() {
-            drawTreePreview();
-            handler.postDelayed(this, 100L);
-        }
-    };
     private FrameLayout desktopHolder;
     private LocationManager locationManager;
     private LocationListener activeListener;
     private final Runnable locateTimeout = () -> {
+        if (isFinishing() || isDestroyed()) return;
         stopLocationUpdates();
         statusView.setText(R.string.weather_widget_failed);
-        redrawPreview();
+        schedulePreviewDrawOnce();
     };
 
     @Override
@@ -97,8 +93,7 @@ public class WeatherWidgetActivity extends Activity {
         locate.setOnClickListener(v -> requestLocation());
         refresh.setOnClickListener(v -> refreshWeatherWithRetry(WEATHER_RETRY_MAX));
         locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
-        redrawPreview();
-        handler.post(treePreviewTick);
+        schedulePreviewDrawOnce();
         if (getIntent() != null
                 && getIntent().getBooleanExtra(WeatherClockWidgetProvider.EXTRA_REQUEST_LOCATION, false)) {
             requestLocation();
@@ -109,9 +104,15 @@ public class WeatherWidgetActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        handler.removeCallbacks(pendingPreviewDraw);
+    }
+
+    @Override
     protected void onDestroy() {
+        handler.removeCallbacks(pendingPreviewDraw);
         handler.removeCallbacks(locateTimeout);
-        handler.removeCallbacks(treePreviewTick);
         if (pendingWeatherRetry != null) handler.removeCallbacks(pendingWeatherRetry);
         stopLocationUpdates();
         super.onDestroy();
@@ -195,21 +196,26 @@ public class WeatherWidgetActivity extends Activity {
     }
 
     private void onLocated(Location location) {
-        if (location == null) return;
+        if (location == null || isFinishing() || isDestroyed()) return;
         stopLocationUpdates();
         WeatherFetcher.prefs(this).edit()
                 .putString(WeatherFetcher.KEY_LAT, String.valueOf(location.getLatitude()))
                 .putString(WeatherFetcher.KEY_LON, String.valueOf(location.getLongitude()))
                 .putLong(WeatherFetcher.KEY_LOCATED_AT, System.currentTimeMillis())
                 .apply();
-        refreshWeatherWithRetry(WEATHER_RETRY_MAX);
+        refreshWeatherWithRetry(WEATHER_RETRY_MAX, false);
         WeatherClockWidgetProvider.refreshAll(this);
         io.github.kelebao.colorosclockseconds.widget.LimeWeatherClockWidgetProvider.refreshAll(this);
         io.github.kelebao.colorosclockseconds.widget.AutumnTreeClockWidgetProvider.refreshAll(this);
+        schedulePreviewDrawOnce();
     }
 
     private void refreshWeatherWithRetry(int retriesLeft) {
-        if (isFinishing() || weatherRefreshing) return;
+        refreshWeatherWithRetry(retriesLeft, true);
+    }
+
+    private void refreshWeatherWithRetry(int retriesLeft, boolean redrawWhenDone) {
+        if (isFinishing() || isDestroyed() || weatherRefreshing) return;
         if (!WeatherFetcher.hasLocation(this)) {
             requestLocation();
             return;
@@ -219,11 +225,11 @@ public class WeatherWidgetActivity extends Activity {
             pendingWeatherRetry = null;
         }
         weatherRefreshing = true;
-        refreshWeatherAttempt(retriesLeft);
+        refreshWeatherAttempt(retriesLeft, redrawWhenDone);
     }
 
-    private void refreshWeatherAttempt(final int retriesLeft) {
-        if (isFinishing()) {
+    private void refreshWeatherAttempt(final int retriesLeft, final boolean redrawWhenDone) {
+        if (isFinishing() || isDestroyed()) {
             weatherRefreshing = false;
             return;
         }
@@ -234,30 +240,39 @@ public class WeatherWidgetActivity extends Activity {
             statusView.setText(R.string.weather_preview_refreshing);
         }
         WeatherFetcher.fetchIfNeeded(this, true, () -> {
-            if (isFinishing()) {
+            if (isFinishing() || isDestroyed()) {
                 weatherRefreshing = false;
                 return;
             }
-            drawPreviews();
             String error = WeatherFetcher.error(this);
             if (error != null && !error.isEmpty() && retriesLeft > 0) {
-                pendingWeatherRetry = () -> refreshWeatherAttempt(retriesLeft - 1);
+                pendingWeatherRetry = () -> refreshWeatherAttempt(retriesLeft - 1, redrawWhenDone);
                 handler.postDelayed(pendingWeatherRetry, WEATHER_RETRY_DELAY_MS);
             } else {
                 weatherRefreshing = false;
-                updateStatus();
+                if (redrawWhenDone) {
+                    schedulePreviewDrawOnce();
+                } else {
+                    updateStatus();
+                }
             }
         });
     }
 
     /** 两张卡都用组件自己的 RemoteViews 渲染，预览与实际桌面效果同源。 */
     private void redrawPreview() {
+        if (isFinishing() || isDestroyed()) return;
         drawPreviews();
         updateStatus();
     }
 
+    private void schedulePreviewDrawOnce() {
+        handler.removeCallbacks(pendingPreviewDraw);
+        handler.post(pendingPreviewDraw);
+    }
+
     private void drawPreviews() {
-        if (isFinishing()) return;
+        if (isFinishing() || isDestroyed()) return;
         int widthPx = cardHolder != null ? cardHolder.getWidth() : 0;
         if (widthPx <= 0 && desktopHolder != null) widthPx = desktopHolder.getWidth();
         if (widthPx <= 0) {
@@ -421,19 +436,8 @@ public class WeatherWidgetActivity extends Activity {
         }
     }
 
-    private void drawTreePreview() {
-        if (isFinishing() || treeHolder == null) return;
-        int widthPx = treeHolder.getWidth();
-        if (widthPx <= 0) return;
-        float density = getResources().getDisplayMetrics().density;
-        int heightPx = Math.round(widthPx * 0.52f);
-        drawCard(treeHolder, widthPx, heightPx,
-                io.github.kelebao.colorosclockseconds.widget.AutumnTreeClockWidgetProvider.buildPreviewViews(
-                        this, Math.round(widthPx / density), Math.round(heightPx / density)), 28f);
-    }
-
     private void updateStatus() {
-        if (statusView == null) return;
+        if (statusView == null || isFinishing() || isDestroyed()) return;
         if (!WeatherFetcher.hasLocation(this)) {
             statusView.setText(R.string.weather_widget_get_location);
             return;

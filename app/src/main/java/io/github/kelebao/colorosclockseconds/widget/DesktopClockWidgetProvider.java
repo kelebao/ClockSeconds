@@ -194,19 +194,19 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         if (alarms != null) alarms.cancel(tickPending(context));
     }
 
-    /** vc423: 60s 看门狗，服务被杀 / tick 链断掉时自动把秒刷新拉起来。 */
+    /** vc423: 60s 非唤醒看门狗，服务被杀 / tick 链断掉时自动把秒刷新拉起来；息屏不唤醒 CPU。 */
     private static void scheduleWatchdog(Context context) {
         AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarms == null) return;
         long triggerAt = System.currentTimeMillis() + 60_000L;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarms.canScheduleExactAlarms()) {
-                alarms.set(AlarmManager.RTC_WAKEUP, triggerAt, watchdogPending(context));
+                alarms.set(AlarmManager.RTC, triggerAt, watchdogPending(context));
             } else {
-                alarms.setExact(AlarmManager.RTC_WAKEUP, triggerAt, watchdogPending(context));
+                alarms.setExact(AlarmManager.RTC, triggerAt, watchdogPending(context));
             }
         } catch (SecurityException ignored) {
-            alarms.set(AlarmManager.RTC_WAKEUP, triggerAt, watchdogPending(context));
+            alarms.set(AlarmManager.RTC, triggerAt, watchdogPending(context));
         }
     }
 

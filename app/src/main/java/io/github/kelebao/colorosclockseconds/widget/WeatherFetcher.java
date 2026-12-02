@@ -17,6 +17,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * vc435：Open-Meteo 天气 / 空气质量抓取。
@@ -54,6 +55,8 @@ public final class WeatherFetcher {
         return t;
     });
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    /** 同一时刻只允许一次真实抓取，force 请求也合并，避免单线程队列堆积。 */
+    private static final AtomicBoolean IN_FLIGHT = new AtomicBoolean(false);
 
     private WeatherFetcher() {}
 
@@ -109,61 +112,69 @@ public final class WeatherFetcher {
             dispatch(onDone);
             return;
         }
+        if (!IN_FLIGHT.compareAndSet(false, true)) {
+            // 已有抓取在进行：合并本次请求，包括 force，避免单线程队列堆积。
+            dispatch(onDone);
+            return;
+        }
         final String fLat = lat, fLon = lon;
-        EXEC.execute(() -> {
-            boolean ok = false;
-            try {
-                JSONObject forecast = new JSONObject(http(String.format(FORECAST, fLat, fLon)));
-                JSONObject air = null;
+        try {
+            EXEC.execute(() -> {
                 try {
-                    air = new JSONObject(http(String.format(AIR, fLat, fLon)));
-                } catch (Throwable ignoredAir) {
-                    // 空气质量失败不影响温度缓存：保留 pm25 = -1，UI 自动省略空气质量文字。
-                }
-                JSONObject compact = buildCache(forecast, air);
-                // vc483：反地理名称失败不能影响天气本身；失败时沿用旧缓存里的 place/district。
-                String place = "";
-                String district = "";
-                try {
-                    String[] geo = reverseGeocode(fLat, fLon);
-                    place = geo[0];
-                    district = geo[1];
-                } catch (Throwable ignoredPlace) {
-                }
-                if (place != null && place.length() > 0) {
-                    compact.put("place", place);
-                    compact.put("district", district == null ? "" : district);
-                } else {
-                    JSONObject old = cache(app);
-                    String oldPlace = old == null ? "" : old.optString("place", "");
-                    String oldDistrict = old == null ? "" : old.optString("district", "");
-                    if (oldPlace != null && oldPlace.length() > 0) compact.put("place", oldPlace);
-                    if (oldDistrict != null && oldDistrict.length() > 0) {
-                        compact.put("district", oldDistrict);
+                    JSONObject forecast = new JSONObject(http(String.format(FORECAST, fLat, fLon)));
+                    JSONObject air = null;
+                    try {
+                        air = new JSONObject(http(String.format(AIR, fLat, fLon)));
+                    } catch (Throwable ignoredAir) {
+                        // 空气质量失败不影响温度缓存：保留 pm25 = -1，UI 自动省略空气质量文字。
+                    }
+                    JSONObject compact = buildCache(forecast, air);
+                    // vc483：反地理名称失败不能影响天气本身；失败时沿用旧缓存里的 place/district。
+                    String place = "";
+                    String district = "";
+                    try {
+                        String[] geo = reverseGeocode(fLat, fLon);
+                        place = geo[0];
+                        district = geo[1];
+                    } catch (Throwable ignoredPlace) {
+                    }
+                    if (place != null && place.length() > 0) {
+                        compact.put("place", place);
+                        compact.put("district", district == null ? "" : district);
+                    } else {
+                        JSONObject old = cache(app);
+                        String oldPlace = old == null ? "" : old.optString("place", "");
+                        String oldDistrict = old == null ? "" : old.optString("district", "");
+                        if (oldPlace != null && oldPlace.length() > 0) compact.put("place", oldPlace);
+                        if (oldDistrict != null && oldDistrict.length() > 0) {
+                            compact.put("district", oldDistrict);
+                        }
+                    }
+                    sp.edit()
+                            .putString(KEY_CACHE, compact.toString())
+                            .putLong(KEY_LAST_FETCH, System.currentTimeMillis())
+                            .remove(KEY_ERROR)
+                            .apply();
+                } catch (Throwable t) {
+                    String msg = String.valueOf(t.getMessage() == null ? t : t.getMessage());
+                    if (msg.length() > 160) msg = msg.substring(0, 160);
+                    sp.edit().putString(KEY_ERROR, msg).apply();
+                } finally {
+                    IN_FLIGHT.set(false);
+                    // 成功与失败共用唯一出口：三个天气组件只重绘一次；失败时无缓存会显示重试提示。
+                    try {
+                        WeatherClockWidgetProvider.refreshAll(app);
+                        CoastTicketWidgetProvider.refreshAll(app);
+                        LimeWeatherClockWidgetProvider.refreshAll(app);
+                    } finally {
+                        dispatch(onDone);
                     }
                 }
-                sp.edit()
-                        .putString(KEY_CACHE, compact.toString())
-                        .putLong(KEY_LAST_FETCH, System.currentTimeMillis())
-                        .remove(KEY_ERROR)
-                        .apply();
-                ok = true;
-            } catch (Throwable t) {
-                String msg = String.valueOf(t.getMessage() == null ? t : t.getMessage());
-                if (msg.length() > 160) msg = msg.substring(0, 160);
-                sp.edit().putString(KEY_ERROR, msg).apply();
-            }
-            WeatherClockWidgetProvider.refreshAll(app);
-            CoastTicketWidgetProvider.refreshAll(app);
-            LimeWeatherClockWidgetProvider.refreshAll(app);
-            if (onDone != null) MAIN.post(onDone);
-            if (!ok) {
-                // 失败也刷新一次：无缓存时组件应显示「天气暂不可用，点击重试」。
-                WeatherClockWidgetProvider.refreshAll(app);
-                CoastTicketWidgetProvider.refreshAll(app);
-                LimeWeatherClockWidgetProvider.refreshAll(app);
-            }
-        });
+            });
+        } catch (Throwable rejected) {
+            IN_FLIGHT.set(false);
+            dispatch(onDone);
+        }
     }
 
     private static void dispatch(final Runnable r) {

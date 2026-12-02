@@ -689,11 +689,10 @@ public final class ModuleSettingsActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (previewView != null) {
-        }
         ticker.removeCallbacks(tick);
         ticker.removeCallbacks(breathTick);
         ticker.removeCallbacks(hideHint);
+        mBatteryTestHandler.removeCallbacks(mBatteryTestTick);
         unregisterConfigObserver();
         try {
             unregisterReceiver(mDiagReceiver);
@@ -1198,6 +1197,11 @@ public final class ModuleSettingsActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        mBatteryTestHandler.removeCallbacks(mBatteryTestTick);
+        if (mUpdateCheckHandle != null) {
+            mUpdateCheckHandle.cancel();
+            mUpdateCheckHandle = null;
+        }
         mPingHandler.removeCallbacks(mDiagSendRunnable);
         if (mPressPool != null) {
             mPressPool.release();
@@ -8207,6 +8211,8 @@ public final class ModuleSettingsActivity extends Activity {
     // 更新检查
     // ==================================================================
 
+    private UpdateChecker.Handle mUpdateCheckHandle;
+
     private void maybeAutoCheckUpdate() {
         if (prefs().getBoolean(KEY_AUTO_UPDATE, true)) {
             runUpdateCheck(false);
@@ -8217,7 +8223,7 @@ public final class ModuleSettingsActivity extends Activity {
         if (manual) {
             Toast.makeText(this, R.string.update_checking, Toast.LENGTH_SHORT).show();
         }
-        UpdateChecker.check(this, (remoteVersion, failed) -> {
+        mUpdateCheckHandle = UpdateChecker.check(this, (remoteVersion, failed) -> {
             if (isFinishing() || isDestroyed()) {
                 return;
             }

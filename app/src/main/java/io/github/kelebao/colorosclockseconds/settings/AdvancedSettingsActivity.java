@@ -263,6 +263,22 @@ public class AdvancedSettingsActivity extends Activity {
         decor.setSystemUiVisibility(flags);
     }
 
+    /** 色号位数：允许一个前导 #，返回纯十六进制位数。 */
+    private static int hexDigitCount(String raw) {
+        if (raw == null) return 0;
+        String s = raw.trim();
+        return s.startsWith("#") ? s.length() - 1 : s.length();
+    }
+
+    /** 3 位短色只在结束编辑时提交；输入过程中不写配置、不回填覆盖用户内容。 */
+    private void commitShortHexIfNeeded() {
+        if (mHexInput == null || mHexSyncing) return;
+        String raw = mHexInput.getText().toString();
+        if (hexDigitCount(raw) != 3) return;
+        Integer parsed = parseHexColor(raw);
+        if (parsed != null) applyTargetColor(currentTargetIndex(), parsed);
+    }
+
     /** U-20261118 (5): lock auto-refill only while the user is really typing in the hex box. */
     private boolean hexEditingLocked() {
         return mHexUserTyping && mHexInput != null && mHexInput.hasFocus();
@@ -270,6 +286,7 @@ public class AdvancedSettingsActivity extends Activity {
 
     /** U-20261118 (5): leave hex editing: drop focus, hide caret and IME, then refill from config. */
     private void endHexEditing() {
+        if (mHexUserTyping) commitShortHexIfNeeded();
         mHexUserTyping = false;
         if (mHexInput == null) {
             return;
@@ -2825,9 +2842,13 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
                     return;
                 }
                 mHexUserTyping = true;
-                Integer parsed = parseHexColor(s.toString());
+                String raw = s.toString().trim();
+                if (hexDigitCount(raw) != 6) {
+                    return;   // 输入中只接受 6 位 RRGGBB（可带 #），不打断用户输入
+                }
+                Integer parsed = parseHexColor(raw);
                 if (parsed == null) {
-                    return;   // 不完整/非法：静默忽略，不打断输入
+                    return;   // 非法：静默忽略，不打断输入
                 }
                 applyTargetColor(currentTargetIndex(), parsed);
             }
@@ -2839,6 +2860,7 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
             if (hasFocus) {
                 mHexUserTyping = true;
             } else {
+                if (mHexUserTyping) commitShortHexIfNeeded();
                 mHexUserTyping = false;
                 syncHexInput();
             }
@@ -3006,7 +3028,11 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
                 if (syncing[0]) {
                     return;
                 }
-                Integer parsed = parseHexColor(s.toString());
+                String raw = s.toString().trim();
+                if (hexDigitCount(raw) != 6) {
+                    return;   // 输入中只接受 6 位 RRGGBB（可带 #）
+                }
+                Integer parsed = parseHexColor(raw);
                 if (parsed == null) {
                     return;
                 }
@@ -3020,6 +3046,12 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
         hexInput.setOnFocusChangeListener((v, hasFocus) -> {
             if (!hasFocus) {
                 syncing[0] = true;
+                Integer parsed = parseHexColor(hexInput.getText().toString());
+                if (parsed != null) {
+                    panel.setColor(parsed);
+                    hueBar.setColor(parsed);
+                }
+                hex.setText(hexRgb(panel.getColor()));
                 hexInput.setText(hexRgb(panel.getColor()));
                 syncing[0] = false;
             }
@@ -3030,9 +3062,11 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
                 .setTitle(targetLabel())
                 .setView(box)
                 .setNegativeButton(R.string.settings_cancel, null)
-                .setPositiveButton(android.R.string.ok,
-                        (dialog, w) -> applyTargetColor(ClockSecondsConfig.DIGIT_COUNT + which,
-                                panel.getColor()))
+                .setPositiveButton(android.R.string.ok, (dialog, w) -> {
+                    Integer finalColor = parseHexColor(hexInput.getText().toString());
+                    applyTargetColor(ClockSecondsConfig.DIGIT_COUNT + which,
+                            finalColor != null ? finalColor : panel.getColor());
+                })
                 .show();
     }
 

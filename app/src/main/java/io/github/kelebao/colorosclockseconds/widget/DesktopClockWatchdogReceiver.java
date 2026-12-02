@@ -44,22 +44,35 @@ public final class DesktopClockWatchdogReceiver extends BroadcastReceiver {
         try {
             LimeWeatherClockWidgetProvider.refreshAll(app);
         } catch (Throwable ignored) {
+        }
         try {
             AutumnTreeClockWidgetProvider.refreshAll(app);
         } catch (Throwable treeIgnored) {
         }
+        // 数字组件没有 resumeFastTick，走上面的 refreshTime 与下面的 startRefresh；其余四个各自恢复 1 秒兜底。
+        try {
+            if (CoastTicketWidgetProvider.hasWidgets(app)) {
+                CoastTicketWidgetProvider.resumeFastTick(app);
+            }
+        } catch (Throwable ignored) {
         }
-        if (CoastTicketWidgetProvider.hasWidgets(app)) {
-            CoastTicketWidgetProvider.resumeFastTick(app);
+        try {
+            if (LimeWeatherClockWidgetProvider.hasWidgets(app)) {
+                LimeWeatherClockWidgetProvider.resumeFastTick(app);
+            }
+        } catch (Throwable ignored) {
         }
-        if (LimeWeatherClockWidgetProvider.hasWidgets(app)) {
-            LimeWeatherClockWidgetProvider.resumeFastTick(app);
+        try {
+            if (AutumnTreeClockWidgetProvider.hasWidgets(app)) {
+                AutumnTreeClockWidgetProvider.resumeFastTick(app);
+            }
+        } catch (Throwable ignored) {
         }
-        if (AutumnTreeClockWidgetProvider.hasWidgets(app)) {
-            AutumnTreeClockWidgetProvider.resumeFastTick(app);
-        }
-        if (WeatherClockWidgetProvider.hasWidgets(app)) {
-            WeatherClockWidgetProvider.resumeFastTick(app);
+        try {
+            if (WeatherClockWidgetProvider.hasWidgets(app)) {
+                WeatherClockWidgetProvider.resumeFastTick(app);
+            }
+        } catch (Throwable ignored) {
         }
         // 服务仍尝试拉起；失败也不影响上面的兜底链路。
         DesktopClockWidgetProvider.startRefresh(app);

@@ -2,6 +2,15 @@
 
 本项目遵循语义化版本。版本号格式 `versionCode-versionName`，与 LSPosed 模块仓库的 Release tag 对应。
 
+## vc555（2026-12-02）— 构建与发布审计修复
+
+- 构建门禁：`app/build.gradle.kts` 升至 versionCode 555 / versionName 1.3.91-audit-fixes；所有四个变体（modern/legacy × debug/release）强制使用正式签名，缺少任一 `RELEASE_*` 环境变量时配置阶段直接失败，不再生成 unsigned 包。
+- 四包门禁：新增 `tools/verify_four_packages.sh`，统一执行四个 assemble、四个单测任务、i18n 检查、四个 APK 的 versionCode/versionName 与 aapt/apksigner 正式签名指纹校验；CI 与 tag workflow 均调用同一脚本。
+- 发布安全：`tools/create_release.py` 改为参数驱动，要求 `--tag --apk --body` 且必须显式 `--confirm` 或 `--dry-run`；发布前校验 tag 与 APK 实际版本、签名证书指纹，移除旧 tag/旧 APK 绝对路径。
+- 测试覆盖：`WidgetLayoutCompatibilityTest` 改为 glob 覆盖全部 `widget_*.xml`，并显式包含桌面数字、秋树、海岸票、绿意天气与天气时钟布局。
+- 工具可移植性：`tools/check_i18n.py` 固定 22 个 locale 目录并从 README 真实特性表取行数；`tools/regression_tint.sh` 与 `tools/gen_icon.py` 去掉写死绝对路径和占位 SERIAL。
+- 文档：README 同步当前版本与门禁说明，省电规范更新到 vc555 当前状态。
+
 ## vc554（2026-12-02）— 预览工具条收尾优化
 
 - 刷新天气时状态文案改为「正在刷新天气…」，定位文案只在定位时使用。

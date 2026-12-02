@@ -104,6 +104,13 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     }
 
     @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager,
+                                          int appWidgetId, Bundle newOptions) {
+        // 尺寸变化立即按 newOptions 重绘，不等下一次 tick。
+        updateOne(context, manager, appWidgetId, newOptions);
+    }
+
+    @Override
     public void onEnabled(Context context) {
         super.onEnabled(context);
         if (!hasWidgets(context)) return;
@@ -209,8 +216,12 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     }
 
     private static void updateOne(Context context, AppWidgetManager m, int id) {
+        updateOne(context, m, id, null);
+    }
+
+    private static void updateOne(Context context, AppWidgetManager m, int id, Bundle options) {
         try {
-            int[] wh = sizeDp(m, id);
+            int[] wh = sizeDp(m, id, options);
             RemoteViews v = buildViews(context, wh[0], wh[1]);
             m.updateAppWidget(id, v);
             wlog("SIC-COAST-PUT id=" + id + " " + wh[0] + "x" + wh[1] + " ok=1");
@@ -221,8 +232,14 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     }
 
     private static int[] sizeDp(AppWidgetManager m, int id) {
-        Bundle o = null;
-        try { o = m.getAppWidgetOptions(id); } catch (Throwable ignored) {}
+        return sizeDp(m, id, null);
+    }
+
+    private static int[] sizeDp(AppWidgetManager m, int id, Bundle provided) {
+        Bundle o = provided;
+        if (o == null) {
+            try { o = m.getAppWidgetOptions(id); } catch (Throwable ignored) {}
+        }
         int w = 320, h = 150;
         if (o != null) {
             w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, w);
