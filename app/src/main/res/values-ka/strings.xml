@@ -219,6 +219,7 @@
     <string name="settings_desktop_widget_title">დესკტოპის საათის ვიჯეტი</string>
     <string name="settings_desktop_widget_desc">Widget is enabled by default. Tap Preview to see all widgets.</string>
     <string name="widget_desktop_label">​</string>
+    <string name="widget_desktop_preview_name">Digital Clock</string>
     <string name="widget_desktop_desc">საათი წამებით და თარიღით</string>
     <string name="widget_off_hint">ჩართეთ „დესკტოპის საათის ვიჯეტი“ ClockSeconds-ის პარამეტრებში</string>
     <string name="settings_desktop_widget_add">ვიჯეტის ხელახლა დამატება</string>

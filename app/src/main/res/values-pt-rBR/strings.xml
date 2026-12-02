@@ -219,6 +219,7 @@ Código-fonte deste módulo: MIT © kelebao</string>
     <string name="settings_desktop_widget_title">Widget de relógio da área de trabalho</string>
     <string name="settings_desktop_widget_desc">Widget is enabled by default. Tap Preview to see all widgets.</string>
     <string name="widget_desktop_label">​</string>
+    <string name="widget_desktop_preview_name">Digital Clock</string>
     <string name="widget_desktop_desc">Relógio com segundos e data</string>
     <string name="widget_off_hint">Ative “Widget de relógio da área de trabalho” nas configurações</string>
     <string name="settings_desktop_widget_add">Adicionar widget novamente</string>

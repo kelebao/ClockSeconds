@@ -219,6 +219,7 @@
     <string name="settings_desktop_widget_title">ホーム画面の時計ウィジェット</string>
     <string name="settings_desktop_widget_desc">Widget is enabled by default. Tap Preview to see all widgets.</string>
     <string name="widget_desktop_label">​</string>
+    <string name="widget_desktop_preview_name">Digital Clock</string>
     <string name="widget_desktop_desc">秒と日付付きの時計</string>
     <string name="widget_off_hint">ClockSeconds 設定で「ホーム画面の時計ウィジェット」をオンにしてください</string>
     <string name="settings_desktop_widget_add">ウィジェットを再追加</string>

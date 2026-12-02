@@ -219,6 +219,7 @@ Quellcode dieses Moduls: MIT © kelebao</string>
     <string name="settings_desktop_widget_title">Desktop-Zeit-Widget</string>
     <string name="settings_desktop_widget_desc">Widget is enabled by default. Tap Preview to see all widgets.</string>
     <string name="widget_desktop_label">​</string>
+    <string name="widget_desktop_preview_name">Digital Clock</string>
     <string name="widget_desktop_desc">Uhr mit Sekunden und Datum</string>
     <string name="widget_off_hint">Aktiviere „Desktop-Zeit-Widget“ in den ClockSeconds-Einstellungen</string>
     <string name="settings_desktop_widget_add">Widget erneut hinzufügen</string>

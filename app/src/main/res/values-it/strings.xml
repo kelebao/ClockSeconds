@@ -219,6 +219,7 @@ Codice sorgente di questo modulo: MIT © kelebao</string>
     <string name="settings_desktop_widget_title">Widget orologio schermata Home</string>
     <string name="settings_desktop_widget_desc">Widget is enabled by default. Tap Preview to see all widgets.</string>
     <string name="widget_desktop_label">​</string>
+    <string name="widget_desktop_preview_name">Digital Clock</string>
     <string name="widget_desktop_desc">Orologio con secondi e data</string>
     <string name="widget_off_hint">Attiva «Widget orologio schermata Home» nelle impostazioni</string>
     <string name="settings_desktop_widget_add">Aggiungi di nuovo il widget</string>

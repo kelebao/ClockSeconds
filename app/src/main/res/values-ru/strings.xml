@@ -219,6 +219,7 @@
     <string name="settings_desktop_widget_title">Виджет часов на рабочем столе</string>
     <string name="settings_desktop_widget_desc">Widget is enabled by default. Tap Preview to see all widgets.</string>
     <string name="widget_desktop_label">​</string>
+    <string name="widget_desktop_preview_name">Digital Clock</string>
     <string name="widget_desktop_desc">Часы с секундами и датой</string>
     <string name="widget_off_hint">Включите «Виджет часов на рабочем столе» в настройках ClockSeconds</string>
     <string name="settings_desktop_widget_add">Добавить виджет снова</string>

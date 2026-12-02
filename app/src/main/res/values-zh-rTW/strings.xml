@@ -219,6 +219,7 @@
     <string name="settings_desktop_widget_title">桌面時間元件</string>
     <string name="settings_desktop_widget_desc">元件已預設開啟，點預覽查看全部元件。</string>
     <string name="widget_desktop_label">​</string>
+    <string name="widget_desktop_preview_name">桌面數字時鐘</string>
     <string name="widget_desktop_desc">含秒數與日期的時鐘</string>
     <string name="widget_off_hint">請在 Clock Seconds 設定中開啟「桌面時間元件」</string>
     <string name="settings_desktop_widget_add">重新加入小工具</string>

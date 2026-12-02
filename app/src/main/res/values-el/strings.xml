@@ -219,6 +219,7 @@
     <string name="settings_desktop_widget_title">Επιφανειακό widget ώρας</string>
     <string name="settings_desktop_widget_desc">Widget is enabled by default. Tap Preview to see all widgets.</string>
     <string name="widget_desktop_label">​</string>
+    <string name="widget_desktop_preview_name">Digital Clock</string>
     <string name="widget_desktop_desc">Ρολόι με δευτερόλεπτα και ημερομηνία</string>
     <string name="widget_off_hint">Ενεργοποιήστε το «Επιφανειακό widget ώρας» στις ρυθμίσεις</string>
     <string name="settings_desktop_widget_add">Προσθήκη widget ξανά</string>

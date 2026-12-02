@@ -219,6 +219,7 @@ Source code of this module: MIT © kelebao</string>
     <string name="settings_desktop_widget_title">Desktop time widget</string>
     <string name="settings_desktop_widget_desc">Widget is enabled by default. Tap Preview to see all widgets.</string>
     <string name="widget_desktop_label">​</string>
+    <string name="widget_desktop_preview_name">桌面数字时钟</string>
     <string name="widget_desktop_desc">Clock with seconds and date</string>
     <string name="widget_off_hint">Enable “Desktop time widget” in Clock Seconds settings</string>
     <string name="settings_desktop_widget_add">Add widget again</string>

@@ -219,6 +219,7 @@
     <string name="settings_desktop_widget_title">홈 화면 시계 위젯</string>
     <string name="settings_desktop_widget_desc">Widget is enabled by default. Tap Preview to see all widgets.</string>
     <string name="widget_desktop_label">​</string>
+    <string name="widget_desktop_preview_name">Digital Clock</string>
     <string name="widget_desktop_desc">초와 날짜가 있는 시계</string>
     <string name="widget_off_hint">ClockSeconds 설정에서 “홈 화면 시계 위젯”을 켜세요</string>
     <string name="settings_desktop_widget_add">위젯 다시 추가</string>

@@ -40,6 +40,7 @@ public class WeatherWidgetActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TextView statusView;
     private FrameLayout cardHolder;
+    private FrameLayout coastHolder;
     private FrameLayout limeHolder;
     private FrameLayout treeHolder;
     private final Runnable treePreviewTick = new Runnable() {
@@ -65,6 +66,7 @@ public class WeatherWidgetActivity extends Activity {
         statusView = findViewById(R.id.weather_preview_status);
         desktopHolder = findViewById(R.id.weather_preview_desktop_holder);
         cardHolder = findViewById(R.id.weather_preview_card_holder);
+        coastHolder = findViewById(R.id.weather_preview_coast_holder);
         limeHolder = findViewById(R.id.weather_preview_lime_holder);
         treeHolder = findViewById(R.id.weather_preview_tree_holder);
         Button locate = findViewById(R.id.weather_preview_locate);
@@ -202,6 +204,7 @@ public class WeatherWidgetActivity extends Activity {
         float density = getResources().getDisplayMetrics().density;
         int desktopHeightPx = Math.round(widthPx * 0.36f);
         int weatherHeightPx = Math.round(widthPx * 0.47f);
+        int coastHeightPx = Math.round(widthPx * 0.41f);
         int limeHeightPx = Math.round(widthPx * 0.42f);
         int treeHeightPx = Math.round(widthPx * 0.52f);
         drawCard(desktopHolder, widthPx, desktopHeightPx,
@@ -210,6 +213,9 @@ public class WeatherWidgetActivity extends Activity {
         drawCard(cardHolder, widthPx, weatherHeightPx,
                 WeatherClockWidgetProvider.buildViews(this,
                         Math.round(widthPx / density), Math.round(weatherHeightPx / density)));
+        drawCard(coastHolder, widthPx, coastHeightPx,
+                io.github.kelebao.colorosclockseconds.widget.CoastTicketWidgetProvider.buildViews(
+                        this, Math.round(widthPx / density), Math.round(coastHeightPx / density)));
         drawCard(limeHolder, widthPx, limeHeightPx,
                 io.github.kelebao.colorosclockseconds.widget.LimeWeatherClockWidgetProvider.buildPreviewViews(
                         this, Math.round(widthPx / density), Math.round(limeHeightPx / density)));

@@ -27,29 +27,85 @@
             android:textColor="#FFC9C0F0"
             android:textSize="12sp" />
 
+        <TextView
+            android:id="@+id/weather_preview_desktop_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/widget_desktop_preview_name"
+            android:textColor="#FFC9C0F0"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
         <FrameLayout
             android:id="@+id/weather_preview_desktop_holder"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp" />
+            android:layout_marginTop="4dp" />
+
+        <TextView
+            android:id="@+id/weather_preview_card_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/weather_widget_label"
+            android:textColor="#FFC9C0F0"
+            android:textSize="13sp"
+            android:textStyle="bold" />
 
         <FrameLayout
             android:id="@+id/weather_preview_card_holder"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp" />
+            android:layout_marginTop="4dp" />
+
+        <TextView
+            android:id="@+id/weather_preview_coast_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/coast_ticket_label"
+            android:textColor="#FFC9C0F0"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <FrameLayout
+            android:id="@+id/weather_preview_coast_holder"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" />
+
+        <TextView
+            android:id="@+id/weather_preview_lime_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/lime_widget_label"
+            android:textColor="#FFC9C0F0"
+            android:textSize="13sp"
+            android:textStyle="bold" />
 
         <FrameLayout
             android:id="@+id/weather_preview_lime_holder"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp" />
+            android:layout_marginTop="4dp" />
+
+        <TextView
+            android:id="@+id/weather_preview_tree_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/tree_clock_label"
+            android:textColor="#FFC9C0F0"
+            android:textSize="13sp"
+            android:textStyle="bold" />
 
         <FrameLayout
             android:id="@+id/weather_preview_tree_holder"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp" />
+            android:layout_marginTop="4dp" />
 
         <LinearLayout
             android:layout_width="match_parent"
