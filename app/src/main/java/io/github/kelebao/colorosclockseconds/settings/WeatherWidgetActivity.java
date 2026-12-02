@@ -5,9 +5,11 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Shader;
@@ -20,6 +22,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.content.res.TypedArray;
 import android.view.View;
 import android.view.Window;
 import android.view.ViewGroup;
@@ -35,6 +38,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
+import io.github.kelebao.colorosclockseconds.ClockSecondsConfig;
 import io.github.kelebao.colorosclockseconds.R;
 import io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider;
 import io.github.kelebao.colorosclockseconds.widget.WeatherClockWidgetProvider;
@@ -295,17 +299,51 @@ public class WeatherWidgetActivity extends Activity {
         bar.setStroke(Math.max(1, Math.round(density)), 0x1AFFFFFF);
         toolbar.setBackground(bar);
 
+        ColorStateList backTint = adaptiveToolbarTint(
+                android.R.attr.colorControlNormal, 0xFF8FE3D2);
+        ColorStateList actionTint = adaptiveToolbarTint(
+                android.R.attr.colorAccent, 0xFF8FE3D2);
+
         back.setBackground(null);
-        back.setColorFilter(0xFF8FE3D2);
+        back.setImageTintList(backTint);
         back.setScaleType(ImageButton.ScaleType.CENTER_INSIDE);
         back.setPadding(12, 12, 12, 12);
 
-        stylePreviewToolbarButton(locate, false, density);
-        stylePreviewToolbarButton(refresh, true, density);
+        stylePreviewToolbarButton(locate, false, density, actionTint);
+        stylePreviewToolbarButton(refresh, true, density, actionTint);
     }
 
-    private void stylePreviewToolbarButton(Button button, boolean emphasized, float density) {
-        button.setTextColor(0xFFECEAFF);
+    /**
+     * vc553：图标/文字上色同时做三件事：① 从主题属性取色，跟随系统深浅主题；
+     * ② 用项目统一 WCAG 校正保证对工具条底色至少 3:1；③ 生成 pressed/disabled/default
+     * 的 ColorStateList，按钮状态变化时自动换色。
+     */
+    private ColorStateList adaptiveToolbarTint(int themeAttr, int fallback) {
+        final int background = 0xFF20203A;
+        TypedArray a = obtainStyledAttributes(new int[]{themeAttr});
+        int base;
+        try {
+            base = a.getColor(0, fallback);
+        } finally {
+            a.recycle();
+        }
+        int normal = ClockSecondsConfig.adaptColorAgainst(base, background, 3.0f);
+        int pressed = ClockSecondsConfig.adaptColorAgainst(base, background, 4.5f);
+        int disabled = Color.argb(0x66, Color.red(normal),
+                Color.green(normal), Color.blue(normal));
+        return new ColorStateList(
+                new int[][]{
+                        new int[]{android.R.attr.state_pressed},
+                        new int[]{-android.R.attr.state_enabled},
+                        new int[]{}
+                },
+                new int[]{pressed, disabled, normal});
+    }
+
+    private void stylePreviewToolbarButton(Button button, boolean emphasized, float density,
+                                           ColorStateList tint) {
+        button.setTextColor(tint);
+        button.setCompoundDrawableTintList(tint);
         button.setTextSize(14f);
         button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         button.setAllCaps(false);
