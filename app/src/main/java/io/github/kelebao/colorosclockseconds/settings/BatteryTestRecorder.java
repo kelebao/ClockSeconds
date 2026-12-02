@@ -35,6 +35,7 @@ public final class BatteryTestRecorder {
     public static final String KEY_SESSION_START_SCREEN_CHECK = "battery_test_session_start_screen_check";
     public static final String KEY_SESSION_START_SNAPSHOT = "battery_test_session_start_snapshot";
     public static final String KEY_SESSION_SCREEN_OFF_SEEN = "battery_test_session_screen_off_seen";
+    public static final String KEY_SESSION_TINT_APPLY_FAILED = "battery_test_session_tint_apply_failed";
     public static final String PHASE_TINTED = "tinted";
     public static final String PHASE_PLAIN = "plain";
     public static final long DEFAULT_IDLE_MINUTES = 30L;
@@ -114,6 +115,7 @@ public final class BatteryTestRecorder {
     public static List<String> standbyInvalidReasons(boolean startPlugged, boolean endPlugged,
                                                       boolean checkedUnplugged, boolean checkedHotspot,
                                                       boolean screenOffSeen, boolean tintAtEnd,
+                                                      boolean tintApplyFailed,
                                                       long onMs, long offMs, long minMs) {
         List<String> invalid = new ArrayList<>();
         if (startPlugged || endPlugged) invalid.add("充电状态不符");
@@ -123,6 +125,7 @@ public final class BatteryTestRecorder {
         if (onMs < minMs) invalid.add("上色段不足计划时长");
         if (offMs < minMs) invalid.add("不上色段不足计划时长");
         if (tintAtEnd) invalid.add("结束时仍处于上色状态");
+        if (tintApplyFailed) invalid.add("上色关闭失败");
         return invalid;
     }
 

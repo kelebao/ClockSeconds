@@ -146,6 +146,7 @@ public final class ModuleSettingsActivity extends Activity {
     private static final String KEY_BATTERY_TEST_SESSION_START_SCREEN_CHECK = BatteryTestRecorder.KEY_SESSION_START_SCREEN_CHECK;
     private static final String KEY_BATTERY_TEST_SESSION_START_SNAPSHOT = BatteryTestRecorder.KEY_SESSION_START_SNAPSHOT;
     private static final String KEY_BATTERY_TEST_SESSION_SCREEN_OFF_SEEN = BatteryTestRecorder.KEY_SESSION_SCREEN_OFF_SEEN;
+    private static final String KEY_BATTERY_TEST_SESSION_TINT_APPLY_FAILED = BatteryTestRecorder.KEY_SESSION_TINT_APPLY_FAILED;
     private static final String PREF_SEEN_INTRO = "seen_intro";
     /** 每次安装后 API 102 升级提示只弹一次的记账键（值为该次安装的 lastUpdateTime）。 */
     private static final String PREF_SEEN_API102_INSTALL = "seen_api102_notice_install_at";
@@ -2557,7 +2558,11 @@ public final class ModuleSettingsActivity extends Activity {
 
     /** 统一快照：充电、电量、温度、亮屏、亮度、当前实际是否上色。 */
     private String batterySnapshot() {
-        return BatteryTestAlarmReceiver.snapshot(this);
+        String snap = BatteryTestAlarmReceiver.snapshot(this);
+        if (snap.contains("interactive=false") && isBatteryTestRunning()) {
+            prefs().edit().putBoolean(KEY_BATTERY_TEST_SESSION_SCREEN_OFF_SEEN, true).apply();
+        }
+        return snap;
     }
 
     private String batteryTestChecks() {
@@ -2616,6 +2621,7 @@ public final class ModuleSettingsActivity extends Activity {
                 .putString(KEY_BATTERY_TEST_SESSION_LOG, header)
                 .putString(KEY_BATTERY_TEST_SESSION_PATH, "")
                 .putBoolean(KEY_BATTERY_TEST_SESSION_SCREEN_OFF_SEEN, false)
+                .putBoolean(KEY_BATTERY_TEST_SESSION_TINT_APPLY_FAILED, false)
                 .putInt(KEY_BATTERY_TEST_SESSION_GUIDE_STEP, -1)
                 .apply();
         appendBatteryTestLog("START", "mode=" + mode + " segment_min=" + minutes
@@ -2625,7 +2631,7 @@ public final class ModuleSettingsActivity extends Activity {
         if (!standby) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         applyBatteryTestPhase(0, false, false, now);
         if (standby) {
-            BatteryTestAlarmReceiver.scheduleStandbySession(this, now, batteryTestSegmentMillis());
+            BatteryTestAlarmReceiver.scheduleNext(this);
         } else {
             BatteryTestAlarmReceiver.cancel(this);
             mBatteryTestHandler.removeCallbacks(mBatteryTestTick);
@@ -2641,6 +2647,7 @@ public final class ModuleSettingsActivity extends Activity {
         long now = dueMs > 0 ? dueMs : System.currentTimeMillis();
         String oldPhase = prefs().getString(KEY_BATTERY_TEST_SESSION_PHASE,
                 BatteryTestRecorder.PHASE_TINTED);
+        if (index == 1 && BatteryTestRecorder.PHASE_PLAIN.equals(oldPhase)) return;
         long oldStart = prefs().getLong(KEY_BATTERY_TEST_SESSION_PHASE_START_MS, now);
         long elapsed = Math.max(0L, now - oldStart);
         long onMs = prefs().getLong(KEY_BATTERY_TEST_SESSION_ON_MS, 0L);
@@ -2661,6 +2668,9 @@ public final class ModuleSettingsActivity extends Activity {
                 + " reconciled=" + reconciled + " " + batterySnapshot());
         applyStatusIconGradientConfig(tint, ok -> {
             boolean actual = ClockSecondsConfig.isStatusIconGradientEnabled(getContentResolver());
+            if (!tint && actual) {
+                prefs().edit().putBoolean(KEY_BATTERY_TEST_SESSION_TINT_APPLY_FAILED, true).apply();
+            }
             appendBatteryTestLog("PHASE_APPLY", "phase=" + phase + " requested=" + (tint ? 1 : 0)
                     + " apply_ok=" + ok + " actual=" + (actual ? 1 : 0));
             refreshBatteryTestSessionUi();
@@ -2704,9 +2714,7 @@ public final class ModuleSettingsActivity extends Activity {
         }
         if (isBatteryTestRunning()) {
             if (isStandbySessionMode()) {
-                BatteryTestAlarmReceiver.scheduleStandbySession(this,
-                        prefs().getLong(KEY_BATTERY_TEST_SESSION_PHASE_START_MS, System.currentTimeMillis()),
-                        batteryTestSegmentMillis());
+                BatteryTestAlarmReceiver.scheduleNext(this);
             }
             mBatteryTestHandler.removeCallbacks(mBatteryTestTick);
             mBatteryTestHandler.postDelayed(mBatteryTestTick, 10_000L);
@@ -2741,13 +2749,14 @@ public final class ModuleSettingsActivity extends Activity {
                 KEY_BATTERY_TEST_SESSION_START_SCREEN_CHECK, false);
         boolean tintAtEnd = ClockSecondsConfig.isStatusIconGradientEnabled(getContentResolver());
         boolean screenOffSeen = prefs().getBoolean(KEY_BATTERY_TEST_SESSION_SCREEN_OFF_SEEN, false);
+        boolean tintApplyFailed = prefs().getBoolean(KEY_BATTERY_TEST_SESSION_TINT_APPLY_FAILED, false);
         boolean standby = isStandbySessionMode();
         long minMs = seg * 80L / 100L;
         List<String> invalid;
         if (standby) {
             invalid = BatteryTestRecorder.standbyInvalidReasons(startPlugged, endPlugged,
                     checkedUnplugged, checkedHotspot, screenOffSeen, tintAtEnd,
-                    onMs, offMs, minMs);
+                    tintApplyFailed, onMs, offMs, minMs);
         } else {
             invalid = new ArrayList<>();
             if (startPlugged || endPlugged) invalid.add("充电状态不符");
@@ -2779,6 +2788,7 @@ public final class ModuleSettingsActivity extends Activity {
         summary.put("start_interactive", String.valueOf(startInteractive));
         summary.put("end_interactive", String.valueOf(endInteractive));
         summary.put("screen_off_seen", String.valueOf(screenOffSeen));
+        summary.put("tint_apply_failed", String.valueOf(tintApplyFailed));
         summary.put("screen_policy", standby ? "standby" : "screen-on");
         summary.put("start_snapshot", prefs().getString(
                 KEY_BATTERY_TEST_SESSION_START_SNAPSHOT, ""));

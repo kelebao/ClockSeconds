@@ -27,16 +27,17 @@ public class BatteryTestRecorderTest {
 
     @Test public void standbyValidityAcceptsScreenOffSession() {
         assertTrue(BatteryTestRecorder.standbyInvalidReasons(
-                false, false, true, true, true, false, 240L, 240L, 200L).isEmpty());
+                false, false, true, true, true, false, false, 240L, 240L, 200L).isEmpty());
     }
 
     @Test public void standbyValidityRejectsMissingScreenOffAndBadConditions() {
         java.util.List<String> reasons = BatteryTestRecorder.standbyInvalidReasons(
-                true, false, true, false, false, true, 100L, 100L, 200L);
+                true, false, true, false, false, true, true, 100L, 100L, 200L);
         assertTrue(reasons.contains("充电状态不符"));
         assertTrue(reasons.contains("未确认关闭个人热点"));
         assertTrue(reasons.contains("未观察到息屏"));
         assertTrue(reasons.contains("结束时仍处于上色状态"));
+        assertTrue(reasons.contains("上色关闭失败"));
         assertTrue(reasons.contains("上色段不足计划时长"));
         assertTrue(reasons.contains("不上色段不足计划时长"));
         assertFalse(reasons.contains("屏幕非亮屏"));

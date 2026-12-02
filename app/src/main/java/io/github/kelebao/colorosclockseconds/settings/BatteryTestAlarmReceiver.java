@@ -35,11 +35,11 @@ public final class BatteryTestAlarmReceiver extends BroadcastReceiver {
 
         if (Intent.ACTION_SCREEN_OFF.equals(action)) {
             sp.edit().putBoolean(BatteryTestRecorder.KEY_SESSION_SCREEN_OFF_SEEN, true).apply();
-            append(sp, "SCREEN_OFF", snapshot(context));
+            append(sp, "SCREEN_OFF", snapshotWithEvidence(context, sp));
             return;
         }
         if (Intent.ACTION_SCREEN_ON.equals(action)) {
-            append(sp, "SCREEN_ON", snapshot(context));
+            append(sp, "SCREEN_ON", snapshotWithEvidence(context, sp));
             return;
         }
         if (!ACTION_PHASE.equals(action)) return;
@@ -55,7 +55,7 @@ public final class BatteryTestAlarmReceiver extends BroadcastReceiver {
         }
         if (step == STEP_SWITCH_TO_PLAIN) {
             switchToPlain(context, sp, due, seg);
-            scheduleAt(context, due + seg, STEP_STOP);
+            scheduleNext(context, sp);
         } else if (step == STEP_STOP) {
             stop(context, sp, due, seg);
         }
@@ -73,21 +73,30 @@ public final class BatteryTestAlarmReceiver extends BroadcastReceiver {
     private static void switchToPlain(Context context, SharedPreferences sp, long due, long seg) {
         String phase = sp.getString(BatteryTestRecorder.KEY_SESSION_PHASE,
                 BatteryTestRecorder.PHASE_TINTED);
-        long onMs = sp.getLong(BatteryTestRecorder.KEY_SESSION_ON_MS, 0L);
+        if (!BatteryTestRecorder.PHASE_TINTED.equals(phase)) {
+            append(sp, "PHASE_SWITCH_SKIPPED", "phase=plain already source=alarm "
+                    + snapshotWithEvidence(context, sp));
+            return;
+        }
+        long onMs = sp.getLong(BatteryTestRecorder.KEY_SESSION_ON_MS, 0L)
+                + seg;
         long offMs = sp.getLong(BatteryTestRecorder.KEY_SESSION_OFF_MS, 0L);
-        if (BatteryTestRecorder.PHASE_TINTED.equals(phase)) onMs += seg;
-        else offMs += seg;
         sp.edit()
                 .putString(BatteryTestRecorder.KEY_SESSION_PHASE, BatteryTestRecorder.PHASE_PLAIN)
                 .putLong(BatteryTestRecorder.KEY_SESSION_PHASE_START_MS, due)
                 .putLong(BatteryTestRecorder.KEY_SESSION_ON_MS, onMs)
                 .putLong(BatteryTestRecorder.KEY_SESSION_OFF_MS, offMs)
                 .apply();
+        String snap = snapshotWithEvidence(context, sp);
         applyTint(context, false);
+        boolean actual = isTintOn(context);
+        if (actual) {
+            sp.edit().putBoolean(BatteryTestRecorder.KEY_SESSION_TINT_APPLY_FAILED, true).apply();
+        }
         append(sp, "PHASE_SWITCH", "phase=" + BatteryTestRecorder.PHASE_PLAIN
-                + " auto=true reconciled=false source=alarm " + snapshot(context));
+                + " auto=true reconciled=false source=alarm " + snap);
         append(sp, "PHASE_APPLY", "phase=" + BatteryTestRecorder.PHASE_PLAIN
-                + " requested=0 actual=" + (isTintOn(context) ? 1 : 0));
+                + " requested=0 actual=" + (actual ? 1 : 0));
     }
 
     private static void stop(Context context, SharedPreferences sp, long due, long seg) {
@@ -99,9 +108,11 @@ public final class BatteryTestAlarmReceiver extends BroadcastReceiver {
         else offMs += seg;
         applyTint(context, false);
 
+        String endSnapshot = snapshotWithEvidence(context, sp);
         boolean startPlugged = sp.getBoolean(BatteryTestRecorder.KEY_SESSION_START_PLUGGED, false);
         boolean endPlugged = plugged(context) > 0;
         boolean screenOffSeen = sp.getBoolean(BatteryTestRecorder.KEY_SESSION_SCREEN_OFF_SEEN, false);
+        boolean tintApplyFailed = sp.getBoolean(BatteryTestRecorder.KEY_SESSION_TINT_APPLY_FAILED, false);
         boolean checkedUnplugged = sp.getBoolean(
                 BatteryTestRecorder.KEY_SESSION_START_UNPLUGGED_CHECK, false);
         boolean checkedHotspot = sp.getBoolean(
@@ -111,8 +122,7 @@ public final class BatteryTestAlarmReceiver extends BroadcastReceiver {
         long minMs = seg * 80L / 100L;
         java.util.List<String> invalid = BatteryTestRecorder.standbyInvalidReasons(
                 startPlugged, endPlugged, checkedUnplugged, checkedHotspot,
-                screenOffSeen, tintAtEnd, onMs, offMs, minMs);
-        String endSnapshot = snapshot(context);
+                screenOffSeen, tintAtEnd, tintApplyFailed, onMs, offMs, minMs);
         append(sp, "END", "reason=auto_complete source=alarm " + endSnapshot
                 + " total_ms=" + (due - startMs) + " on_ms=" + onMs + " off_ms=" + offMs
                 + " tint_at_end=" + (tintAtEnd ? 1 : 0));
@@ -129,6 +139,7 @@ public final class BatteryTestAlarmReceiver extends BroadcastReceiver {
         summary.put("start_plugged", String.valueOf(startPlugged));
         summary.put("end_plugged", String.valueOf(endPlugged));
         summary.put("screen_off_seen", String.valueOf(screenOffSeen));
+        summary.put("tint_apply_failed", String.valueOf(tintApplyFailed));
         summary.put("start_snapshot", sp.getString(
                 BatteryTestRecorder.KEY_SESSION_START_SNAPSHOT, ""));
         summary.put("end_snapshot", endSnapshot);
@@ -164,6 +175,7 @@ public final class BatteryTestAlarmReceiver extends BroadcastReceiver {
             Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_STATUS_ICON_GRADIENT)
                     .putExtra(ClockSecondsConfig.EXTRA_ENABLED, value);
             intent.setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE);
+            intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
             context.sendBroadcast(intent);
         } catch (Throwable ignored) {
         }
@@ -207,6 +219,14 @@ public final class BatteryTestAlarmReceiver extends BroadcastReceiver {
                 + " tint=" + (isTintOn(context) ? 1 : 0);
     }
 
+    private static String snapshotWithEvidence(Context context, SharedPreferences sp) {
+        String snap = snapshot(context);
+        if (snap.contains("interactive=false")) {
+            sp.edit().putBoolean(BatteryTestRecorder.KEY_SESSION_SCREEN_OFF_SEEN, true).apply();
+        }
+        return snap;
+    }
+
     private static void append(SharedPreferences sp, String event, String detail) {
         String old = sp.getString(BatteryTestRecorder.KEY_SESSION_LOG, "");
         sp.edit().putString(BatteryTestRecorder.KEY_SESSION_LOG,
@@ -228,9 +248,28 @@ public final class BatteryTestAlarmReceiver extends BroadcastReceiver {
         }
     }
 
+    public static void scheduleNext(Context context) {
+        scheduleNext(context, context.getSharedPreferences(
+                BatteryTestRecorder.PREFS_NAME, Context.MODE_PRIVATE));
+    }
+
+    public static void scheduleNext(Context context, SharedPreferences sp) {
+        cancel(context);
+        String phase = sp.getString(BatteryTestRecorder.KEY_SESSION_PHASE,
+                BatteryTestRecorder.PHASE_TINTED);
+        long phaseStart = sp.getLong(BatteryTestRecorder.KEY_SESSION_PHASE_START_MS,
+                System.currentTimeMillis());
+        long seg = segmentMillis(sp);
+        if (BatteryTestRecorder.PHASE_TINTED.equals(phase)) {
+            scheduleAt(context, phaseStart + seg, STEP_SWITCH_TO_PLAIN);
+        } else {
+            scheduleAt(context, phaseStart + seg, STEP_STOP);
+        }
+    }
+
     public static void scheduleStandbySession(Context context, long startMs, long segmentMs) {
+        cancel(context);
         scheduleAt(context, startMs + segmentMs, STEP_SWITCH_TO_PLAIN);
-        scheduleAt(context, startMs + segmentMs * 2L, STEP_STOP);
     }
 
     public static void cancel(Context context) {
