@@ -14,9 +14,8 @@ public class ClockSecondsConfigTest {
 
     @Test
     public void markLayout_defaultFillsFixedSlot() {
-        // vc557：开启时间后缀时，ColorOS 固定槽位会让“周几”右侧留大片空白；
-        // 默认必须用短日期填满槽位，老用户无需写入 Secure 键即可受益。
-        assertEquals(ClockSecondsConfig.MARK_LAYOUT_FILL,
+        // vc558：日期填充被用户否决（挤占状态栏图标空间），默认回到经典空格样式。
+        assertEquals(ClockSecondsConfig.MARK_LAYOUT_CLASSIC,
                 ClockSecondsConfig.getMarkLayout(null));
     }
 

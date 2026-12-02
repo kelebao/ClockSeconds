@@ -823,20 +823,19 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
     /** 后缀模式存储键。 */
     public static final String MARK_MODE_KEY = "coloros_clock_seconds_mark_mode";
 
-    /** 时间后缀排版：0=旧版普通空格，1=固定槽位内右贴后缀，2=追加短日期填满槽位（默认）。 */
+    /** 时间后缀排版：0=旧版普通空格（默认），1=固定槽位内右贴后缀（实验性，本 ROM 实测不改变后缀位置）。 */
     public static final String MARK_LAYOUT_KEY = "coloros_clock_seconds_mark_layout";
 
     public static final int MARK_LAYOUT_CLASSIC = 0;
     public static final int MARK_LAYOUT_RIGHT = 1;
-    public static final int MARK_LAYOUT_FILL = 2;
 
-    /** 读取后缀排版模式；默认短日期填充，兼容尚未写入该键的老用户。 */
+    /** 读取后缀排版模式；默认经典空格——vc557 的日期填充被用户否决（挤占图标空间），vc558 回退。 */
     public static int getMarkLayout(ContentResolver resolver) {
         try {
-            return resolver == null ? MARK_LAYOUT_FILL
-                    : Settings.Secure.getInt(resolver, MARK_LAYOUT_KEY, MARK_LAYOUT_FILL);
+            return resolver == null ? MARK_LAYOUT_CLASSIC
+                    : Settings.Secure.getInt(resolver, MARK_LAYOUT_KEY, MARK_LAYOUT_CLASSIC);
         } catch (Throwable t) {
-            return MARK_LAYOUT_FILL;
+            return MARK_LAYOUT_CLASSIC;
         }
     }
 

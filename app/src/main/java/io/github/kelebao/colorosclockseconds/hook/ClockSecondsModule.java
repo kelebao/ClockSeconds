@@ -165,11 +165,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile boolean sMarkLoaded;
     private static volatile boolean sMarkOn;
     private static volatile int sMarkMode = ClockSecondsConfig.MARK_MODE_PERIOD;
-    private static volatile int sMarkLayout = ClockSecondsConfig.MARK_LAYOUT_FILL;
+    private static volatile int sMarkLayout = ClockSecondsConfig.MARK_LAYOUT_CLASSIC;
     private static volatile String[] sMarkPeriods =
             ClockSecondsConfig.MARK_PERIODS_FALLBACK.split(",");
-    private static volatile String sFillDateKey = "";
-    private static volatile String sFillDateText = "";
     /** 无上色目标时复用的空数组（避免每帧分配）。 */
     private static final int[] NO_STARTS = new int[0];
 
@@ -1433,18 +1431,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         String text;
         if (suffix.isEmpty()) {
             text = timeText;
+        } else if (!dateClock && !qs
+                && sMarkLayout == ClockSecondsConfig.MARK_LAYOUT_RIGHT) {
+            // 槽位内右贴：时间与后缀之间放零绘制垫片（vc556，视觉上把空白移进时间与后缀之间）。
+            gapStart = timeEnd;
+            markStart = timeEnd + 1;
+            text = timeText + "\uE000" + suffix;
         } else {
-            boolean useRightGap = !dateClock && !qs
-                    && sMarkLayout == ClockSecondsConfig.MARK_LAYOUT_RIGHT;
-            if (useRightGap) {
-                gapStart = timeEnd;
-                markStart = timeEnd + 1;
-                text = timeText + "\uE000" + suffix;
-            } else {
-                // 旧版：前导空格与后缀一起缩到 0.62，保持历史观感。
-                markStart = timeEnd;
-                text = timeText + " " + suffix;
-            }
+            // 旧版：前导空格与后缀一起缩到 0.62，保持历史观感。
+            markStart = timeEnd;
+            text = timeText + " " + suffix;
         }
         if (!text.endsWith("\u200B")) {
             text = text + "\u200B";
@@ -4457,27 +4453,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         } catch (Throwable ignored) {
             // 取不到就不显示后缀（宁可不显示，也不能让每秒渲染路径抛异常）
         }
-        if (!label.isEmpty() && sMarkLayout == ClockSecondsConfig.MARK_LAYOUT_FILL) {
-            String date = fillDateText(Calendar.getInstance());
-            if (!date.isEmpty()) {
-                label = label + " · " + date;
-            }
-        }
         return label.isEmpty() ? "" : " " + label;
-    }
-
-    /** vc556：按天缓存的短日期，给后缀填充固定槽位用；每秒路径不重新格式化。 */
-    private static String fillDateText(Calendar cal) {
-        String key = cal.get(Calendar.YEAR) + "-" + cal.get(Calendar.MONTH)
-                + "-" + cal.get(Calendar.DAY_OF_MONTH);
-        if (key.equals(sFillDateKey)) {
-            return sFillDateText;
-        }
-        String text = String.format(Locale.US, "%02d/%02d",
-                cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH));
-        sFillDateKey = key;
-        sFillDateText = text;
-        return text;
     }
 
     /** 在时间文本后面追加后缀（关闭时原样返回）。 */
@@ -4486,7 +4462,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return suffix.isEmpty() ? timeText.toString() : timeText + suffix;
     }
 
-    /** 在固定槽位内给后缀前的零绘制 Span 计算宽度；布局未完成或异常时退回 0。 */
+    /** 给右贴模式的零绘制 Span 计算宽度（按槽位余量）；布局未完成或异常时退回 0。 */
     private static void applySuffixGap(TextView view, SpannableStringBuilder sb,
             int gapStart, int markStart) {
         if (view == null || sb == null || gapStart < 0 || markStart <= gapStart + 1) {
