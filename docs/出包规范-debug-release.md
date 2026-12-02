@@ -13,12 +13,16 @@
 | release / 正式精简 | API102 / modern | `io.github.kelebao.colorosclockseconds.modern` | versionName 不带 `-test.clockprobe` | 全部关闭 |
 | release / 正式精简 | legacy | `io.github.kelebao.colorosclockseconds` | versionName 不带 `-test.clockprobe` | 全部关闭 |
 
-推荐命名示例（`<vc>` 为 versionCode，`<代号>` 为该版功能代号）：
+交付文件名必须同时带 versionCode 和 versionName（2026-12-03 用户明确要求；禁止再用 `app-modern-debug.apk` 这类没有版本号的通用文件名）。统一格式 `ClockSeconds-vc<versionCode>-<versionName>-test-<flavor>.apk`（debug）与 `ClockSeconds-vc<versionCode>-<versionName>-<flavor>.apk`（release），交付目录为 `dist/vc<versionCode>/`。
 
-- `ClockSeconds-vc<vc>-<代号>-test-api102.apk`
-- `ClockSeconds-vc<vc>-<代号>-test-legacy.apk`
-- `ClockSeconds-vc<vc>-<代号>-api102.apk`
-- `ClockSeconds-vc<vc>-<代号>-legacy.apk`
+以 vc558 / 1.3.94-suffix-classic 为例，四个交付包必须是：
+
+- `dist/vc558/ClockSeconds-vc558-1.3.94-suffix-classic-test-api102.apk`
+- `dist/vc558/ClockSeconds-vc558-1.3.94-suffix-classic-test-legacy.apk`
+- `dist/vc558/ClockSeconds-vc558-1.3.94-suffix-classic-api102.apk`
+- `dist/vc558/ClockSeconds-vc558-1.3.94-suffix-classic-legacy.apk`
+
+Gradle 原始输出仍为 `app-<flavor>-<buildType>.apk`，由交付步骤复制成上述带版本号的名字；门禁脚本按原始路径校验，不受复制件影响。
 
 两套包必须基于同一个 versionCode 和同一个基础 versionName；debug 只多 `-test.clockprobe` 后缀。交付时两套都要 present / 说明，不能只给 release 或只给 debug。
 

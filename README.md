@@ -149,6 +149,9 @@ export RELEASE_KEY_PASSWORD=...
 # 四包门禁：构建、四变体单测、i18n、四个 APK 的 versionCode/versionName 与证书指纹校验；不安装设备。
 bash tools/verify_four_packages.sh 558 1.3.94-suffix-classic
 
+# 交付包复制到 dist/vc558/，文件名必须同时带 versionCode 与 versionName：
+# ClockSeconds-vc558-1.3.94-suffix-classic-test-api102.apk / -test-legacy.apk / -api102.apk / -legacy.apk
+
 # 发布脚本仅接受显式 tag/APK/body，且必须先 --dry-run 验证 APK 版本与签名：
 python tools/create_release.py --tag 558-1.3.94-suffix-classic \
   --apk app/build/outputs/apk/modern/release/app-modern-release.apk \
