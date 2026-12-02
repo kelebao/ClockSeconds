@@ -47,26 +47,6 @@
     <string name="settings_sync_requested">Авточас увімкнено — синхронізація скоро відбудеться</string>
     <string name="settings_preview_hint">Підказка: торкніться часу в рядку стану (зверху зліва), щоб показати/сховати секунди</string>
     <string name="tile_label">Показувати секунди</string>
-    <string name="settings_rule_title">Назва годинника</string>
-    <string name="settings_rule_sum">Якщо годинник не визначається, введіть ім\'я ресурсу</string>
-    <string name="settings_rule_set">Налаштувати</string>
-    <string name="settings_rule_msg">Якщо годинник у смужці стану не визначається на іншому пристрої, введіть ім\'я ресурсу (напр. clock). Порожньо — вбудовані правила. Після зміни перезапустіть SystemUI.</string>
-    <string name="settings_rule_apply">Застосувати</string>
-    <string name="settings_rule_reset">Скинути</string>
-    <string name="settings_rule_applied">Правило збережено. Перезапустіть SystemUI.</string>
-    <string name="settings_rule_detect">Автовизначення</string>
-    <string name="settings_rule_detecting">Визначення годинника у смужці стану…</string>
-    <string name="settings_rule_detected">Визначено: %1$s</string>
-    <string name="settings_rule_detect_fail">Годинник не знайдено. Спочатку торкніться годинника у смужці стану або перезапустіть SystemUI і спробуйте знову.</string>
-    <string name="settings_rule_current">Поточний: %1$s</string>
-    <string name="settings_rule_builtin">вбудовані</string>
-    <string name="settings_rule_detected_builtin">Годинник у смужці стану розпізнано. Вбудовані правила активні — додаткове налаштування не потрібне.</string>
-    <string name="settings_rule_detected_custom">Годинник у смужці стану розпізнано. Налаштування збережено. Перезапустіть SystemUI для застосування.</string>
-    <string name="settings_rule_dialog_desc">Не знаєте? Натисніть «Автовизначення» нижче — готово одним дотиком. Можна також ввести ім’я ресурсу віджета часу (порожньо = вбудовані правила).</string>
-    <string name="settings_rule_or_manual">Або введіть ім’я ресурсу віджета часу вручну</string>
-    <string name="settings_rule_confirm_title">Ім’я може бути недійсним</string>
-    <string name="settings_rule_confirm_msg">«%1$s» не схоже на ім’я ресурсу віджета часу (зазвичай містить clock або time) і може не працювати. Спочатку спробуйте «Автовизначення». Все одно зберегти?</string>
-    <string name="settings_rule_confirm_save">Все одно зберегти</string>
     <string name="launcher_label">Годинник</string>
     <string name="settings_about_guide">Посібник</string>
     <string name="settings_about_guide_sum">Як користуватися і FAQ</string>
@@ -236,7 +216,6 @@
     <string name="weather_widget_next24">Next 24 hours</string>
     <string name="weather_widget_pm25">Current weather · PM2.5 μg/m³</string>
     <string name="weather_widget_updated">Updated %1$s</string>
-    <string name="weather_preview_title">Widget preview</string>
     <string name="weather_preview_refresh">Refresh weather</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
     <string name="settings_widget_preview">Preview</string>

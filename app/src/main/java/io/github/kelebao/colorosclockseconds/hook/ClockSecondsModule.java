@@ -126,8 +126,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     /** 渐变开关缓存（与六位颜色同批重读，避免每秒额外 binder）。 */
     private static volatile boolean sGradientOn;
-    /** vc448：状态栏时间加粗开关缓存（默认开，与颜色同批重读）。 */
-    private static volatile boolean sClockBoldOn = true;
+    /** vc550：状态栏时间加粗开关缓存（默认关，与颜色同批重读）。 */
+    private static volatile boolean sClockBoldOn = false;
     /** 渐变端点色缓存（{@code GRADIENT_COLOR_AUTO} = 跟随首位 / 末位数字）。 */
     private static volatile int sGradientStart = ClockSecondsConfig.GRADIENT_COLOR_AUTO;
     private static volatile int sGradientEnd = ClockSecondsConfig.GRADIENT_COLOR_AUTO;
@@ -390,10 +390,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** 浮窗背景板底色（深色半透明，配合窗口级模糊即毛玻璃效果）。 */
     private static final int FLOAT_BG_BASE = 0x8C111118;
 
-    /** 自定义状态栏时钟识别名（设置页填写，空 = 内置规则）；广播更新。 */
-    private static volatile String sCustomRule = "";
-    private static volatile boolean sCustomRuleLoaded;
-
     /** 模块自保护：hook 抛异常计数；短时间过量则自动停用本模块逻辑，避免把 SystemUI 拖崩触发安全模式。 */
     private static final long SELF_PROTECT_WINDOW_MS = 60_000L;
     private static final int SELF_PROTECT_MAX_ERRORS = 60;
@@ -415,9 +411,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             Collections.synchronizedSet(new HashSet<>());
 
     /**
-     * 自动检测用的候选时钟视图池（弱引用，避免内存泄漏）。
+     * 候选时钟视图池（弱引用，避免内存泄漏）。
      * 任何正在显示 {@code HH:mm} 时间格式、且不在排除名单里的 TextView 都会被记录，
-     * 供 {@link #detectClockName()} 在收到检测广播时从中挑出最像状态栏时钟的那个。
+     * 供诊断候选清单发布使用。
      */
     private static final java.util.List<WeakReference<TextView>> sClockCandidates =
             new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -2204,7 +2200,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             root.put("sdk", Build.VERSION.SDK_INT);
             root.put("xiaomi", isXiaomiDevice());
             root.put("oplus", isOplusDevice());
-            root.put("customRule", sCustomRule);
             root.put("qsClockOn", sQsClockOn);
             root.put("markOn", sMarkOn);
             root.put("gradientOn", sGradientOn);
@@ -2225,7 +2220,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     int w = v.getWidth(), h = v.getHeight();
                     boolean attached = v.isAttachedToWindow();
                     boolean laid = w > 0 && h > 0;
-                    boolean sb = isStatusBarClockBuiltin(v);
+                    boolean sb = isStatusBarClock(v);
                     boolean en = isClockEnabled(v);
                     boolean conf;
                     synchronized (CONFIGURED) {
@@ -2292,8 +2287,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     } catch (Throwable ignored) {
                         // 诊断字段不能影响候选枚举
                     }
-                    o.put("customMatch", !sCustomRule.isEmpty()
-                            && resourceName(v).contains(sCustomRule));
                     arr.put(o);
                     if (sb && laid) {
                         statusBarCount++;
@@ -3487,14 +3480,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             mirrorNativeSeconds(context.getContentResolver(), sSecondsEnabled);
             // 任务窗口决定「此刻到底显不显秒」，状态加载时一并算出来。
             reloadTasks(context);
-            if (!sCustomRuleLoaded) {
-                sCustomRule = ClockSecondsConfig.getClockRule(context.getContentResolver());
-                sCustomRuleLoaded = true;
-            }
             sStateLoaded = true;
             if (BuildConfig.DEBUG) {
-                XposedBridge.log(LOG_PREFIX + "STATE loaded enabled=" + sSecondsEnabled
-                        + " rule=" + sCustomRule);
+                XposedBridge.log(LOG_PREFIX + "STATE loaded enabled=" + sSecondsEnabled);
             }
         } catch (Throwable ignored) {
             // 读不到就保守保持默认（开启），下次再试
@@ -5802,7 +5790,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     // 时钟识别
     // ==================================================================
 
-    /** 判断该 TextView 是否为「状态栏左上角时钟」（目标控件）：内置规则命中，或命中用户自定义识别名。 */
+    /** 判断该 TextView 是否为「状态栏左上角时钟」（目标控件）：仅内置规则。 */
     private static boolean isStatusBarClock(TextView view) {
         if (view == null) {
             return false;
@@ -5820,26 +5808,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         } catch (Throwable ignored) {
             // 分类失败时退回旧规则
         }
-        return matchesCustomClockRule(view);
+        return false;
     }
 
-    /** 用户自定义识别名兜底（仅状态栏、非面板/锁屏/通知行）。 */
-    private static boolean matchesCustomClockRule(TextView view) {
-        if (sCustomRule.isEmpty() || isInsideShade(view) || isInsideKeyguard(view)
-                || isInsideNotificationRow(view)) {
-            return false;
-        }
-        int id = view.getId();
-        if (id == View.NO_ID || id == 0) {
-            return false;
-        }
-        String name = resourceName(view);
-        if (name.isEmpty()) {
-            return false;
-        }
-        String className = view.getClass().getName().toLowerCase(Locale.ROOT);
-        return !isClockNameExcluded(name, className) && name.contains(sCustomRule);
-    }
     /**
      * 仅按内置规则判断（不依赖用户自定义识别名）。
      * 用于自动检测区分「内置已识别」与「内置未命中、需自定义」。
@@ -6156,7 +6127,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     /**
      * 自动检测：记录一个候选时钟视图。仅当文本当前显示「数字:数字」时间格式、
-     * 且资源名/类名不在排除名单里才收录，供 {@link #detectClockName()} 扫描。
+     * 且资源名/类名不在排除名单里才收录，供诊断候选清单发布使用。
      */
     private static void recordCandidate(TextView view) {
         try {
@@ -6282,69 +6253,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 return "shade-time-large:" + name + "|" + cls;
             }
         } catch (Throwable ignored) {
-        }
-        return "";
-    }
-
-    /**
-     * 自动检测状态栏时钟识别名：扫描候选池，挑出最像状态栏时钟的 TextView，
-     * 返回其资源 entry 名（空串表示未检测到 / 命中内置规则无需自定义）。
-     */
-    private static String detectClockName() {
-        TextView best = null;
-        int bestScore = 0;
-        boolean bestShowsClock = false;
-        for (WeakReference<TextView> ref : sClockCandidates) {
-            TextView v = ref.get();
-            if (v == null) {
-                continue;
-            }
-            String name = resourceName(v);
-            if (name.isEmpty()) {
-                continue;
-            }
-            String className = v.getClass().getName().toLowerCase(Locale.ROOT);
-            if (isClockNameExcluded(name, className)) {
-                continue;
-            }
-            int score = 0;
-            boolean showsClock = false;
-            CharSequence txt = v.getText();
-            String text = txt == null ? "" : txt.toString();
-            if (text.matches("^\\s*\\d{1,2}[:：]\\d{2}\\s*$")) {
-                showsClock = true;
-                score += 1;
-            }
-            if (name.equals("clock")) {
-                score += 3;
-            } else {
-                if (name.contains("clock")) score += 3;
-                if (name.contains("status")) score += 2;
-                if (name.contains("time")) score += 1;
-            }
-            // 偏好当前正显示时间的候选；分数相同时优先 showsClock。
-            if (score > bestScore || (score == bestScore && showsClock && !bestShowsClock)) {
-                best = v;
-                bestScore = score;
-                bestShowsClock = showsClock;
-            }
-        }
-        if (best == null || bestScore <= 0) {
-            return "";
-        }
-        return resourceName(best);
-    }
-
-    /**
-     * 返回首个被「内置规则」识别的候选时钟资源名（空串 = 内置规则未命中任何候选）。
-     * 自动检测据此判断是否需要写入自定义识别名。
-     */
-    private static String findBuiltinClockName() {
-        for (WeakReference<TextView> ref : sClockCandidates) {
-            TextView v = ref.get();
-            if (v != null && isStatusBarClockBuiltin(v)) {
-                return resourceName(v);
-            }
         }
         return "";
     }
@@ -6483,9 +6391,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         filter.addAction(ClockSecondsConfig.ACTION_SET_TOAST_TEXT);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_GESTURE);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_ENABLED);
-                filter.addAction(ClockSecondsConfig.ACTION_SET_CLOCK_RULE);
-                filter.addAction(ClockSecondsConfig.ACTION_DETECT_CLOCK);
-                // vc363：时钟探测（测试）动作只留在测试包；自动检测保持正式可用。
+                // vc363：时钟探测（测试）动作只留在测试包。
                 if (BuildConfig.ENABLE_DIAGNOSTICS) {
                     filter.addAction(ClockSecondsConfig.ACTION_REFRESH_CLOCK_LIST);
                 }
@@ -6758,62 +6664,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                         ClockSecondsConfig.EXTRA_ENABLED,
                                         (ClockSecondsConfig.isEnabled(cr) ? 0 : 1)) == 1;
                                 applyEnabledState(cr, enabled);
-                            } else if (ClockSecondsConfig.ACTION_SET_CLOCK_RULE.equals(action)) {
-                                // 自定义状态栏时钟识别名（其它厂商机型）。
-                                String rule = intent.getStringExtra(ClockSecondsConfig.EXTRA_RULE);
-                                sCustomRule = (rule == null ? "" : rule.trim());
-                                ClockSecondsConfig.setClockRule(cr, sCustomRule);
-                            } else if (ClockSecondsConfig.ACTION_DETECT_CLOCK.equals(action)) {
-                                // 自动检测状态栏时钟识别名。
-                                String builtinName = findBuiltinClockName();
-                                String reported;
-                                if (!builtinName.isEmpty()) {
-                                    // 内置规则已识别到时钟：保持「内置规则」（清空自定义名）。
-                                    // 关键：不要额外写入自定义名，否则下拉面板里的 QS 时钟也会同时命中，
-                                    // 导致最后配置的视图覆盖 sClockRect（其位置在折叠时不可见），
-                                    // 状态栏的点击/长按判定随之失效。
-                                    sCustomRule = "";
-                                    ClockSecondsConfig.setClockRule(cr, "");
-                                    refreshClockNow();
-                                    reported = builtinName;
-                                } else {
-                                    // 内置规则未命中（其它厂商机型）：把最佳候选的资源名写入自定义识别名。
-                                    String best = detectClockName();
-                                    sCustomRule = best; // 立即生效，无需重启
-                                    ClockSecondsConfig.setClockRule(cr, best);
-                                    // 让新规则命中的时钟立即接管（正常也会在下一次 setText 自动配置）。
-                                    if (secondsOn()) {
-                                        for (WeakReference<TextView> ref : sClockCandidates) {
-                                            TextView v = ref.get();
-                                            if (v != null && isStatusBarClock(v)
-                                                    && isClockEnabled(v)
-                                                    && !CONFIGURED.contains(v)) {
-                                                configureClockView(v);
-                                                // 同样要装秒表，否则只写一次秒、不继续跳动。
-                                                installTicker(v);
-                                                refreshClock(v);
-                                            }
-                                        }
-                                    }
-                                    refreshClockNow();
-                                    reported = best;
-                                }
-                                // 回传结果给设置页。
-                                try {
-                                    Intent res = new Intent(
-                                            ClockSecondsConfig.ACTION_DETECT_CLOCK_RESULT);
-                                    res.setPackage(ClockSecondsConfig.MODULE_PACKAGE);
-                                    res.putExtra(ClockSecondsConfig.EXTRA_DETECTED_RULE, reported);
-                                    res.putExtra(ClockSecondsConfig.EXTRA_DETECTED_BUILTIN,
-                                            !builtinName.isEmpty());
-                                    ctx.sendBroadcast(res);
-                                } catch (Throwable ignored) {
-                                    // 回传失败不影响已写入的规则
-                                }
-                                if (BuildConfig.DEBUG) {
-                                    XposedBridge.log(LOG_PREFIX + "DETECT builtin=" + builtinName
-                                            + " reported=" + reported);
-                                }
                             } else if (BuildConfig.ENABLE_DIAGNOSTICS
                                     && ClockSecondsConfig.ACTION_REFRESH_CLOCK_LIST.equals(action)) {
                                 // 测试卡片「刷新列表」：强制重发候选清单（忽略节流），让设置页拿到最新候选。

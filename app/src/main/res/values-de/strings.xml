@@ -47,26 +47,6 @@ Quellcode dieses Moduls: MIT © kelebao</string>
     <string name="settings_sync_requested">Automatische Zeit aktiviert — wird gleich abgeglichen</string>
     <string name="settings_preview_hint">Tipp: Tippe auf die Statusleistenuhr (oben links), um Sekunden ein-/auszublenden</string>
     <string name="tile_label">Sekunden anzeigen</string>
-    <string name="settings_rule_title">Statusleisten-Uhrname</string>
-    <string name="settings_rule_sum">Falls die Uhr auf anderen Geräten nicht erkannt wird, Ressourcennamen eingeben</string>
-    <string name="settings_rule_set">Einstellen</string>
-    <string name="settings_rule_msg">Wird die Uhr auf anderen Geräten nicht erkannt, gib den Ressourcennamen (z. B. clock) ein. Leer = eingebaute Regeln. Danach SystemUI neu starten.</string>
-    <string name="settings_rule_apply">Anwenden</string>
-    <string name="settings_rule_reset">Zurücksetzen</string>
-    <string name="settings_rule_applied">Regel gespeichert. SystemUI neu starten.</string>
-    <string name="settings_rule_detect">Automatisch erkennen</string>
-    <string name="settings_rule_detecting">Statusleisten-Uhr wird erkannt…</string>
-    <string name="settings_rule_detected">Erkannt: %1$s</string>
-    <string name="settings_rule_detect_fail">Keine Uhr gefunden. Tippe zuerst auf die Uhr in der Statusleiste oder starte SystemUI neu und versuche es erneut.</string>
-    <string name="settings_rule_current">Aktuell: %1$s</string>
-    <string name="settings_rule_builtin">eingebaut</string>
-    <string name="settings_rule_detected_builtin">Statusleisten-Uhr erkannt. Eingebaute Regeln aktiv — keine zusätzliche Einrichtung nötig.</string>
-    <string name="settings_rule_detected_custom">Statusleisten-Uhr erkannt. Konfiguration gespeichert. SystemUI neu starten, um anzuwenden.</string>
-    <string name="settings_rule_dialog_desc">Unsicher? Tippe unten auf „Automatisch erkennen“ — in einem Tipp erledigt. Du kannst auch den Ressourcennamen des Zeit-Widgets eingeben (leer = eingebaute Regeln).</string>
-    <string name="settings_rule_or_manual">Oder Ressourcennamen des Zeit-Widgets manuell eingeben</string>
-    <string name="settings_rule_confirm_title">Name möglicherweise ungültig</string>
-    <string name="settings_rule_confirm_msg">„%1$s“ sieht nicht wie der Ressourcenname eines Zeit-Widgets aus (enthält meist clock oder time) und funktioniert evtl. nicht. Versuche zuerst „Automatisch erkennen“. Trotzdem speichern?</string>
-    <string name="settings_rule_confirm_save">Trotzdem speichern</string>
     <string name="launcher_label">Uhr</string>
     <string name="settings_about_guide">Anleitung</string>
     <string name="settings_about_guide_sum">Anleitung und FAQ</string>
@@ -236,7 +216,6 @@ Quellcode dieses Moduls: MIT © kelebao</string>
     <string name="weather_widget_next24">Next 24 hours</string>
     <string name="weather_widget_pm25">Current weather · PM2.5 μg/m³</string>
     <string name="weather_widget_updated">Updated %1$s</string>
-    <string name="weather_preview_title">Widget preview</string>
     <string name="weather_preview_refresh">Refresh weather</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
     <string name="settings_widget_preview">Preview</string>

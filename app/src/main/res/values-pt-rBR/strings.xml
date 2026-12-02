@@ -47,26 +47,6 @@ Código-fonte deste módulo: MIT © kelebao</string>
     <string name="settings_sync_requested">Hora automática ativada — sincroniza em instantes</string>
     <string name="settings_preview_hint">Dica: toque na hora da barra de status (canto superior esquerdo) para mostrar/ocultar segundos</string>
     <string name="tile_label">Mostrar segundos</string>
-    <string name="settings_rule_title">Nome do relógio</string>
-    <string name="settings_rule_sum">Se o relógio não for detectado, digite o nome do recurso</string>
-    <string name="settings_rule_set">Configurar</string>
-    <string name="settings_rule_msg">Se o relógio da barra de estado não for detectado em outros dispositivos, digite o nome do recurso (ex. clock). Vazio = regras internas. Reinicie o SystemUI depois.</string>
-    <string name="settings_rule_apply">Aplicar</string>
-    <string name="settings_rule_reset">Redefinir</string>
-    <string name="settings_rule_applied">Regra salva. Reinicie o SystemUI.</string>
-    <string name="settings_rule_detect">Detectar automaticamente</string>
-    <string name="settings_rule_detecting">Detectando o relógio da barra de estado…</string>
-    <string name="settings_rule_detected">Detectado: %1$s</string>
-    <string name="settings_rule_detect_fail">Relógio não encontrado. Toque primeiro no relógio da barra de estado ou reinicie o SystemUI e tente novamente.</string>
-    <string name="settings_rule_current">Atual: %1$s</string>
-    <string name="settings_rule_builtin">interno</string>
-    <string name="settings_rule_detected_builtin">Relógio da barra de estado reconhecido. Regras internas ativas — não é necessária configuração adicional.</string>
-    <string name="settings_rule_detected_custom">Relógio da barra de estado reconhecido. Configuração salva. Reinicie o SystemUI para aplicar.</string>
-    <string name="settings_rule_dialog_desc">Não sabe? Toque em “Detectar automaticamente” abaixo e pronto. Você também pode digitar o nome do recurso do widget de hora (vazio = regras internas).</string>
-    <string name="settings_rule_or_manual">Ou digite manualmente o nome do recurso do widget de hora</string>
-    <string name="settings_rule_confirm_title">O nome pode ser inválido</string>
-    <string name="settings_rule_confirm_msg">“%1$s” não parece o nome de recurso de um widget de hora (geralmente contém clock ou time) e pode não funcionar. Tente “Detectar automaticamente” primeiro. Salvar mesmo assim?</string>
-    <string name="settings_rule_confirm_save">Salvar mesmo assim</string>
     <string name="launcher_label">Relógio</string>
     <string name="settings_about_guide">Guia de uso</string>
     <string name="settings_about_guide_sum">Como usar e perguntas frequentes</string>
@@ -236,7 +216,6 @@ Código-fonte deste módulo: MIT © kelebao</string>
     <string name="weather_widget_next24">Next 24 hours</string>
     <string name="weather_widget_pm25">Current weather · PM2.5 μg/m³</string>
     <string name="weather_widget_updated">Updated %1$s</string>
-    <string name="weather_preview_title">Widget preview</string>
     <string name="weather_preview_refresh">Refresh weather</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
     <string name="settings_widget_preview">Preview</string>

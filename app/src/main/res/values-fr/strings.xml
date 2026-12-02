@@ -47,26 +47,6 @@ Code source de ce module : MIT © kelebao</string>
     <string name="settings_sync_requested">Heure auto activée — synchronisation imminente</string>
     <string name="settings_preview_hint">Astuce : appuyez sur l\'heure de la barre d\'état (en haut à gauche) pour afficher/masquer les secondes</string>
     <string name="tile_label">Afficher les secondes</string>
-    <string name="settings_rule_title">Nom de l\'horloge</string>
-    <string name="settings_rule_sum">Si l\'horloge n\'est pas détectée, saisissez son nom de ressource</string>
-    <string name="settings_rule_set">Régler</string>
-    <string name="settings_rule_msg">Si l\'horloge de la barre d\'état n\'est pas détectée sur un autre appareil, saisissez son nom de ressource (ex. clock). Vide = règles intégrées. Redémarrez SystemUI après.</string>
-    <string name="settings_rule_apply">Appliquer</string>
-    <string name="settings_rule_reset">Réinitialiser</string>
-    <string name="settings_rule_applied">Règle enregistrée. Redémarrez SystemUI.</string>
-    <string name="settings_rule_detect">Détection auto</string>
-    <string name="settings_rule_detecting">Détection de l\'horloge de la barre d\'état…</string>
-    <string name="settings_rule_detected">Détectée : %1$s</string>
-    <string name="settings_rule_detect_fail">Aucune horloge trouvée. Touchez d\'abord l\'horloge de la barre d\'état, ou redémarrez SystemUI et réessayez.</string>
-    <string name="settings_rule_current">Actuel : %1$s</string>
-    <string name="settings_rule_builtin">intégré</string>
-    <string name="settings_rule_detected_builtin">Horloge de la barre d\'état reconnue. Règles intégrées actives — aucune configuration supplémentaire requise.</string>
-    <string name="settings_rule_detected_custom">Horloge de la barre d\'état reconnue. Configuration enregistrée. Redémarrez SystemUI pour appliquer.</string>
-    <string name="settings_rule_dialog_desc">Vous ne savez pas ? Touchez « Détection auto » ci-dessous pour terminer en un geste. Vous pouvez aussi saisir le nom de ressource du widget d’heure (vide = règles intégrées).</string>
-    <string name="settings_rule_or_manual">Ou saisissez manuellement le nom de ressource du widget d’heure</string>
-    <string name="settings_rule_confirm_title">Nom peut-être invalide</string>
-    <string name="settings_rule_confirm_msg">« %1$s » ne ressemble pas au nom de ressource d’un widget d’heure (contient généralement clock ou time) et pourrait ne pas fonctionner. Essayez d’abord « Détection auto ». Enregistrer quand même ?</string>
-    <string name="settings_rule_confirm_save">Enregistrer quand même</string>
     <string name="launcher_label">Horloge</string>
     <string name="settings_about_guide">Guide d\'utilisation</string>
     <string name="settings_about_guide_sum">Mode d\'emploi et FAQ</string>
@@ -236,7 +216,6 @@ Code source de ce module : MIT © kelebao</string>
     <string name="weather_widget_next24">Next 24 hours</string>
     <string name="weather_widget_pm25">Current weather · PM2.5 μg/m³</string>
     <string name="weather_widget_updated">Updated %1$s</string>
-    <string name="weather_preview_title">Widget preview</string>
     <string name="weather_preview_refresh">Refresh weather</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
     <string name="settings_widget_preview">Preview</string>

@@ -1,4 +1,5 @@
-package io.github.kelebao.colorosclockseconds.settings;import io.github.kelebao.colorosclockseconds.GradientShaderFactory;
+package io.github.kelebao.colorosclockseconds.settings;
+import io.github.kelebao.colorosclockseconds.GradientShaderFactory;
 
 
 import android.app.Activity;
@@ -3029,7 +3030,7 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
                 .setTitle(targetLabel())
                 .setView(box)
                 .setNegativeButton(R.string.settings_cancel, null)
-                .setPositiveButton(R.string.settings_rule_apply,
+                .setPositiveButton(android.R.string.ok,
                         (dialog, w) -> applyTargetColor(ClockSecondsConfig.DIGIT_COUNT + which,
                                 panel.getColor()))
                 .show();

@@ -47,26 +47,6 @@
     <string name="settings_sync_requested">تم تفعيل الوقت التلقائي — ستتم المزامنة قريباً</string>
     <string name="settings_preview_hint">تلميح: انقر على وقت شريط الحالة (أعلى اليسار) لإظهار أو إخفاء الثواني</string>
     <string name="tile_label">إظهار الثواني</string>
-    <string name="settings_rule_title">اسم ساعة شريط الحالة</string>
-    <string name="settings_rule_sum">إذا لم يتم التعرف على الساعة، أدخل اسم المورد</string>
-    <string name="settings_rule_set">إعداد</string>
-    <string name="settings_rule_msg">إذا لم يتم التعرف على ساعة شريط الحالة في جهاز آخر، أدخل اسم المورد (مثل clock). اتركه فارغاً للقواعد المدمجة. أعد تشغيل SystemUI بعد التغيير.</string>
-    <string name="settings_rule_apply">تطبيق</string>
-    <string name="settings_rule_reset">إعادة تعيين</string>
-    <string name="settings_rule_applied">تم حفظ القاعدة. أعد تشغيل SystemUI.</string>
-    <string name="settings_rule_detect">كشف تلقائي</string>
-    <string name="settings_rule_detecting">جارٍ الكشف عن ساعة شريط الحالة…</string>
-    <string name="settings_rule_detected">تم الكشف: %1$s</string>
-    <string name="settings_rule_detect_fail">لم يتم العثور على الساعة. انقر أولاً على ساعة شريط الحالة، أو أعد تشغيل SystemUI وحاول مرة أخرى.</string>
-    <string name="settings_rule_current">الحالي: %1$s</string>
-    <string name="settings_rule_builtin">مدمج</string>
-    <string name="settings_rule_detected_builtin">تم التعرف على ساعة شريط الحالة. القواعد المدمجة نشطة — لا حاجة إلى إعداد إضافي.</string>
-    <string name="settings_rule_detected_custom">تم التعرف على ساعة شريط الحالة. تم حفظ الإعدادات. أعد تشغيل SystemUI للتطبيق.</string>
-    <string name="settings_rule_dialog_desc">لا تعرف؟ اضغط «كشف تلقائي» أدناه لإكمال الأمر بلمسة واحدة. يمكنك أيضاً إدخال اسم مورد واجهة الوقت (فارغ = القواعد المدمجة).</string>
-    <string name="settings_rule_or_manual">أو أدخل اسم مورد واجهة الوقت يدوياً</string>
-    <string name="settings_rule_confirm_title">قد يكون الاسم غير صالح</string>
-    <string name="settings_rule_confirm_msg">«%1$s» لا يبدو اسم مورد واجهة وقت (عادةً يحتوي على clock أو time) وقد لا يعمل. جرّب «كشف تلقائي» أولاً. هل تريد الحفظ على أي حال؟</string>
-    <string name="settings_rule_confirm_save">احفظ على أي حال</string>
     <string name="launcher_label">الساعة</string>
     <string name="settings_about_guide">دليل الاستخدام</string>
     <string name="settings_about_guide_sum">طريقة الاستخدام والأسئلة الشائعة</string>
@@ -236,7 +216,6 @@
     <string name="weather_widget_next24">Next 24 hours</string>
     <string name="weather_widget_pm25">Current weather · PM2.5 μg/m³</string>
     <string name="weather_widget_updated">Updated %1$s</string>
-    <string name="weather_preview_title">Widget preview</string>
     <string name="weather_preview_refresh">Refresh weather</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
     <string name="settings_widget_preview">Preview</string>

@@ -47,26 +47,6 @@ Bu modülün kaynak kodu: MIT © kelebao</string>
     <string name="settings_sync_requested">Otomatik zaman açıldı — kısa süre içinde eşitlenir</string>
     <string name="settings_preview_hint">İpucu: saniyeleri göstermek/gizlemek için durum çubuğu zamanına (sol üst) dokunun</string>
     <string name="tile_label">Saniye Göster</string>
-    <string name="settings_rule_title">Durum çubuğu saat adı</string>
-    <string name="settings_rule_sum">Saat diğer cihazlarda algılanmazsa kaynak adını girin</string>
-    <string name="settings_rule_set">Ayarla</string>
-    <string name="settings_rule_msg">Saat diğer cihazlarda otomatik algılanmazsa kaynak adını (ör. clock) girin. Boş bırakırsanız yerleşik kurallar kullanılır. Değiştikten sonra SystemUI\'yi yeniden başlatın.</string>
-    <string name="settings_rule_apply">Uygula</string>
-    <string name="settings_rule_reset">Sıfırla</string>
-    <string name="settings_rule_applied">Kural kaydedildi. Uygulamak için SystemUI\'yi yeniden başlatın.</string>
-    <string name="settings_rule_detect">Otomatik algıla</string>
-    <string name="settings_rule_detecting">Durum çubuğu saati algılanıyor…</string>
-    <string name="settings_rule_detected">Algılandı: %1$s</string>
-    <string name="settings_rule_detect_fail">Saat bulunamadı. Önce durum çubuğu saatine dokunun veya SystemUI\'yi yeniden başlatıp tekrar deneyin.</string>
-    <string name="settings_rule_current">Şu anki: %1$s</string>
-    <string name="settings_rule_builtin">yerleşik</string>
-    <string name="settings_rule_detected_builtin">Durum çubuğu saati tanındı. Yerleşik kurallar aktif — ek kurulum gerekmez.</string>
-    <string name="settings_rule_detected_custom">Durum çubuğu saati tanındı. Yapılandırma kaydedildi. Uygulamak için SystemUI\'yi yeniden başlatın.</string>
-    <string name="settings_rule_dialog_desc">Bilemiyor musunuz? Aşağıdaki “Otomatik algıla” ile tek dokunuşta tamamlayın. Saat bileşeninin kaynak adını elle de girebilirsiniz (boş = yerleşik kurallar).</string>
-    <string name="settings_rule_or_manual">Veya saat bileşeninin kaynak adını elle girin</string>
-    <string name="settings_rule_confirm_title">Ad geçersiz olabilir</string>
-    <string name="settings_rule_confirm_msg">“%1$s” bir saat bileşeni kaynak adına benzemiyor (genellikle clock veya time içerir) ve çalışmayabilir. Önce “Otomatik algıla”yı deneyin. Yine de kaydedilsin mi?</string>
-    <string name="settings_rule_confirm_save">Yine de kaydet</string>
     <string name="launcher_label">Saat</string>
     <string name="settings_about_guide">Kullanım kılavuzu</string>
     <string name="settings_about_guide_sum">Nasıl kullanılır ve SSS</string>
@@ -236,7 +216,6 @@ Bu modülün kaynak kodu: MIT © kelebao</string>
     <string name="weather_widget_next24">Next 24 hours</string>
     <string name="weather_widget_pm25">Current weather · PM2.5 μg/m³</string>
     <string name="weather_widget_updated">Updated %1$s</string>
-    <string name="weather_preview_title">Widget preview</string>
     <string name="weather_preview_refresh">Refresh weather</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
     <string name="settings_widget_preview">Preview</string>

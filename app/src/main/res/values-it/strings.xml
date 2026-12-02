@@ -47,26 +47,6 @@ Codice sorgente di questo modulo: MIT © kelebao</string>
     <string name="settings_sync_requested">Ora automatica attiva — sincronizzazione a breve</string>
     <string name="settings_preview_hint">Suggerimento: tocca l\'ora della barra di stato (in alto a sinistra) per mostrare/nascondere i secondi</string>
     <string name="tile_label">Mostra secondi</string>
-    <string name="settings_rule_title">Nome orologio</string>
-    <string name="settings_rule_sum">Se l\'orologio non viene rilevato, inserisci il nome della risorsa</string>
-    <string name="settings_rule_set">Imposta</string>
-    <string name="settings_rule_msg">Se l\'orologio della barra di stato non viene rilevato su altri dispositivi, inserisci il nome della risorsa (es. clock). Vuoto = regole integrate. Riavvia SystemUI dopo.</string>
-    <string name="settings_rule_apply">Applica</string>
-    <string name="settings_rule_reset">Ripristina</string>
-    <string name="settings_rule_applied">Regola salvata. Riavvia SystemUI.</string>
-    <string name="settings_rule_detect">Rilevamento automatico</string>
-    <string name="settings_rule_detecting">Rilevamento dell\'orologio della barra di stato…</string>
-    <string name="settings_rule_detected">Rilevato: %1$s</string>
-    <string name="settings_rule_detect_fail">Orologio non trovato. Tocca prima l\'orologio della barra di stato, oppure riavvia SystemUI e riprova.</string>
-    <string name="settings_rule_current">Attuale: %1$s</string>
-    <string name="settings_rule_builtin">integrato</string>
-    <string name="settings_rule_detected_builtin">Orologio della barra di stato riconosciuto. Regole integrate attive — nessuna configurazione aggiuntiva necessaria.</string>
-    <string name="settings_rule_detected_custom">Orologio della barra di stato riconosciuto. Configurazione salvata. Riavvia SystemUI per applicare.</string>
-    <string name="settings_rule_dialog_desc">Non sai? Tocca “Rilevamento automatico” qui sotto e fatto. Puoi anche inserire il nome della risorsa del widget dell’ora (vuoto = regole integrate).</string>
-    <string name="settings_rule_or_manual">Oppure inserisci manualmente il nome della risorsa del widget dell’ora</string>
-    <string name="settings_rule_confirm_title">Il nome potrebbe non essere valido</string>
-    <string name="settings_rule_confirm_msg">“%1$s” non sembra il nome della risorsa di un widget dell’ora (di solito contiene clock o time) e potrebbe non funzionare. Prova prima “Rilevamento automatico”. Salvare comunque?</string>
-    <string name="settings_rule_confirm_save">Salva comunque</string>
     <string name="launcher_label">Orologio</string>
     <string name="settings_about_guide">Guida all\'uso</string>
     <string name="settings_about_guide_sum">Come usare e FAQ</string>
@@ -236,7 +216,6 @@ Codice sorgente di questo modulo: MIT © kelebao</string>
     <string name="weather_widget_next24">Next 24 hours</string>
     <string name="weather_widget_pm25">Current weather · PM2.5 μg/m³</string>
     <string name="weather_widget_updated">Updated %1$s</string>
-    <string name="weather_preview_title">Widget preview</string>
     <string name="weather_preview_refresh">Refresh weather</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
     <string name="settings_widget_preview">Preview</string>

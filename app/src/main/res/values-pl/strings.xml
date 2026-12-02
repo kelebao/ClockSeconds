@@ -47,26 +47,6 @@ Kod źródłowy tego modułu: MIT © kelebao</string>
     <string name="settings_sync_requested">Automatyczny czas włączony — wkrótce się zsynchronizuje</string>
     <string name="settings_preview_hint">Wskazówka: dotknij czasu na pasku stanu (lewy górny róg), aby pokazać/ukryć sekundy</string>
     <string name="tile_label">Pokaż sekundy</string>
-    <string name="settings_rule_title">Nazwa zegara</string>
-    <string name="settings_rule_sum">Jeśli zegar nie jest wykrywany, wpisz nazwę zasobu</string>
-    <string name="settings_rule_set">Ustaw</string>
-    <string name="settings_rule_msg">Jeśli zegar na pasku stanu nie jest wykrywany na innych urządzeniach, wpisz nazwę zasobu (np. clock). Puste = reguły wbudowane. Po zmianie zrestartuj SystemUI.</string>
-    <string name="settings_rule_apply">Zastosuj</string>
-    <string name="settings_rule_reset">Zresetuj</string>
-    <string name="settings_rule_applied">Reguła zapisana. Zrestartuj SystemUI.</string>
-    <string name="settings_rule_detect">Wykryj automatycznie</string>
-    <string name="settings_rule_detecting">Wykrywanie zegara na pasku stanu…</string>
-    <string name="settings_rule_detected">Wykryto: %1$s</string>
-    <string name="settings_rule_detect_fail">Nie znaleziono zegara. Najpierw dotknij zegara na pasku stanu lub zrestartuj SystemUI i spróbuj ponownie.</string>
-    <string name="settings_rule_current">Obecny: %1$s</string>
-    <string name="settings_rule_builtin">wbudowane</string>
-    <string name="settings_rule_detected_builtin">Rozpoznano zegar na pasku stanu. Reguły wbudowane aktywne — nie wymaga dodatkowej konfiguracji.</string>
-    <string name="settings_rule_detected_custom">Rozpoznano zegar na pasku stanu. Konfiguracja zapisana. Zrestartuj SystemUI, aby zastosować.</string>
-    <string name="settings_rule_dialog_desc">Nie wiesz? Dotknij „Wykryj automatycznie” poniżej i gotowe. Możesz też wpisać nazwę zasobu widżetu czasu (puste = reguły wbudowane).</string>
-    <string name="settings_rule_or_manual">Lub wpisz ręcznie nazwę zasobu widżetu czasu</string>
-    <string name="settings_rule_confirm_title">Nazwa może być nieprawidłowa</string>
-    <string name="settings_rule_confirm_msg">„%1$s” nie wygląda na nazwę zasobu widżetu czasu (zwykle zawiera clock lub time) i może nie działać. Najpierw spróbuj „Wykryj automatycznie”. Mimo to zapisać?</string>
-    <string name="settings_rule_confirm_save">Mimo to zapisz</string>
     <string name="launcher_label">Zegar</string>
     <string name="settings_about_guide">Przewodnik</string>
     <string name="settings_about_guide_sum">Jak używać i FAQ</string>
@@ -236,7 +216,6 @@ Kod źródłowy tego modułu: MIT © kelebao</string>
     <string name="weather_widget_next24">Next 24 hours</string>
     <string name="weather_widget_pm25">Current weather · PM2.5 μg/m³</string>
     <string name="weather_widget_updated">Updated %1$s</string>
-    <string name="weather_preview_title">Widget preview</string>
     <string name="weather_preview_refresh">Refresh weather</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
     <string name="settings_widget_preview">Preview</string>

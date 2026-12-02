@@ -90,13 +90,6 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     public static final int FLOAT_GEOMETRY_DEFAULT = -1;
 
     /**
-     * 自定义状态栏时钟资源名（可选）。用户若在设置页填写，则任何资源名「包含」该字符串的
-     * TextView 都视为状态栏时钟（用于其它厂商机型未能被内置规则自动识别的情况）。
-     * 空字符串表示「使用内置规则」。
-     */
-    public static final String CLOCK_RULE_KEY = "coloros_clock_seconds_clock_rule";
-
-    /**
      * 测试卡片（诊断用）：模块检测到的候选时钟清单（JSON 数组
      * {@code [{"k":key,"l":label}, ...]}），由 SystemUI 写入、设置页读取展示。
      * key = 类名|资源名|父容器类名，label = 资源名 · 简类名。
@@ -132,35 +125,11 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
      */
     public static final String ACTION_SET_ENABLED =
             "io.github.kelebao.colorosclockseconds.action.SET_ENABLED";
-    /** 设置页 → SystemUI 写入自定义时钟识别名（用于其它厂商机型）。 */
-    public static final String ACTION_SET_CLOCK_RULE =
-            "io.github.kelebao.colorosclockseconds.action.SET_CLOCK_RULE";
-    /** String extra：自定义时钟资源名（空 = 内置规则）。 */
-    public static final String EXTRA_RULE = "rule";
-
-    /**
-     * 设置页 → SystemUI 触发「自动检测状态栏时钟识别名」。
-     *
-     * <p>用户无需知道时钟控件的资源名——由运行在 SystemUI 进程内的 hook 扫描当前正在显示
-     * {@code HH:mm} 时间格式的 TextView，挑出最像状态栏时钟的那个，把它的资源名写回
-     * {@link #CLOCK_RULE_KEY}（空串表示「内置规则已命中，无需自定义」），再以
-     * {@link #ACTION_DETECT_CLOCK_RESULT} 回传结果。</p>
-     */
-    public static final String ACTION_DETECT_CLOCK =
-            "io.github.kelebao.colorosclockseconds.action.DETECT_CLOCK";
-    /** SystemUI → 设置页：回传自动检测到的时钟识别名（可能为空串，表示检测失败）。 */
-    public static final String ACTION_DETECT_CLOCK_RESULT =
-            "io.github.kelebao.colorosclockseconds.action.DETECT_CLOCK_RESULT";
-    /** String extra：检测到的时钟资源名（空 = 检测失败）。 */
-    public static final String EXTRA_DETECTED_RULE = "detected_rule";
-    /** boolean extra：true = 命中内置规则（无需自定义，立即生效）；false = 写入自定义识别名（需重启 SystemUI）。 */
-    public static final String EXTRA_DETECTED_BUILTIN = "detected_builtin";
-
     /**
      * 设置页 → SystemUI：仅重新扫描并发布候选时钟清单（测试卡片「刷新列表」用）。
      *
-     * <p>与 {@link #ACTION_DETECT_CLOCK}（改识别规则）分离，避免刷新列表时误触发「自动检测」
-     * 的 Toast 与规则写入。模块收到后强制重发 {@link #CLOCK_TEST_LIST_KEY}（忽略节流），
+     * <p>与配置广播分离，避免刷新列表时误触发规则写入。模块收到后强制重发
+     * {@link #CLOCK_TEST_LIST_KEY}（忽略节流），
      * 再以 {@link #ACTION_REFRESH_CLOCK_LIST_RESULT} 回传，设置页据此重读并刷新 UI。</p>
      */
     public static final String ACTION_REFRESH_CLOCK_LIST =
@@ -931,13 +900,13 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         }
     }
 
-    /** vc448：状态栏时间是否加粗：默认开启（getInt(key,1)==1）。 */
+    /** vc550：状态栏时间是否加粗：默认关闭（getInt(key,0)==0）。 */
     public static final String CLOCK_BOLD_KEY = "coloros_clock_seconds_clock_bold";
 
     public static boolean isClockBoldEnabled(ContentResolver resolver) {
         try {
             return resolver == null
-                    || Settings.Secure.getInt(resolver, CLOCK_BOLD_KEY, 1) == 1;
+                    || Settings.Secure.getInt(resolver, CLOCK_BOLD_KEY, 0) == 1;
         } catch (Throwable t) {
             return true;
         }
@@ -1283,21 +1252,6 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         Settings.Secure.putInt(resolver, FLOAT_Y_KEY, FLOAT_GEOMETRY_DEFAULT);
         Settings.Secure.putInt(resolver, FLOAT_W_KEY, FLOAT_GEOMETRY_DEFAULT);
         Settings.Secure.putInt(resolver, FLOAT_H_KEY, FLOAT_GEOMETRY_DEFAULT);
-    }
-
-    // ==================================================================
-    // 自定义时钟识别名（用于其它厂商机型）
-    // ==================================================================
-
-    /** 读取自定义时钟资源名；空字符串表示「使用内置规则」。 */
-    public static String getClockRule(ContentResolver resolver) {
-        String v = Settings.Secure.getString(resolver, CLOCK_RULE_KEY);
-        return v == null ? "" : v;
-    }
-
-    /** 写入自定义时钟资源名（空 = 内置规则）。 */
-    public static void setClockRule(ContentResolver resolver, String rule) {
-        Settings.Secure.putString(resolver, CLOCK_RULE_KEY, rule == null ? "" : rule);
     }
 
     // ==================================================================

@@ -437,14 +437,6 @@ public final class ModuleSettingsActivity extends Activity {
             }
         }
     };
-    /** 当前识别规则摘要（"内置规则" 或 "自定义：clock"）。 */
-    private TextView ruleSummaryView;
-    /** 自动检测开关：避免检测广播未到达时重复点击。 */
-    private final java.util.concurrent.atomic.AtomicBoolean mDetecting =
-            new java.util.concurrent.atomic.AtomicBoolean(false);
-    /** 接收 SystemUI 回传的自动检测结果。 */
-    private android.content.BroadcastReceiver mDetectReceiver;
-
     /** 接收 SystemUI 回传的 PING 应答（证明模块已激活并正在运行）。 */
     private final android.content.BroadcastReceiver mPingReceiver = new android.content.BroadcastReceiver() {
         @Override
@@ -703,7 +695,6 @@ public final class ModuleSettingsActivity extends Activity {
         ticker.removeCallbacks(breathTick);
         ticker.removeCallbacks(hideHint);
         unregisterConfigObserver();
-        unregisterDetectReceiver();
         try {
             unregisterReceiver(mDiagReceiver);
         } catch (Throwable ignored) {
@@ -1955,7 +1946,7 @@ public final class ModuleSettingsActivity extends Activity {
     // 通知栏（下拉面板）时间
     // ==================================================================
 
-    /** 「时间显示」合并卡：通知栏显秒 / 时间后缀 / 识别名 / 桌面图标 四个条目一张卡，虚线分隔。 */
+    /** 「时间显示」合并卡：通知栏显秒 / 时间后缀 / 桌面图标 等条目一张卡，虚线分隔。 */
     private void buildDisplayCard(LinearLayout root) {
         LinearLayout card = card();
         card.setPadding(dp(18), dp(16), dp(18), dp(12));
@@ -1968,8 +1959,6 @@ public final class ModuleSettingsActivity extends Activity {
         buildDesktopWidgetSection(card);
         card.addView(dashedDivider());
         buildMarkSection(card);
-        card.addView(dashedDivider());
-        buildAdvancedSection(card);
 
         root.addView(card);
     }
@@ -2170,7 +2159,7 @@ public final class ModuleSettingsActivity extends Activity {
         applyConfig(ClockSecondsConfig.STATUS_ICON_GRADIENT_KEY, on ? 1 : 0, intent, after);
     }
 
-    /** vc448：状态栏时间加粗，默认开启；点标题或描述也能切换。 */
+    /** vc550：状态栏时间加粗，默认关闭；点标题或描述也能切换。 */
     private void buildClockBoldSection(LinearLayout card) {
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -4625,7 +4614,7 @@ public final class ModuleSettingsActivity extends Activity {
                 .setTitle(R.string.settings_digit_palette)
                 .setView(box)
                 .setNegativeButton(R.string.settings_cancel, null)
-                .setPositiveButton(R.string.settings_rule_apply,
+                .setPositiveButton(android.R.string.ok,
                         (dialog, which) -> applyDigitColor(slot, panel.getColor()))
                 .show();
     }
@@ -5432,8 +5421,7 @@ public final class ModuleSettingsActivity extends Activity {
                 }
             } catch (Throwable ignored) {}
             sb.append("小米系=").append(d.optBoolean("xiaomi", false) ? "是" : "否")
-                    .append("，OPlus系=").append(d.optBoolean("oplus", false) ? "是" : "否")
-                    .append("，自定义识别名=").append(d.optString("customRule", "无")).append("\n");
+                    .append("，OPlus系=").append(d.optBoolean("oplus", false) ? "是" : "否").append("\n");
             if (d.optBoolean("selfDisabled", false)) {
                 sb.append("⚠ 模块自保护已触发（hook 异常 ").append(d.optInt("errorCount", 0))
                         .append(" 次）：本模块逻辑已暂停，重启手机后重试。\n");
@@ -5454,7 +5442,7 @@ public final class ModuleSettingsActivity extends Activity {
                 conclusion = "没有检测到任何时钟，模块可能没生效。请确认 LSPosed 里已启用本模块并勾选"
                         + "「系统界面」，然后重启 SystemUI。";
             } else if (sbLaid == 0) {
-                conclusion = "检测到时间控件，但没认出哪个是状态栏时钟。可到「时钟识别」点「自动检测」试试。";
+                conclusion = "检测到时间控件，但没认出哪个是状态栏时钟。请把诊断结果发给开发者补规则。";
             } else if (pickedEmpty) {
                 conclusion = "认出了状态栏时钟，但它现在没有位置信息（可能还没显示出来）。"
                         + "先下拉一次通知栏，再点「运行诊断」。";
@@ -5836,9 +5824,6 @@ public final class ModuleSettingsActivity extends Activity {
                     if (o.optBoolean("dateLike")) {
                         sb.append("    已按日期行排除（不会追加秒）\n");
                     }
-                    if (o.optBoolean("customMatch")) {
-                        sb.append("    命中自定义识别名\n");
-                    }
                 }
             }
             mDiagView.setText(sb.toString());
@@ -5934,253 +5919,6 @@ public final class ModuleSettingsActivity extends Activity {
             android.os.Process.killProcess(android.os.Process.myPid());
             System.exit(0);
         }, 250L);
-    }
-
-    private void buildAdvancedSection(LinearLayout card) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        texts.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView title = new TextView(this);
-        title.setText(R.string.settings_rule_title);
-        title.setTextSize(15f);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        title.setTextColor(text());
-        texts.addView(title);
-        TextView sub = new TextView(this);
-        sub.setText(R.string.settings_rule_sum);
-        sub.setTextSize(11f);
-        sub.setTextColor(text2());
-        sub.setPadding(0, dp(3), 0, 0);
-        texts.addView(sub);
-        ruleSummaryView = new TextView(this);
-        ruleSummaryView.setTextSize(11f);
-        ruleSummaryView.setTextColor(text3());
-        ruleSummaryView.setPadding(0, dp(3), 0, 0);
-        texts.addView(ruleSummaryView);
-        row.addView(texts);
-
-        // 只保留一个「设置」按钮；「自动检测」放进设置弹窗内（一键完成）。
-        TextView btn = new TextView(this);
-        btn.setText(R.string.settings_rule_set);
-        btn.setTextSize(12f);
-        btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        btn.setTextColor(accent());
-        btn.setPadding(dp(12), dp(6), dp(12), dp(6));
-        GradientDrawable btnBg = new GradientDrawable();
-        btnBg.setCornerRadius(dp(999));
-        btnBg.setColor(night ? 0xFF3A2F5C : 0xFFE7DFFF);
-        btn.setBackground(btnBg);
-        btn.setOnClickListener(v -> showRuleDialog());
-        btn.setClickable(true);   // 无障碍
-        row.addView(btn);
-
-        card.addView(row);
-        refreshRuleSummary();
-    }
-
-    /** 刷新「当前识别规则」摘要：内置规则 / 自定义资源名。 */
-    private void refreshRuleSummary() {
-        if (ruleSummaryView == null) {
-            return;
-        }
-        String rule = ClockSecondsConfig.getClockRule(getContentResolver());
-        ruleSummaryView.setText(getString(R.string.settings_rule_current,
-                rule.isEmpty() ? getString(R.string.settings_rule_builtin) : rule));
-    }
-
-    /**
-     * 设置弹窗：内置「自动检测」一键按钮 + 手动填写输入框。
-     *
-     * <p>多数用户不懂「资源名」是什么，所以把自动检测放在最显眼的位置；手动填写作为备选。
-     * 手填值明显不像时间控件资源名时，保存前二次确认，避免乱填导致不生效却以为设置好了。</p>
-     */
-    private void showRuleDialog() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(22), dp(4), dp(22), dp(4));
-
-        // 说明：不懂设置可点自动检测一键完成。
-        TextView desc = new TextView(this);
-        desc.setText(R.string.settings_rule_dialog_desc);
-        desc.setTextSize(13f);
-        desc.setTextColor(text2());
-        desc.setLineSpacing(dp(3), 1f);
-        box.addView(desc);
-
-        // 自动检测大按钮（主操作，醒目）。
-        TextView detectBtn = new TextView(this);
-        detectBtn.setText(R.string.settings_rule_detect);
-        detectBtn.setTextSize(14f);
-        detectBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        detectBtn.setTextColor(0xFFFFFFFF);
-        detectBtn.setGravity(Gravity.CENTER);
-        detectBtn.setPadding(dp(16), dp(11), dp(16), dp(11));
-        GradientDrawable detectBg = new GradientDrawable();
-        detectBg.setCornerRadius(dp(999));
-        detectBg.setColor(accent());
-        detectBtn.setBackground(detectBg);
-        LinearLayout.LayoutParams detectLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        detectLp.topMargin = dp(12);
-        detectBtn.setLayoutParams(detectLp);
-        box.addView(detectBtn);
-
-        // 「或手动填写」分隔提示。
-        TextView orManual = new TextView(this);
-        orManual.setText(R.string.settings_rule_or_manual);
-        orManual.setTextSize(11f);
-        orManual.setTextColor(text3());
-        orManual.setPadding(0, dp(14), 0, dp(4));
-        box.addView(orManual);
-
-        final android.widget.EditText input = new android.widget.EditText(this);
-        input.setSingleLine(true);
-        input.setText(ClockSecondsConfig.getClockRule(getContentResolver()));
-        input.setHint("clock");
-        input.setPadding(dp(8), dp(10), dp(8), dp(10));
-        box.addView(input);
-
-        // 当前生效值提示。
-        TextView current = new TextView(this);
-        String rule = ClockSecondsConfig.getClockRule(getContentResolver());
-        current.setText(getString(R.string.settings_rule_current,
-                rule.isEmpty() ? getString(R.string.settings_rule_builtin) : rule));
-        current.setTextSize(11f);
-        current.setTextColor(text3());
-        current.setPadding(0, dp(6), 0, 0);
-        box.addView(current);
-
-        final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(R.string.settings_rule_title)
-                .setView(box)
-                .setNeutralButton(R.string.settings_rule_reset, (d, w) -> applyRule(""))
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.settings_rule_apply, null)
-                .create();
-        dialog.show();
-
-        // 自动检测：关闭弹窗后走一键检测流程（结果用 Toast 反馈）。
-        detectBtn.setOnClickListener(v -> {
-            dialog.dismiss();
-            startDetect();
-        });
-
-        // 应用按钮手动接管：手填值可疑时先二次确认，避免「乱填→以为设置好了」。
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String val = input.getText().toString().trim();
-            if (val.isEmpty() || looksLikeClockName(val)) {
-                applyRule(val);
-                dialog.dismiss();
-            } else {
-                new AlertDialog.Builder(this)
-                        .setTitle(R.string.settings_rule_confirm_title)
-                        .setMessage(getString(R.string.settings_rule_confirm_msg, val))
-                        .setPositiveButton(R.string.settings_rule_confirm_save,
-                                (d2, w2) -> {
-                                    applyRule(val);
-                                    dialog.dismiss();
-                                })
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show();
-            }
-        });
-    }
-
-    /** 手填值是否「像」时间控件的资源名（通常含 clock / time / date 关键字）。 */
-    private static boolean looksLikeClockName(String v) {
-        String s = v.toLowerCase(Locale.ROOT);
-        return s.contains("clock") || s.contains("time") || s.contains("date");
-    }
-
-    /** 保存自定义时钟识别名：优先直接写 Secure，无权限改发广播由 SystemUI 代写。 */
-    private void applyRule(String rule) {
-        try {
-            ClockSecondsConfig.setClockRule(getContentResolver(), rule);
-        } catch (SecurityException ignored) {
-            // 无 WRITE_SECURE_SETTINGS：走广播路径
-        }
-        try {
-            Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_CLOCK_RULE);
-            intent.setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE);
-            intent.putExtra(ClockSecondsConfig.EXTRA_RULE, rule);
-            sendBroadcast(intent);
-        } catch (Throwable ignored) {
-            // 发送失败不影响本地保存
-        }
-        refreshRuleSummary();
-        Toast.makeText(this, R.string.settings_rule_applied, Toast.LENGTH_LONG).show();
-    }
-
-    /**
-     * 自动检测状态栏时钟识别名：发广播给 SystemUI，由其在系统进程内扫描候选并回写。
-     *
-     * <p>{@code UnspecifiedRegisterReceiverFlag}：API &lt; 33 没有 RECEIVER_EXPORTED 重载，
-     * 该分支已按版本显式分流，属预期写法。</p>
-     */
-    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
-    private void startDetect() {
-        if (mDetecting.compareAndSet(false, true)) {
-            // 注册结果回传接收器（仅本 Activity 存活期间），避免泄漏。
-            mDetectReceiver = new android.content.BroadcastReceiver() {
-                @Override
-                public void onReceive(android.content.Context ctx, Intent intent) {
-                    mDetecting.set(false);
-                    String detected = intent.getStringExtra(ClockSecondsConfig.EXTRA_DETECTED_RULE);
-                    boolean builtin = intent.getBooleanExtra(
-                            ClockSecondsConfig.EXTRA_DETECTED_BUILTIN, false);
-                    unregisterDetectReceiver();
-                    refreshRuleSummary();
-                    if (detected == null || detected.isEmpty()) {
-                        Toast.makeText(ModuleSettingsActivity.this,
-                                R.string.settings_rule_detect_fail, Toast.LENGTH_LONG).show();
-                    } else if (builtin) {
-                        // 内置规则已识别：立即生效，无需重启。
-                        Toast.makeText(ModuleSettingsActivity.this,
-                                R.string.settings_rule_detected_builtin, Toast.LENGTH_LONG).show();
-                    } else {
-                        // 自定义识别名已写入：需重启 SystemUI 生效。
-                        Toast.makeText(ModuleSettingsActivity.this,
-                                R.string.settings_rule_detected_custom, Toast.LENGTH_LONG).show();
-                    }
-                }
-            };
-            IntentFilter filter = new IntentFilter(ClockSecondsConfig.ACTION_DETECT_CLOCK_RESULT);
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                // RECEIVER_EXPORTED：回传广播来自 SystemUI（不同应用），
-                // NOT_EXPORTED 会阻止跨应用显式广播。
-                // 风险可控：action 为模块私有，内容仅为时钟资源名字符串，
-                // 且接收方只做 Toast 提示、不写入任何状态（F1 加固已覆盖写入侧）。
-                registerReceiver(mDetectReceiver, filter, Context.RECEIVER_EXPORTED);
-            } else {
-                registerReceiver(mDetectReceiver, filter);
-            }
-            try {
-                Intent req = new Intent(ClockSecondsConfig.ACTION_DETECT_CLOCK);
-                req.setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE);
-                sendBroadcast(req);
-                Toast.makeText(this, R.string.settings_rule_detecting, Toast.LENGTH_SHORT).show();
-            } catch (Throwable ignored) {
-                mDetecting.set(false);
-                unregisterDetectReceiver();
-                Toast.makeText(this, R.string.settings_rule_detect_fail, Toast.LENGTH_LONG).show();
-            }
-        }
-    }
-
-    private void unregisterDetectReceiver() {
-        if (mDetectReceiver != null) {
-            try {
-                unregisterReceiver(mDetectReceiver);
-            } catch (Throwable ignored) {
-                // 已注销则忽略
-            }
-            mDetectReceiver = null;
-        }
     }
 
     // ------------------------------------------------------------------

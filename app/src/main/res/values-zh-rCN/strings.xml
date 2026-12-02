@@ -47,26 +47,6 @@
     <string name="settings_sync_requested">已开启自动对时，系统将自动校准</string>
     <string name="settings_preview_hint">提示：点击状态栏(左上角)时间即可显示或关闭秒数</string>
     <string name="tile_label">时间显秒</string>
-    <string name="settings_rule_title">状态栏时间识别名</string>
-    <string name="settings_rule_sum">其他厂商机型未能自动识别时间、无法显示秒数时，可在此设置</string>
-    <string name="settings_rule_set">设置</string>
-    <string name="settings_rule_msg">若其它厂商机型未能自动识别状态栏时间，可手动填写时间控件的资源名（如 clock），留空则使用内置规则。</string>
-    <string name="settings_rule_apply">应用</string>
-    <string name="settings_rule_reset">恢复默认</string>
-    <string name="settings_rule_applied">识别规则已保存，重启 SystemUI 后生效</string>
-    <string name="settings_rule_detect">自动检测</string>
-    <string name="settings_rule_detecting">正在检测状态栏时间…</string>
-    <string name="settings_rule_detected">已识别：%1$s</string>
-    <string name="settings_rule_detect_fail">未识别到状态栏时间，请尝试手动设置或重启后重试</string>
-    <string name="settings_rule_current">当前：%1$s</string>
-    <string name="settings_rule_builtin">内置规则</string>
-    <string name="settings_rule_detected_builtin">识别状态栏时间成功，已使用内置规则，无需额外设置</string>
-    <string name="settings_rule_detected_custom">识别状态栏时间成功，已自动配置，重启 SystemUI 后生效</string>
-    <string name="settings_rule_dialog_desc">不懂设置？点下方「自动检测」即可一键完成。也可手动填写时间控件的资源名，留空则使用内置规则。</string>
-    <string name="settings_rule_or_manual">或手动填写时间控件资源名</string>
-    <string name="settings_rule_confirm_title">识别名可能无效</string>
-    <string name="settings_rule_confirm_msg">「%1$s」看起来不像时间控件的资源名（通常包含 clock 或 time），可能无法生效。建议先点「自动检测」。仍要保存吗？</string>
-    <string name="settings_rule_confirm_save">仍要保存</string>
     <!-- 桌面图标显示名：刻意统一为 TIME（品牌标识，不随语言变化） -->
     <string name="launcher_label">时间</string>
     <string name="settings_about_guide">操作说明</string>
@@ -237,7 +217,6 @@
     <string name="weather_widget_next24">未来 24 小时</string>
     <string name="weather_widget_pm25">当前天气 · PM2.5 μg/m³</string>
     <string name="weather_widget_updated">更新于 %1$s</string>
-    <string name="weather_preview_title">组件预览</string>
     <string name="weather_preview_refresh">刷新天气</string>
     <string name="weather_widget_lunar">农历%1$s</string>
     <string name="settings_widget_preview">预览</string>

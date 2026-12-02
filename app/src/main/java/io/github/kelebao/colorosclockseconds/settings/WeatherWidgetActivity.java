@@ -4,8 +4,15 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -71,6 +78,8 @@ public class WeatherWidgetActivity extends Activity {
         treeHolder = findViewById(R.id.weather_preview_tree_holder);
         Button locate = findViewById(R.id.weather_preview_locate);
         Button refresh = findViewById(R.id.weather_preview_refresh);
+        stylePreviewButton(locate);
+        stylePreviewButton(refresh);
         locate.setOnClickListener(v -> requestLocation());
         refresh.setOnClickListener(v -> {
             if (!WeatherFetcher.hasLocation(this)) {
@@ -221,11 +230,30 @@ public class WeatherWidgetActivity extends Activity {
                         this, Math.round(widthPx / density), Math.round(limeHeightPx / density)));
         drawCard(treeHolder, widthPx, treeHeightPx,
                 io.github.kelebao.colorosclockseconds.widget.AutumnTreeClockWidgetProvider.buildPreviewViews(
-                        this, Math.round(widthPx / density), Math.round(treeHeightPx / density)));
+                        this, Math.round(widthPx / density), Math.round(treeHeightPx / density)), 28f);
         updateStatus();
     }
 
+    private void stylePreviewButton(Button button) {
+        boolean night = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        int accent = night ? 0xFFA98CFF : 0xFF6C4CF1;
+        button.setTextColor(0xFFFFFFFF);
+        button.setTextSize(13f);
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        button.setAllCaps(false);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(999f * getResources().getDisplayMetrics().density);
+        bg.setColor(accent);
+        button.setBackground(bg);
+    }
+
     private void drawCard(FrameLayout holder, int widthPx, int heightPx, RemoteViews views) {
+        drawCard(holder, widthPx, heightPx, views, 0f);
+    }
+
+    private void drawCard(FrameLayout holder, int widthPx, int heightPx, RemoteViews views,
+                          float cornerDp) {
         if (holder == null || views == null) return;
         try {
             View card = views.apply(this, new FrameLayout(this));
@@ -235,6 +263,17 @@ public class WeatherWidgetActivity extends Activity {
             card.layout(0, 0, card.getMeasuredWidth(), card.getMeasuredHeight());
             Bitmap bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888);
             card.draw(new Canvas(bitmap));
+            if (cornerDp > 0f) {
+                float radius = cornerDp * getResources().getDisplayMetrics().density;
+                Path path = new Path();
+                path.addRoundRect(0f, 0f, widthPx, heightPx, radius, radius, Path.Direction.CW);
+                Bitmap rounded = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888);
+                Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                paint.setShader(new BitmapShader(bitmap,
+                        Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+                new Canvas(rounded).drawPath(path, paint);
+                bitmap = rounded;
+            }
             ImageView image = new ImageView(this);
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
             image.setImageBitmap(bitmap);
@@ -255,7 +294,7 @@ public class WeatherWidgetActivity extends Activity {
         int heightPx = Math.round(widthPx * 0.52f);
         drawCard(treeHolder, widthPx, heightPx,
                 io.github.kelebao.colorosclockseconds.widget.AutumnTreeClockWidgetProvider.buildPreviewViews(
-                        this, Math.round(widthPx / density), Math.round(heightPx / density)));
+                        this, Math.round(widthPx / density), Math.round(heightPx / density)), 28f);
     }
 
     private void updateStatus() {

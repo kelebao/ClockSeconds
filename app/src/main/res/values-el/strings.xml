@@ -47,26 +47,6 @@
     <string name="settings_sync_requested">Ενεργοποιήθηκε η αυτόματη ώρα — σύντομα θα συγχρονιστεί</string>
     <string name="settings_preview_hint">Συμβουλή: Πατήστε την ώρα της γραμμής κατάστασης (πάνω αριστερά) για εμφάνιση/απόκρυψη δευτερολέπτων</string>
     <string name="tile_label">Εμφάνιση δευτερολέπτων</string>
-    <string name="settings_rule_title">Όνομα ρολογιού</string>
-    <string name="settings_rule_sum">Αν το ρολόι δεν εντοπίζεται, εισάγετε το όνομα πόρου</string>
-    <string name="settings_rule_set">Ρύθμιση</string>
-    <string name="settings_rule_msg">Αν το ρολόι της γραμμής κατάστασης δεν εντοπίζεται σε άλλη συσκευή, εισάγετε το όνομα πόρου (π.χ. clock). Κενό = ενσωματωμένοι κανόνες. Επανεκκινήστε το SystemUI μετά.</string>
-    <string name="settings_rule_apply">Εφαρμογή</string>
-    <string name="settings_rule_reset">Επαναφορά</string>
-    <string name="settings_rule_applied">Ο κανόνας αποθηκεύτηκε. Επανεκκινήστε το SystemUI.</string>
-    <string name="settings_rule_detect">Αυτόματη ανίχνευση</string>
-    <string name="settings_rule_detecting">Ανίχνευση ρολογιού γραμμής κατάστασης…</string>
-    <string name="settings_rule_detected">Εντοπίστηκε: %1$s</string>
-    <string name="settings_rule_detect_fail">Δεν βρέθηκε ρολόι. Πατήστε πρώτα το ρολόι της γραμμής κατάστασης ή επανεκκινήστε το SystemUI και δοκιμάστε ξανά.</string>
-    <string name="settings_rule_current">Τρέχον: %1$s</string>
-    <string name="settings_rule_builtin">ενσωματωμένος</string>
-    <string name="settings_rule_detected_builtin">Το ρολόι της γραμμής κατάστασης αναγνωρίστηκε. Ενσωματωμένοι κανόνες ενεργοί — δεν απαιτείται επιπλέον ρύθμιση.</string>
-    <string name="settings_rule_detected_custom">Το ρολόι της γραμμής κατάστασης αναγνωρίστηκε. Η ρύθμιση αποθηκεύτηκε. Επανεκκινήστε το SystemUI για εφαρμογή.</string>
-    <string name="settings_rule_dialog_desc">Δεν ξέρετε; Πατήστε «Αυτόματη ανίχνευση» παρακάτω και τελειώσατε. Μπορείτε επίσης να εισαγάγετε το όνομα πόρου του γραφικού στοιχείου ώρας (κενό = ενσωματωμένοι κανόνες).</string>
-    <string name="settings_rule_or_manual">Ή εισαγάγετε χειροκίνητα το όνομα πόρου του γραφικού στοιχείου ώρας</string>
-    <string name="settings_rule_confirm_title">Το όνομα ίσως δεν είναι έγκυρο</string>
-    <string name="settings_rule_confirm_msg">Το «%1$s» δεν μοιάζει με όνομα πόρου γραφικού στοιχείου ώρας (συνήθως περιέχει clock ή time) και ίσως δεν λειτουργήσει. Δοκιμάστε πρώτα «Αυτόματη ανίχνευση». Αποθήκευση παρόλα αυτά;</string>
-    <string name="settings_rule_confirm_save">Αποθήκευση παρόλα αυτά</string>
     <string name="launcher_label">Ρολόι</string>
     <string name="settings_about_guide">Οδηγός χρήσης</string>
     <string name="settings_about_guide_sum">Τρόπος χρήσης και Συχνές ερωτήσεις</string>
@@ -236,7 +216,6 @@
     <string name="weather_widget_next24">Next 24 hours</string>
     <string name="weather_widget_pm25">Current weather · PM2.5 μg/m³</string>
     <string name="weather_widget_updated">Updated %1$s</string>
-    <string name="weather_preview_title">Widget preview</string>
     <string name="weather_preview_refresh">Refresh weather</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
     <string name="settings_widget_preview">Preview</string>

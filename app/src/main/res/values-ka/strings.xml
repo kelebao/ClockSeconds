@@ -47,26 +47,6 @@
     <string name="settings_sync_requested">ავტომატური დრო ჩართულია — მალე სინქრონდება</string>
     <string name="settings_preview_hint">მინიშნება: დააჭირეთ სტატუს-ზოლის დროს (ზედა მარცხნივ) წამების ჩვენების/დამალვისთვის</string>
     <string name="tile_label">წამების ჩვენება</string>
-    <string name="settings_rule_title">სტატუსის ზოლის საათის სახელი</string>
-    <string name="settings_rule_sum">თუ საათი არ ჩანს, შეიყვანეთ რესურსის სახელი</string>
-    <string name="settings_rule_set">პარამეტრები</string>
-    <string name="settings_rule_msg">თუ სტატუსის ზოლის საათი სხვა მოწყობილობაზე ავტომატურად არ ჩანს, შეიყვანეთ რესურსის სახელი (მაგ. clock). ცარიელი = ჩაშენებული წესები. ცვლილების შემდეგ გადატვირთეთ SystemUI.</string>
-    <string name="settings_rule_apply">გამოყენება</string>
-    <string name="settings_rule_reset">გასუფთავება</string>
-    <string name="settings_rule_applied">წესი შესრულებულია. გადატვირთეთ SystemUI.</string>
-    <string name="settings_rule_detect">ავტომატური ძებნა</string>
-    <string name="settings_rule_detecting">სტატუსის ზოლის საათის ძებნა…</string>
-    <string name="settings_rule_detected">ნაპოვნია: %1$s</string>
-    <string name="settings_rule_detect_fail">საათი ვერ მოიძებნა. ჯერ შეეხეთ სტატუსის ზოლის საათს ან გადატვირთეთ SystemUI და სცადეთ თავიდან.</string>
-    <string name="settings_rule_current">მიმდინარე: %1$s</string>
-    <string name="settings_rule_builtin">ჩაშენებული</string>
-    <string name="settings_rule_detected_builtin">სტატუსის ზოლის საათი ამოცნობილია. ჩაშენებული წესები აქტიურია — დამატებითი კონფიგურაცია არ არის საჭირო.</string>
-    <string name="settings_rule_detected_custom">სტატუსის ზოლის საათი ამოცნობილია. კონფიგურაცია შენახულია. გადატვირთეთ SystemUI გამოსაყენებლად.</string>
-    <string name="settings_rule_dialog_desc">არ იცით? დააჭირეთ ქვემოთ «ავტომატური ძებნა» და დასრულდა. ასევე შეგიძლიათ შეიყვანოთ დროის ვიჯეტის რესურსის სახელი (ცარიელი = ჩაშენებული წესები).</string>
-    <string name="settings_rule_or_manual">ან ხელით შეიყვანეთ დროის ვიჯეტის რესურსის სახელი</string>
-    <string name="settings_rule_confirm_title">სახელი შეიძლება არასწორი იყოს</string>
-    <string name="settings_rule_confirm_msg">«%1$s» არ ჰგავს დროის ვიჯეტის რესურსის სახელს (ჩვეულებრივ შეიცავს clock ან time) და შეიძლება არ იმუშაოს. ჯერ სცადეთ «ავტომატური ძებნა». მაინც შენახვა?</string>
-    <string name="settings_rule_confirm_save">მაინც შენახვა</string>
     <string name="launcher_label">საათი</string>
     <string name="settings_about_guide">გამოყენების სახელმძღვანელო</string>
     <string name="settings_about_guide_sum">როგორ გამოიყენოთ და ხშირად დასმული კითხვები</string>
@@ -236,7 +216,6 @@
     <string name="weather_widget_next24">Next 24 hours</string>
     <string name="weather_widget_pm25">Current weather · PM2.5 μg/m³</string>
     <string name="weather_widget_updated">Updated %1$s</string>
-    <string name="weather_preview_title">Widget preview</string>
     <string name="weather_preview_refresh">Refresh weather</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
     <string name="settings_widget_preview">Preview</string>
