@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 553
-        versionName = "1.3.89-preview-adaptive-tint"
+        versionCode = 554
+        versionName = "1.3.90-preview-toolbar-polish"
     }
 
     signingConfigs {

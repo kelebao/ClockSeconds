@@ -33,6 +33,7 @@
                 android:src="@drawable/ic_arrow_back_white" />
 
             <View
+                android:id="@+id/weather_preview_divider_start"
                 android:layout_width="1dp"
                 android:layout_height="28dp"
                 android:background="#1AFFFFFF" />
@@ -52,6 +53,7 @@
                 android:textAllCaps="false" />
 
             <View
+                android:id="@+id/weather_preview_divider_end"
                 android:layout_width="1dp"
                 android:layout_height="28dp"
                 android:background="#1AFFFFFF" />
@@ -74,8 +76,11 @@
         <TextView
             android:id="@+id/weather_preview_status"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="34dp"
             android:layout_marginTop="8dp"
+            android:ellipsize="end"
+            android:gravity="top|start"
+            android:maxLines="2"
             android:textColor="#FFC9C0F0"
             android:textSize="12sp" />
     </LinearLayout>

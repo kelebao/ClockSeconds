@@ -218,6 +218,7 @@ Source code of this module: MIT © kelebao</string>
     <string name="weather_widget_updated">更新于 %1$s</string>
     <string name="weather_preview_refresh">刷新天气</string>
     <string name="weather_preview_retrying">正在重试天气（%1$d/%2$d）</string>
+    <string name="weather_preview_refreshing">Refreshing weather…</string>
     <string name="weather_widget_lunar">农历%1$s</string>
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">状态栏时间加粗</string>

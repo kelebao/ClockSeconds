@@ -15,6 +15,7 @@ import android.graphics.Path;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -89,7 +90,9 @@ public class WeatherWidgetActivity extends Activity {
         ImageButton back = findViewById(R.id.weather_preview_back);
         Button locate = findViewById(R.id.weather_preview_locate);
         Button refresh = findViewById(R.id.weather_preview_refresh);
-        stylePreviewToolbar(toolbar, back, locate, refresh);
+        View dividerStart = findViewById(R.id.weather_preview_divider_start);
+        View dividerEnd = findViewById(R.id.weather_preview_divider_end);
+        stylePreviewToolbar(toolbar, back, locate, refresh, dividerStart, dividerEnd);
         back.setOnClickListener(v -> finish());
         locate.setOnClickListener(v -> requestLocation());
         refresh.setOnClickListener(v -> refreshWeatherWithRetry(WEATHER_RETRY_MAX));
@@ -228,7 +231,7 @@ public class WeatherWidgetActivity extends Activity {
             statusView.setText(getString(R.string.weather_preview_retrying,
                     WEATHER_RETRY_MAX - retriesLeft, WEATHER_RETRY_MAX));
         } else {
-            statusView.setText(R.string.weather_widget_locating);
+            statusView.setText(R.string.weather_preview_refreshing);
         }
         WeatherFetcher.fetchIfNeeded(this, true, () -> {
             if (isFinishing()) {
@@ -284,79 +287,100 @@ public class WeatherWidgetActivity extends Activity {
                         this, Math.round(widthPx / density), Math.round(treeHeightPx / density)), 28f);
     }
 
-    private int previewAccent() {
-        boolean night = (getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        return night ? 0xFFA98CFF : 0xFF6C4CF1;
-    }
-
     private void stylePreviewToolbar(ViewGroup toolbar, ImageButton back,
-                                     Button locate, Button refresh) {
+                                     Button locate, Button refresh,
+                                     View dividerStart, View dividerEnd) {
         float density = getResources().getDisplayMetrics().density;
+        int background = resolveThemeColor(android.R.attr.colorBackground, 0xFF20203A);
+        int strokeBase = resolveThemeColor(android.R.attr.colorControlNormal, 0xFFECEAFF);
+
         GradientDrawable bar = new GradientDrawable();
-        bar.setColor(0xFF20203A);
+        bar.setColor(background);
         bar.setCornerRadius(18f * density);
-        bar.setStroke(Math.max(1, Math.round(density)), 0x1AFFFFFF);
+        bar.setStroke(Math.max(1, Math.round(density)), ToolbarTint.withAlpha(strokeBase, 0x1A));
         toolbar.setBackground(bar);
 
-        ColorStateList backTint = adaptiveToolbarTint(
-                android.R.attr.colorControlNormal, 0xFF8FE3D2);
-        ColorStateList actionTint = adaptiveToolbarTint(
-                android.R.attr.colorAccent, 0xFF8FE3D2);
+        int backBase = resolveThemeColor(android.R.attr.colorControlNormal, 0xFF8FE3D2);
+        int actionBase = resolveThemeColor(android.R.attr.colorAccent, 0xFF8FE3D2);
+        int[] backColors = ToolbarTint.colorsFor(backBase, background);
+        int[] actionColors = ToolbarTint.colorsFor(actionBase, background);
+        ColorStateList backTint = toolbarStateList(backColors);
+        ColorStateList actionTint = toolbarStateList(actionColors);
 
-        back.setBackground(null);
+        int divider = ToolbarTint.withAlpha(actionColors[0], 0x33);
+        dividerStart.setBackgroundColor(divider);
+        dividerEnd.setBackgroundColor(divider);
+
+        back.setBackground(toolbarRipple(backColors[0], density, true, false, 0));
         back.setImageTintList(backTint);
         back.setScaleType(ImageButton.ScaleType.CENTER_INSIDE);
         back.setPadding(12, 12, 12, 12);
 
-        stylePreviewToolbarButton(locate, false, density, actionTint);
-        stylePreviewToolbarButton(refresh, true, density, actionTint);
+        stylePreviewToolbarButton(locate, false, density, actionTint, actionColors[0], false);
+        stylePreviewToolbarButton(refresh, true, density, actionTint, actionColors[0], true);
     }
 
-    /**
-     * vc553：图标/文字上色同时做三件事：① 从主题属性取色，跟随系统深浅主题；
-     * ② 用项目统一 WCAG 校正保证对工具条底色至少 3:1；③ 生成 pressed/disabled/default
-     * 的 ColorStateList，按钮状态变化时自动换色。
-     */
-    private ColorStateList adaptiveToolbarTint(int themeAttr, int fallback) {
-        final int background = 0xFF20203A;
-        TypedArray a = obtainStyledAttributes(new int[]{themeAttr});
-        int base;
+    private int resolveThemeColor(int attr, int fallback) {
+        TypedArray a = obtainStyledAttributes(new int[]{attr});
         try {
-            base = a.getColor(0, fallback);
+            return a.getColor(0, fallback);
         } finally {
             a.recycle();
         }
-        int normal = ClockSecondsConfig.adaptColorAgainst(base, background, 3.0f);
-        int pressed = ClockSecondsConfig.adaptColorAgainst(base, background, 4.5f);
-        int disabled = Color.argb(0x66, Color.red(normal),
-                Color.green(normal), Color.blue(normal));
+    }
+
+    private ColorStateList toolbarStateList(int[] colors) {
         return new ColorStateList(
                 new int[][]{
                         new int[]{android.R.attr.state_pressed},
                         new int[]{-android.R.attr.state_enabled},
                         new int[]{}
                 },
-                new int[]{pressed, disabled, normal});
+                new int[]{colors[1], colors[2], colors[0]});
+    }
+
+    private RippleDrawable toolbarRipple(int color, float density,
+                                         boolean oval, boolean rightOnly, int contentAlpha) {
+        GradientDrawable content = new GradientDrawable();
+        if (oval) {
+            content.setShape(GradientDrawable.OVAL);
+        } else if (rightOnly) {
+            float radius = 18f * density;
+            content.setCornerRadii(new float[]{0f, 0f, radius, radius,
+                    radius, radius, 0f, 0f});
+        } else {
+            content.setCornerRadius(0f);
+        }
+        content.setColor(ToolbarTint.withAlpha(color, contentAlpha));
+        ColorStateList rippleColors = new ColorStateList(
+                new int[][]{
+                        new int[]{android.R.attr.state_pressed},
+                        new int[]{}
+                },
+                new int[]{ToolbarTint.withAlpha(color, 0x40), Color.TRANSPARENT});
+        GradientDrawable mask = new GradientDrawable();
+        if (oval) {
+            mask.setShape(GradientDrawable.OVAL);
+        } else if (rightOnly) {
+            float radius = 18f * density;
+            mask.setCornerRadii(new float[]{0f, 0f, radius, radius,
+                    radius, radius, 0f, 0f});
+        } else {
+            mask.setCornerRadius(0f);
+        }
+        mask.setColor(ToolbarTint.withAlpha(color, 0xFF));
+        return new RippleDrawable(rippleColors, content, mask);
     }
 
     private void stylePreviewToolbarButton(Button button, boolean emphasized, float density,
-                                           ColorStateList tint) {
+                                           ColorStateList tint, int baseColor, boolean rightOnly) {
         button.setTextColor(tint);
         button.setCompoundDrawableTintList(tint);
         button.setTextSize(14f);
         button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         button.setAllCaps(false);
-        if (!emphasized) {
-            button.setBackground(null);
-            return;
-        }
-        GradientDrawable active = new GradientDrawable();
-        active.setColor(0x1A8FE3D2);
-        float radius = 18f * density;
-        active.setCornerRadii(new float[]{0f, 0f, radius, radius,
-                radius, radius, 0f, 0f});
-        button.setBackground(active);
+        button.setBackground(toolbarRipple(baseColor, density, false, rightOnly,
+                emphasized ? 0x1A : 0));
     }
 
     private void drawCard(FrameLayout holder, int widthPx, int heightPx, RemoteViews views) {
@@ -415,15 +439,15 @@ public class WeatherWidgetActivity extends Activity {
             return;
         }
         StringBuilder sb = new StringBuilder();
-        long locatedAt = WeatherFetcher.prefs(this).getLong(WeatherFetcher.KEY_LOCATED_AT, 0L);
-        if (locatedAt > 0) {
+        long fetchedAt = WeatherFetcher.prefs(this).getLong(WeatherFetcher.KEY_LAST_FETCH, 0L);
+        if (fetchedAt > 0) {
             sb.append(getString(R.string.weather_widget_updated,
-                    new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date(locatedAt))));
+                    new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date(fetchedAt))));
         }
         String error = WeatherFetcher.error(this);
         if (error != null && error.length() > 0) {
             if (sb.length() > 0) sb.append("\n");
-            sb.append(getString(R.string.weather_widget_failed)).append(": ").append(error);
+            sb.append(getString(R.string.weather_widget_failed));
         }
         statusView.setText(sb.length() > 0 ? sb.toString()
                 : getString(R.string.weather_widget_locating));
