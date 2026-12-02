@@ -25,6 +25,7 @@ import android.view.Window;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.RemoteViews;
 import android.widget.TextView;
@@ -43,8 +44,12 @@ import io.github.kelebao.colorosclockseconds.widget.WeatherFetcher;
 public class WeatherWidgetActivity extends Activity {
     private static final int REQ_LOCATION = 4301;
     private static final long LOCATE_TIMEOUT_MS = 10_000L;
+    private static final int WEATHER_RETRY_MAX = 2;
+    private static final long WEATHER_RETRY_DELAY_MS = 600L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean weatherRefreshing;
+    private Runnable pendingWeatherRetry;
     private TextView statusView;
     private FrameLayout cardHolder;
     private FrameLayout coastHolder;
@@ -76,19 +81,15 @@ public class WeatherWidgetActivity extends Activity {
         coastHolder = findViewById(R.id.weather_preview_coast_holder);
         limeHolder = findViewById(R.id.weather_preview_lime_holder);
         treeHolder = findViewById(R.id.weather_preview_tree_holder);
+        ImageButton back = findViewById(R.id.weather_preview_back);
         Button locate = findViewById(R.id.weather_preview_locate);
         Button refresh = findViewById(R.id.weather_preview_refresh);
+        stylePreviewBackButton(back);
         stylePreviewButton(locate);
         stylePreviewButton(refresh);
+        back.setOnClickListener(v -> finish());
         locate.setOnClickListener(v -> requestLocation());
-        refresh.setOnClickListener(v -> {
-            if (!WeatherFetcher.hasLocation(this)) {
-                requestLocation();
-                return;
-            }
-            statusView.setText(R.string.weather_widget_locating);
-            WeatherFetcher.fetchIfNeeded(this, true, this::redrawPreview);
-        });
+        refresh.setOnClickListener(v -> refreshWeatherWithRetry(WEATHER_RETRY_MAX));
         locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         redrawPreview();
         handler.post(treePreviewTick);
@@ -105,6 +106,7 @@ public class WeatherWidgetActivity extends Activity {
     protected void onDestroy() {
         handler.removeCallbacks(locateTimeout);
         handler.removeCallbacks(treePreviewTick);
+        if (pendingWeatherRetry != null) handler.removeCallbacks(pendingWeatherRetry);
         stopLocationUpdates();
         super.onDestroy();
     }
@@ -194,15 +196,61 @@ public class WeatherWidgetActivity extends Activity {
                 .putString(WeatherFetcher.KEY_LON, String.valueOf(location.getLongitude()))
                 .putLong(WeatherFetcher.KEY_LOCATED_AT, System.currentTimeMillis())
                 .apply();
-        statusView.setText(R.string.weather_widget_locating);
-        WeatherFetcher.fetchIfNeeded(this, true, this::redrawPreview);
+        refreshWeatherWithRetry(WEATHER_RETRY_MAX);
         WeatherClockWidgetProvider.refreshAll(this);
         io.github.kelebao.colorosclockseconds.widget.LimeWeatherClockWidgetProvider.refreshAll(this);
         io.github.kelebao.colorosclockseconds.widget.AutumnTreeClockWidgetProvider.refreshAll(this);
     }
 
+    private void refreshWeatherWithRetry(int retriesLeft) {
+        if (isFinishing() || weatherRefreshing) return;
+        if (!WeatherFetcher.hasLocation(this)) {
+            requestLocation();
+            return;
+        }
+        if (pendingWeatherRetry != null) {
+            handler.removeCallbacks(pendingWeatherRetry);
+            pendingWeatherRetry = null;
+        }
+        weatherRefreshing = true;
+        refreshWeatherAttempt(retriesLeft);
+    }
+
+    private void refreshWeatherAttempt(final int retriesLeft) {
+        if (isFinishing()) {
+            weatherRefreshing = false;
+            return;
+        }
+        if (retriesLeft < WEATHER_RETRY_MAX) {
+            statusView.setText(getString(R.string.weather_preview_retrying,
+                    WEATHER_RETRY_MAX - retriesLeft, WEATHER_RETRY_MAX));
+        } else {
+            statusView.setText(R.string.weather_widget_locating);
+        }
+        WeatherFetcher.fetchIfNeeded(this, true, () -> {
+            if (isFinishing()) {
+                weatherRefreshing = false;
+                return;
+            }
+            drawPreviews();
+            String error = WeatherFetcher.error(this);
+            if (error != null && !error.isEmpty() && retriesLeft > 0) {
+                pendingWeatherRetry = () -> refreshWeatherAttempt(retriesLeft - 1);
+                handler.postDelayed(pendingWeatherRetry, WEATHER_RETRY_DELAY_MS);
+            } else {
+                weatherRefreshing = false;
+                updateStatus();
+            }
+        });
+    }
+
     /** 两张卡都用组件自己的 RemoteViews 渲染，预览与实际桌面效果同源。 */
     private void redrawPreview() {
+        drawPreviews();
+        updateStatus();
+    }
+
+    private void drawPreviews() {
         if (isFinishing()) return;
         int widthPx = cardHolder != null ? cardHolder.getWidth() : 0;
         if (widthPx <= 0 && desktopHolder != null) widthPx = desktopHolder.getWidth();
@@ -231,20 +279,31 @@ public class WeatherWidgetActivity extends Activity {
         drawCard(treeHolder, widthPx, treeHeightPx,
                 io.github.kelebao.colorosclockseconds.widget.AutumnTreeClockWidgetProvider.buildPreviewViews(
                         this, Math.round(widthPx / density), Math.round(treeHeightPx / density)), 28f);
-        updateStatus();
+    }
+
+    private int previewAccent() {
+        boolean night = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        return night ? 0xFFA98CFF : 0xFF6C4CF1;
+    }
+
+    private void stylePreviewBackButton(ImageButton button) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(999f * getResources().getDisplayMetrics().density);
+        bg.setColor(previewAccent());
+        button.setBackground(bg);
+        button.setScaleType(ImageButton.ScaleType.CENTER_INSIDE);
+        button.setPadding(12, 12, 12, 12);
     }
 
     private void stylePreviewButton(Button button) {
-        boolean night = (getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        int accent = night ? 0xFFA98CFF : 0xFF6C4CF1;
         button.setTextColor(0xFFFFFFFF);
         button.setTextSize(13f);
         button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         button.setAllCaps(false);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(999f * getResources().getDisplayMetrics().density);
-        bg.setColor(accent);
+        bg.setColor(previewAccent());
         button.setBackground(bg);
     }
 

@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 550
-        versionName = "1.3.86-settings-preview-polish"
+        versionCode = 551
+        versionName = "1.3.87-preview-buttons-retry"
     }
 
     signingConfigs {

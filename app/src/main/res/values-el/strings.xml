@@ -217,6 +217,7 @@
     <string name="weather_widget_pm25">Current weather · PM2.5 μg/m³</string>
     <string name="weather_widget_updated">Updated %1$s</string>
     <string name="weather_preview_refresh">Refresh weather</string>
+    <string name="weather_preview_retrying">Επανάληψη καιρού (%1$d/%2$d)</string>
     <string name="weather_widget_lunar">Lunar %1$s</string>
     <string name="settings_widget_preview">Preview</string>
     <string name="settings_clock_bold_title">Ώρα γραμμής κατάστασης με έντονη γραφή</string>
