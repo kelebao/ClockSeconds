@@ -2,6 +2,14 @@
 
 本项目遵循语义化版本。版本号格式 `versionCode-versionName`，与 LSPosed 模块仓库的 Release tag 对应。
 
+## vc557（2026-12-03）— 时间后缀填满固定时钟槽位
+
+- 修复开启「时间后缀（周几 / 时段）」后，后缀与状态栏图标之间出现大片空白的问题：ColorOS 时钟槽位宽度固定，不能收缩（vc285 曾导致时钟消失），改为在后缀后追加短日期（如「周四 · 12/03」）填满槽位。
+- 后缀排版默认改为「短日期填充」；保留经典空格与右侧垫片两种模式，可通过 Secure 键 `coloros_clock_seconds_mark_layout`（0/1/2）切换，并把该键加入 Secure 监听，外部直写后即时重绘时钟。
+- 新增后缀排版纯函数单测与默认布局回归断言。
+- 真机（65DUBAJFWKWSVGXS）像素测量：经典模式后缀右缘到通知胶囊约 67px，填充模式约 21px；三帧时钟左右边缘一致（69/423），时钟未消失、图标无抖动。
+- 四包 versionCode=557 / versionName=1.3.93-suffix-fill，正式签名 2850e82a… 门禁通过；只本地提交，不推送、不 tag、不发 Release。
+
 ## vc555（2026-12-02）— 构建与发布审计修复
 
 - 构建门禁：`app/build.gradle.kts` 升至 versionCode 555 / versionName 1.3.91-audit-fixes；所有四个变体（modern/legacy × debug/release）强制使用正式签名，缺少任一 `RELEASE_*` 环境变量时配置阶段直接失败，不再生成 unsigned 包。

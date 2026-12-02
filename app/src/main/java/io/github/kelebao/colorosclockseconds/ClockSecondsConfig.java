@@ -823,6 +823,23 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
     /** 后缀模式存储键。 */
     public static final String MARK_MODE_KEY = "coloros_clock_seconds_mark_mode";
 
+    /** 时间后缀排版：0=旧版普通空格，1=固定槽位内右贴后缀，2=追加短日期填满槽位（默认）。 */
+    public static final String MARK_LAYOUT_KEY = "coloros_clock_seconds_mark_layout";
+
+    public static final int MARK_LAYOUT_CLASSIC = 0;
+    public static final int MARK_LAYOUT_RIGHT = 1;
+    public static final int MARK_LAYOUT_FILL = 2;
+
+    /** 读取后缀排版模式；默认短日期填充，兼容尚未写入该键的老用户。 */
+    public static int getMarkLayout(ContentResolver resolver) {
+        try {
+            return resolver == null ? MARK_LAYOUT_FILL
+                    : Settings.Secure.getInt(resolver, MARK_LAYOUT_KEY, MARK_LAYOUT_FILL);
+        } catch (Throwable t) {
+            return MARK_LAYOUT_FILL;
+        }
+    }
+
     /**
      * 7 档时段文案存储键（逗号分隔，顺序 = 凌晨,早上,上午,中午,下午,晚上,深夜）。
      *

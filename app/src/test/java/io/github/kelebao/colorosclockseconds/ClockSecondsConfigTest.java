@@ -13,6 +13,14 @@ import org.junit.Test;
 public class ClockSecondsConfigTest {
 
     @Test
+    public void markLayout_defaultFillsFixedSlot() {
+        // vc557：开启时间后缀时，ColorOS 固定槽位会让“周几”右侧留大片空白；
+        // 默认必须用短日期填满槽位，老用户无需写入 Secure 键即可受益。
+        assertEquals(ClockSecondsConfig.MARK_LAYOUT_FILL,
+                ClockSecondsConfig.getMarkLayout(null));
+    }
+
+    @Test
     public void normalizeGesture_doubleTap_stays() {
         assertEquals(ClockSecondsConfig.GESTURE_DOUBLE_TAP,
                 ClockSecondsConfig.normalizeGesture(ClockSecondsConfig.GESTURE_DOUBLE_TAP));
