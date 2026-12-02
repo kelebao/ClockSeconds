@@ -81,12 +81,11 @@ public class WeatherWidgetActivity extends Activity {
         coastHolder = findViewById(R.id.weather_preview_coast_holder);
         limeHolder = findViewById(R.id.weather_preview_lime_holder);
         treeHolder = findViewById(R.id.weather_preview_tree_holder);
+        ViewGroup toolbar = findViewById(R.id.weather_preview_toolbar);
         ImageButton back = findViewById(R.id.weather_preview_back);
         Button locate = findViewById(R.id.weather_preview_locate);
         Button refresh = findViewById(R.id.weather_preview_refresh);
-        stylePreviewBackButton(back);
-        stylePreviewButton(locate);
-        stylePreviewButton(refresh);
+        stylePreviewToolbar(toolbar, back, locate, refresh);
         back.setOnClickListener(v -> finish());
         locate.setOnClickListener(v -> requestLocation());
         refresh.setOnClickListener(v -> refreshWeatherWithRetry(WEATHER_RETRY_MAX));
@@ -287,24 +286,39 @@ public class WeatherWidgetActivity extends Activity {
         return night ? 0xFFA98CFF : 0xFF6C4CF1;
     }
 
-    private void stylePreviewBackButton(ImageButton button) {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(999f * getResources().getDisplayMetrics().density);
-        bg.setColor(previewAccent());
-        button.setBackground(bg);
-        button.setScaleType(ImageButton.ScaleType.CENTER_INSIDE);
-        button.setPadding(12, 12, 12, 12);
+    private void stylePreviewToolbar(ViewGroup toolbar, ImageButton back,
+                                     Button locate, Button refresh) {
+        float density = getResources().getDisplayMetrics().density;
+        GradientDrawable bar = new GradientDrawable();
+        bar.setColor(0xFF20203A);
+        bar.setCornerRadius(18f * density);
+        bar.setStroke(Math.max(1, Math.round(density)), 0x1AFFFFFF);
+        toolbar.setBackground(bar);
+
+        back.setBackground(null);
+        back.setColorFilter(0xFF8FE3D2);
+        back.setScaleType(ImageButton.ScaleType.CENTER_INSIDE);
+        back.setPadding(12, 12, 12, 12);
+
+        stylePreviewToolbarButton(locate, false, density);
+        stylePreviewToolbarButton(refresh, true, density);
     }
 
-    private void stylePreviewButton(Button button) {
-        button.setTextColor(0xFFFFFFFF);
-        button.setTextSize(13f);
+    private void stylePreviewToolbarButton(Button button, boolean emphasized, float density) {
+        button.setTextColor(0xFFECEAFF);
+        button.setTextSize(14f);
         button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         button.setAllCaps(false);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(999f * getResources().getDisplayMetrics().density);
-        bg.setColor(previewAccent());
-        button.setBackground(bg);
+        if (!emphasized) {
+            button.setBackground(null);
+            return;
+        }
+        GradientDrawable active = new GradientDrawable();
+        active.setColor(0x1A8FE3D2);
+        float radius = 18f * density;
+        active.setCornerRadii(new float[]{0f, 0f, radius, radius,
+                radius, radius, 0f, 0f});
+        button.setBackground(active);
     }
 
     private void drawCard(FrameLayout holder, int widthPx, int heightPx, RemoteViews views) {

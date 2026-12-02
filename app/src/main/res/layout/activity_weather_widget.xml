@@ -17,35 +17,58 @@
         android:paddingBottom="8dp">
 
         <LinearLayout
+            android:id="@+id/weather_preview_toolbar"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
             <ImageButton
                 android:id="@+id/weather_preview_back"
-                android:layout_width="48dp"
+                android:layout_width="56dp"
                 android:layout_height="48dp"
-                android:layout_marginEnd="8dp"
                 android:background="@null"
                 android:contentDescription="@string/settings_task_back"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_arrow_back_white" />
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="28dp"
+                android:background="#1AFFFFFF" />
 
             <Button
                 android:id="@+id/weather_preview_locate"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_weight="1"
-                android:text="@string/weather_widget_get_location" />
+                android:background="@null"
+                android:drawableStart="@drawable/ic_toolbar_locate"
+                android:drawablePadding="6dp"
+                android:gravity="center"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:text="@string/weather_widget_get_location"
+                android:textAllCaps="false" />
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="28dp"
+                android:background="#1AFFFFFF" />
 
             <Button
                 android:id="@+id/weather_preview_refresh"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
-                android:layout_marginStart="8dp"
                 android:layout_weight="1"
-                android:text="@string/weather_preview_refresh" />
+                android:background="@null"
+                android:drawableStart="@drawable/ic_toolbar_refresh"
+                android:drawablePadding="6dp"
+                android:gravity="center"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:text="@string/weather_preview_refresh"
+                android:textAllCaps="false" />
         </LinearLayout>
 
         <TextView
