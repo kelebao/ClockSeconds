@@ -217,7 +217,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
     private static RemoteViews buildViews(Context context, int w, int h) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_lime_weather);
         int[] f = frame(w, h);
-        views.setViewPadding(R.id.lime_root, f[2], f[3], f[2], f[3]);
+        views.setViewPadding(R.id.lime_root, 0, 0, 0, 0);
         Intent open = new Intent(context, io.github.kelebao.colorosclockseconds.settings.WeatherWidgetActivity.class);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
@@ -402,7 +402,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
                 hs.append(hourlyCodes == null ? -1 : hourlyCodes.optInt(i, -1)).append(',');
             }
         }
-        return "v560|base|" + w + "|" + h + "|" + WidgetTextFit.fontSignature() + "|" + place + "|" + district + "|"
+        return "v568|base|" + w + "|" + h + "|" + WidgetTextFit.fontSignature() + "|" + place + "|" + district + "|"
                 + date + "|" + weekday + "|" + hourNow + "|" + code + "|" + temp + "|" + hs;
     }
 
@@ -411,11 +411,13 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
         float s = WidgetScaling.uniform(w, h, W, H);
-        c.save();
-        c.scale(s, s);
-
+        int[] f = frame(w, h);
+        // vc568: 背景铺满真实槽位，设计内容仍按原比例居中，消除底部留白导致虚线到不了边。
         Paint bg = paint(BG);
-        c.drawRoundRect(new RectF(0, 0, W, H), 44, 44, bg);
+        c.drawRoundRect(new RectF(0, 0, w, h), 44f * s, 44f * s, bg);
+        c.save();
+        c.translate(f[2], f[3]);
+        c.scale(s, s);
 
         Paint dark = paint(DARK);
         dark.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
@@ -474,7 +476,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         drawWeatherIcon(c, inkCenter - 69f, 445, 180, WeatherCodes.iconKind(code));
 
         Paint timeline = paint(DARK);
-        timeline.setStrokeWidth(6);
+        timeline.setStrokeWidth(7);
         c.drawLine(150, 750, 2200, 750, timeline);
 
         JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
@@ -483,13 +485,13 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         int hour = cal.get(Calendar.HOUR_OF_DAY);
         float[] xs = {290, 880, 1470, 2060};
 // vc560: 圆圈内逐小时文字按圆圈直径 280 的 90% 约束基准宽度；字体变宽自动缩字号。
-        float hourSize = fixedBasisTextSize("00:00", 54f, 252f);
-        float tempSize = fixedBasisTextSize("88°", 68f, 252f);
+        float hourSize = fixedBasisTextSize("00:00", 60f, 284f);
+        float tempSize = fixedBasisTextSize("88°", 74f, 284f);
         for (int i = 0; i < xs.length; i++) {
             float x = xs[i];
             Paint circle = paint(BG);
             circle.setStyle(Paint.Style.FILL);
-            c.drawCircle(x, 750, 140, circle);
+            c.drawCircle(x, 750, 158, circle);
             Paint ring = paint(DARK);
             ring.setStyle(Paint.Style.STROKE);
             ring.setStrokeWidth(4);
@@ -497,17 +499,22 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
             int hh = (hour + 1 + i) % 24;
             int hourCode = hourlyCodes == null || i + 1 >= hourlyCodes.length()
                     ? code : hourlyCodes.optInt(i + 1, code);
-            drawWeatherIconKind(c, x, 700, 150,
+            drawWeatherIconKind(c, x, 675, 170,
                     WeatherCodes.hourlyIconKind(hourCode, hh));
-            text(c, String.format(Locale.US, "%02d:00", hh), x, 805, hourSize, DARK, true, Paint.Align.CENTER);
+            textInkCenter(c, String.format(Locale.US, "%02d:00", hh), x, 800, hourSize, DARK);
             // vc560: 实际实现——按圆圈直径 280 的 90% 约束两种文字的基准宽度。
             double tv = Double.NaN;
             if (hourly != null && i + 1 < hourly.length()) tv = hourly.optDouble(i + 1, Double.NaN);
             String tt = Double.isNaN(tv) ? "--°" : Math.round(tv) + "°";
-            text(c, tt, x, 865, tempSize, DARK, true, Paint.Align.CENTER);
+            textInkCenter(c, tt, x, 870, tempSize, DARK);
             Paint dots = paint(DARK);
             dots.setStrokeWidth(7);
-            for (int d = 0; d < 7; d++) c.drawPoint(x, 920 + d * 24, dots);
+            float bottomY = (h - f[3]) / s - 6f;
+            int dotCount = Math.max(9, Math.round((bottomY - 920f) / 20f) + 1);
+            for (int d = 0; d < dotCount; d++) {
+                float y = Math.min(920f + d * 20f, bottomY);
+                c.drawPoint(x, y, dots);
+            }
         }
         if (sCatBitmap == null) {
             sCatBitmap = BitmapFactory.decodeResource(context.getResources(), R.drawable.lime_cat_ref);
@@ -523,11 +530,12 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         JSONObject cache = WeatherFetcher.cache(context);
         int[] f = frame(w, h);
         int cw = f[0], ch = f[1];
-        Bitmap base = cached(baseKey(context, w, h, cache), () -> baseBitmap(context, cw, ch, cache));
+        Bitmap base = cached(baseKey(context, w, h, cache), () -> baseBitmap(context, w, h, cache));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
-        float s = WidgetScaling.uniform(cw, ch, W, H);
+        float s = WidgetScaling.uniform(w, h, W, H);
         c.save();
+        c.translate(f[2], f[3]);
         c.scale(s, s);
         Date now = new Date();
         String hms = forcedHms == null
@@ -583,6 +591,18 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         p.setTextSize(size);
         p.setTextAlign(align);
         c.drawText(s == null ? "" : s, x, y, p);
+    }
+
+    /** vc567: 按实际墨迹中心对齐逐小时文字，避免“24°”因度数符号显得不居中。 */
+    private static void textInkCenter(Canvas c, String s, float cx, float y, float size, int color) {
+        Paint p = paint(color);
+        p.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        p.setTextSize(size);
+        p.setTextAlign(Paint.Align.LEFT);
+        String v = s == null ? "" : s;
+        android.graphics.Rect b = new android.graphics.Rect();
+        p.getTextBounds(v, 0, v.length(), b);
+        c.drawText(v, cx - (b.left + b.right) / 2f, y, p);
     }
 
     private static void drawPin(Canvas c, float x, float y, Paint p) {
