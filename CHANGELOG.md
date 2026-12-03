@@ -1,5 +1,13 @@
 # 更新日志（Changelog）
 
+## [vc576] 1.5.6-battery-toggle-tint
+
+### 修复
+- 修复 G17：关闭再打开「状态栏图标跟随时间颜色」后，电池图标不会立即跟随上色、必须再切换一次渐变形式才生效。根因是 G22 快照重绘先调用 `applyStatusIconGradient()`，后者会把 `sStatusIconPaintedMembers` 覆盖成重建后的新列表，导致“重绘上一轮成员”实际没有覆盖屏幕上的真实电池子 View。
+- 在开关接收器中先把切换前成员快照保存到局部变量，显式传给 `repaintPaintedStatusIconRow()`；重绘目标为“切换前快照 + 本轮列表”的身份去重并集，避免旧电池成员被新列表吞掉。
+- 新增 `StatusIconRepaintTargets` 纯函数与 4 项单测：旧电池成员保留、新成员保留、空旧快照退化、按对象身份去重且忽略 null。
+- 验证：四包正式签名门禁通过（576/1.5.6-battery-toggle-tint，2850e82a…，四变体单测、i18n 232 键）；`dist/vc576` 四个版本化 APK 与构建产物逐字节一致。PHK110（ab8b3a49）modern debug 真机关→开复测：`SIC-TOG on=true prev=false`、`SIC-REPAINT members=7`、电池 dirty 0→2；状态栏电池像素从关态系统绿 `(9,187,27)` 变为开态色带混合 `(122,173,74)`。只本地提交，不推送、不 tag、不发 Release。
+
 ## [vc575] 1.5.5-place-one-city
 
 ### 修复/优化

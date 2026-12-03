@@ -27,8 +27,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 575
-        versionName = "1.5.5-place-one-city"
+        versionCode = 576
+        versionName = "1.5.6-battery-toggle-tint"
     }
 
     signingConfigs {

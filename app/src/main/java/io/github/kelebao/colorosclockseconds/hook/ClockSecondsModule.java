@@ -6673,6 +6673,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                     togBatt++;
                                     try { if (tv.isDirty()) togDirtyBefore++; } catch (Throwable ignored) { }
                                 }
+                                // G17/vc576: capture the row that is really on screen before apply
+                                // replaces sStatusIconPaintedMembers with the rebuilt list. The battery
+                                // child can vanish from the rebuilt list while still needing a redraw.
+                                List<View> paintedBefore = new ArrayList<View>(sStatusIconPaintedMembers);
                                 if (iconOn) {
                                     applyStatusIconGradient(ctx);
                                     startStatusIconTicker();
@@ -6686,7 +6690,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 // on screen -- tree invalidate + root relayout. Both the collected
                                 // clock and sClockView are covered, so this works even if the pass
                                 // above aborted before touching sClockView.
-                                repaintPaintedStatusIconRow(sClockView, iconOn ? "toggle-on" : "toggle-off");
+                                repaintPaintedStatusIconRow(sClockView, paintedBefore,
+                                        iconOn ? "toggle-on" : "toggle-off");
                                 if (BuildConfig.ENABLE_DIAGNOSTICS) {
                                     int togDirtyAfter = 0;
                                     for (View tv : new ArrayList<View>(STATUS_ICON_VIEWS)) {
@@ -8216,9 +8221,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      *  them, which the static battery ignores (vc476); repainting the previous member
      *  snapshot via invalidateStatusIconTree + root requestLayout is what a screen change
      *  or a gradient-form switch was silently doing for the user. */
-    private static void repaintPaintedStatusIconRow(TextView anchorClock, String why) {
+    private static void repaintPaintedStatusIconRow(TextView anchorClock, List<View> paintedBefore, String why) {
+        // G17/vc576: never read only the post-apply snapshot here; applyStatusIconGradient
+        // overwrites it with the rebuilt row and can drop the battery child from the targets.
+        List<View> targets = StatusIconRepaintTargets.merge(paintedBefore, sStatusIconPaintedMembers);
         int n = 0;
-        for (View pv : new ArrayList<View>(sStatusIconPaintedMembers)) {
+        for (View pv : targets) {
             if (pv == null || !pv.isAttachedToWindow()) continue;
             invalidateStatusIconTree(pv, 0);
             n++;
