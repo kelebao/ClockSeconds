@@ -15,7 +15,6 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
-import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -220,13 +219,13 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
         int[] f = frame(w, h);
         int cw = f[0], ch = f[1], px = f[2], py = f[3];
-        String key = "v561|base|" + w + "|" + h + "|" + WidgetTextFit.fontSignature() + "|" + dateText + "|" + weekday;
-        Bitmap base = cached(key, () -> baseBitmap(cw, ch, dateText, weekday));
-        // vc561: 输出铺满 w×h 的位图，画布边缘像素延伸到留白区，消除根背景深紫黑边。
-        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        String bgKey = "v562|bg|" + w + "|" + h;
+        Bitmap bg = cached(bgKey, () -> backgroundBitmap(w, h));
+        String dateKey = "v562|date|" + cw + "|" + ch + "|" + WidgetTextFit.fontSignature() + "|" + dateText + "|" + weekday;
+        Bitmap dateLayer = cached(dateKey, () -> dateBitmap(cw, ch, dateText, weekday));
+        Bitmap out = Bitmap.createBitmap(bg);
         Canvas c = new Canvas(out);
-        edgeStretch(c, base, w, h, px, py);
-        c.drawBitmap(base, px, py, null);
+        c.drawBitmap(dateLayer, px, py, null);
         c.save();
         c.translate(px, py);
         applyDesignTransform(c, cw, ch);
@@ -237,44 +236,30 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         return out;
     }
 
-    /** vc561: 用设计画布四边像素把留白区填满，使位图铺满整个 AppWidget 槽位。 */
-    private static void edgeStretch(Canvas c, Bitmap base, int w, int h, int px, int py) {
-        int bw = base.getWidth(), bh = base.getHeight();
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setFilterBitmap(true);
-        // 画布自身带 110 设计px 圆角，最外几列/行在圆角区是透明的；取稍靠内的实心列/行。
-        int inset = Math.max(2, Math.round(30 * bw / 2560f));
-        if (px > 0 && bw > inset * 2) {
-            c.drawBitmap(base, new Rect(inset, 0, inset + 1, bh), new Rect(0, py, px, py + bh), p);
-            c.drawBitmap(base, new Rect(bw - inset - 1, 0, bw - inset, bh),
-                    new Rect(px + bw, py, w, py + bh), p);
-        }
-        if (py > 0 && bh > inset * 2) {
-            c.drawBitmap(base, new Rect(0, inset, bw, inset + 1), new Rect(px, 0, px + bw, py), p);
-            c.drawBitmap(base, new Rect(0, bh - inset - 1, bw, bh - inset),
-                    new Rect(px, py + bh, px + bw, h), p);
-        }
-        if (px > 0 && py > 0) {
-            Paint corner = new Paint(Paint.ANTI_ALIAS_FLAG);
-            corner.setColor(base.getPixel(inset, inset)); c.drawRect(new Rect(0, 0, px, py), corner);
-            corner.setColor(base.getPixel(bw - inset - 1, inset)); c.drawRect(new Rect(px + bw, 0, w, py), corner);
-            corner.setColor(base.getPixel(inset, bh - inset - 1)); c.drawRect(new Rect(0, py + bh, px, h), corner);
-            corner.setColor(base.getPixel(bw - inset - 1, bh - inset - 1)); c.drawRect(new Rect(px + bw, py + bh, w, h), corner);
-        }
-    }
-    private static Bitmap baseBitmap(int w, int h, String dateText, String weekday) {
+    /** vc562: 背景铺满整个槽位，消除留白区露出根背景造成的黑边与角部缺口。 */
+    private static Bitmap backgroundBitmap(int w, int h) {
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
         c.save();
-        applyDesignTransform(c, w, h);
+        c.scale(w / (float) W, h / (float) H);
         drawSky(c);
         drawSnow(c);
-        drawDate(c, dateText, weekday);
         c.restore();
         out.setHasAlpha(true);
         return out;
     }
 
+    /** vc562: 静态日期层单独缓存，仍按设计画布等比缩放后居中。 */
+    private static Bitmap dateBitmap(int w, int h, String dateText, String weekday) {
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        c.save();
+        applyDesignTransform(c, w, h);
+        drawDate(c, dateText, weekday);
+        c.restore();
+        out.setHasAlpha(true);
+        return out;
+    }
     private static void applyDesignTransform(Canvas c, int w, int h) {
         float s = WidgetScaling.uniform(w, h, W, H);
         c.translate(WidgetScaling.centerOffsetPx(w, W, s, 1f),
@@ -287,17 +272,17 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         bg.setShader(new LinearGradient(0, 0, 0, H,
                 new int[]{0xFF241426, 0xFF6B2A28, 0xFFC85B29, 0xFFD9A0A0, 0xFFC9C4E6},
                 new float[]{0f, 0.18f, 0.38f, 0.58f, 1f}, Shader.TileMode.CLAMP));
-        c.drawRoundRect(new RectF(0, 0, W, H), 110, 110, bg);
+        c.drawRect(new RectF(0, 0, W, H), bg);
         Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
         glow.setShader(new RadialGradient(2040f, 180f, 40f, 2040f, 180f, 1150f,
                 new long[]{android.graphics.Color.pack(0x66FFB45A), android.graphics.Color.pack(0x00000000)},
                 new float[]{0f, 1f}, Shader.TileMode.CLAMP));
-        c.drawRoundRect(new RectF(0, 0, W, H), 110, 110, glow);
+        c.drawRect(new RectF(0, 0, W, H), glow);
         Paint left = new Paint(Paint.ANTI_ALIAS_FLAG);
         left.setShader(new LinearGradient(0, 0, 1050, 0,
                 new int[]{0xD41A1024, 0x701A1024, 0x001A1024},
                 new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-        c.drawRoundRect(new RectF(0, 0, W, H), 110, 110, left);
+        c.drawRect(new RectF(0, 0, W, H), left);
     }
 
     private static void drawSnow(Canvas c) {

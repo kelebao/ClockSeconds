@@ -1,5 +1,11 @@
 # 更新日志（Changelog）
 
+## 1.3.98-autumn-corner-fix (vc562)
+
+- 复核 vc561 后修正残留问题：vc561 的边缘像素延伸在画布圆角区取到抗锯齿半透明像素，放大后出现浅灰楔形、角部黑线与台阶。vc562 改为分层渲染：背景（天空渐变+雪地）按槽位尺寸整幅绘制铺满 w×h，日期层与动态刻度/时间仍按设计画布等比缩放居中，不再做任何边缘拼接；根背景兜底改透明。
+- 秋树缓存键拆分：背景层 `v562|bg|w|h`（尺寸变化才重建），日期层 `v562|date|cw|ch|字体指纹|日期|星期`；版本升至 versionCode=562 / versionName=1.3.98-autumn-corner-fix。
+- 验证：PHK110（ab8b3a49）modern debug 装机截图确认四角圆角完整、左右边缘与画布连续、无黑线/楔形/台阶；四包正式签名门禁通过（562/1.3.98-autumn-corner-fix，2850e82a…，全变体单测、i18n 232 键）；只本地提交，不推送、不 tag、不发 Release。
+
 本项目遵循语义化版本。版本号格式 `versionCode-versionName`，与 LSPosed 模块仓库的 Release tag 对应。
 
 ## 1.3.97-autumn-edge-fix (vc561)
