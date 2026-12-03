@@ -55,6 +55,10 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     };
     private static final int DEFAULT_TEXT = 0xFFFFFFFF;
     private static final int COLON_TEXT = 0xB3FFFFFF;
+    // vc559: design canvas from desktop_clock_widget_info.xml (250x90dp).
+    private static final float DESIGN_W = 250f;
+    private static final float DESIGN_H = 90f;
+    private static final float DESIGN_DIGIT_SP = (DESIGN_W - 12f) / 4.9f;
     private static final String ACTION_PINNED = "io.github.kelebao.colorosclockseconds.widget.WIDGET_PINNED";
     private static final String ACTION_TICK = "io.github.kelebao.colorosclockseconds.widget.TICK";
     private static final int ALARM_REQUEST_CODE = 1002;
@@ -339,8 +343,10 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     private static void updateOne(Context context, AppWidgetManager manager, int id, Bundle options) {
         RemoteViews views = buildBaseViews(context);
         boolean enabled = isEnabled(context);
-        int[] glassSize = widgetSizeDp(manager, id, options);
-        applyGlassBackground(context, views, glassSize[0], glassSize[1]);
+        int[] size = widgetSizeDp(manager, id, options);
+        float scale = applyCanvas(context, views, size[0], size[1]);
+        applyGlassBackground(context, views,
+                Math.round(DESIGN_W * scale), Math.round(DESIGN_H * scale));
         views.setViewVisibility(R.id.widget_time_row, enabled ? View.VISIBLE : View.GONE);
         views.setViewVisibility(R.id.widget_date, enabled ? View.VISIBLE : View.GONE);
         views.setViewVisibility(R.id.widget_off_hint, enabled ? View.GONE : View.VISIBLE);
@@ -350,7 +356,7 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             manager.updateAppWidget(id, views);
             return;
         }
-        String shownHms = applyTime(context, views, manager, id, options);
+        String shownHms = applyTime(context, views, id, scale);
         manager.updateAppWidget(id, views);
         // vc426: display heartbeat is written only after RemoteViews were submitted.
         if (io.github.kelebao.colorosclockseconds.BuildConfig.ENABLE_DIAGNOSTICS) {
@@ -517,21 +523,32 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         return views;
     }
 
+    /** vc559: one uniform factor; root padding centers the 250x90 design canvas (API16+). */
+    private static float applyCanvas(Context context, RemoteViews views,
+                                     int widthDp, int heightDp) {
+        float density = context.getResources().getDisplayMetrics().density;
+        float scale = WidgetScaling.uniform(widthDp, heightDp, DESIGN_W, DESIGN_H);
+        int padX = WidgetScaling.centerOffsetPx(widthDp, DESIGN_W, scale, density);
+        int padY = WidgetScaling.centerOffsetPx(heightDp, DESIGN_H, scale, density);
+        views.setViewPadding(R.id.widget_root, padX, padY, padX, padY);
+        int pL = WidgetScaling.px(6f * scale, density);
+        int pT = WidgetScaling.px(4f * scale, density);
+        views.setViewPadding(R.id.widget_content, pL, pT, pL, pT);
+        return scale;
+    }
+
     /** vc437: 渲染与真实组件同源的静态预览，供设置页与桌面点击入口复用。 */
     public static RemoteViews buildPreviewViews(Context context, int widthDp, int heightDp) {
         RemoteViews views = buildBaseViews(context);
-        applyGlassBackground(context, views, widthDp, heightDp);
+        float scale = applyCanvas(context, views, widthDp, heightDp);
+        applyGlassBackground(context, views,
+                Math.round(DESIGN_W * scale), Math.round(DESIGN_H * scale));
         views.setViewVisibility(R.id.widget_time_row, View.VISIBLE);
         views.setViewVisibility(R.id.widget_date, View.VISIBLE);
         views.setViewVisibility(R.id.widget_off_hint, View.GONE);
-        Bundle options = new Bundle();
-        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp);
-        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, widthDp);
-        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, heightDp);
-        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, heightDp);
         context.getSharedPreferences("clock_seconds_widget_" + PREVIEW_WIDGET_ID, Context.MODE_PRIVATE)
                 .edit().clear().apply();
-        applyTime(context, views, null, PREVIEW_WIDGET_ID, options);
+        applyTime(context, views, PREVIEW_WIDGET_ID, scale);
         return views;
     }
 
@@ -543,15 +560,15 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
      * 不能挂自定义 shader，所以这里用同一套 GradientTextSpan 把整串渲染到位图，再按字符裁开，
      * 每颗数字 ImageView 拿自己的那一小块——方向 / 波浪切割 / 低多边形等特效与状态栏一致。
      */
-    private static String applyTime(Context context, RemoteViews views, AppWidgetManager manager, int id, Bundle options) {
+    private static String applyTime(Context context, RemoteViews views, int id, float scale) {
         // vc396: 与状态栏时钟严格同秒——状态栏用系统时间，网络时间偏移只作用于浮窗预览；
         // 组件若再叠加偏移会出现「组件慢一秒」（本机实测 net_offset=-691ms）。
         long now = System.currentTimeMillis();
         String hms = new SimpleDateFormat("HHmmss", Locale.US).format(new Date(now));
         if (hms.length() < 6) hms = "000000";
-        float digitSp = digitTextSize(manager, id, options);
+        float digitSp = digitTextSize(scale);
         Look look = buildLook(context);
-        WidgetBox box = widgetBox(manager, id, options);
+        WidgetBox box = widgetBox(scale);
         Glyphs glyphs = getGlyphs(context, hms, digitSp, look, box);
 
         SharedPreferences state = context.getSharedPreferences("clock_seconds_widget_" + id, Context.MODE_PRIVATE);
@@ -590,7 +607,8 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         }
         state.edit().putString(KEY_LAST_HMS, hms).putString(KEY_FLIP_IDXS, nextIdxs.toString()).apply();
         String dateText = new SimpleDateFormat("M月d日 EEEE", Locale.getDefault()).format(new Date(now));
-        views.setImageViewBitmap(R.id.widget_date, getDateBitmap(context, dateText, look, box.availablePx));
+        views.setImageViewBitmap(R.id.widget_date,
+                getDateBitmap(context, dateText, look, box.availablePx, scale));
         return hms;
     }
 
@@ -767,10 +785,12 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    private static Bitmap getDateBitmap(Context context, String date, Look look, float maxWidthPx) {
-        String sig = lookSig(0f, look, new WidgetBox(), 0f) + "|" + date + "|" + maxWidthPx;
+    private static Bitmap getDateBitmap(Context context, String date, Look look,
+                                        float maxWidthPx, float scale) {
+        String sig = "v559|" + lookSig(0f, look, new WidgetBox(), 0f)
+                + "|" + date + "|" + maxWidthPx + "|" + scale;
         if (sig.equals(sDateSig) && date.equals(sDateText) && sDateBitmap != null) return sDateBitmap;
-        Bitmap b = renderDateBitmap(context, date, look, maxWidthPx);
+        Bitmap b = renderDateBitmap(context, date, look, maxWidthPx, scale);
         sDateSig = sig; sDateText = date; sDateBitmap = b;
         return b;
     }
@@ -829,17 +849,18 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     }
 
     /** vc395: 日期与时间用同一套色带和方向，字号从 14sp 提到 20sp 并加粗。 */
-    private static Bitmap renderDateBitmap(Context context, String date, Look look, float maxWidthPx) {
+    private static Bitmap renderDateBitmap(Context context, String date, Look look,
+                                           float maxWidthPx, float scale) {
         float density = context.getResources().getDisplayMetrics().density;
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         p.setTextAlign(Paint.Align.LEFT);
         // vc399: 日期 20sp 起，测完按组件可用宽自动降到最低 14sp，长日期不再撑出组件。
-        float sp = 20f;
+        float sp = 20f * scale;
         p.setTextSize(sp * density);
         int w = (int) Math.ceil(p.measureText(date)) + 8;
         if (maxWidthPx > 0f && w > maxWidthPx) {
-            sp = Math.max(14f, sp * maxWidthPx / w);
+            sp = Math.max(14f * scale, sp * maxWidthPx / w);
             p.setTextSize(sp * density);
             w = (int) Math.ceil(p.measureText(date)) + 8;
         }
@@ -915,25 +936,20 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         return new int[]{w, h};
     }
 
-    private static float digitTextSize(AppWidgetManager manager, int id, Bundle provided) {
-        int[] size = widgetSizeDp(manager, id, provided);
-        float byWidth = (size[0] - 12f) / 4.9f;
-        float byHeight = (size[1] - 22f) / 1.12f;
-        // vc399: 2x2 小组件允许缩到 18sp；原下限 40sp 会把秒数顶出右边界。
-        return Math.max(18f, Math.min(96f, Math.min(byWidth, byHeight)));
+    private static float digitTextSize(float scale) {
+        return DESIGN_DIGIT_SP * scale;
     }
 
-    /** vc399: 6 数字+2 冒号共用一套格子；总和超过可用宽时整体等比回缩。 */
-    private static WidgetBox widgetBox(AppWidgetManager manager, int id, Bundle provided) {
-        int[] size = widgetSizeDp(manager, id, provided);
+    /** vc559: 6 digits + 2 colons share one grid driven by the same factor. */
+    private static WidgetBox widgetBox(float scale) {
         float density = android.util.TypedValue.applyDimension(
                 android.util.TypedValue.COMPLEX_UNIT_DIP, 1f,
                 android.content.res.Resources.getSystem().getDisplayMetrics());
         WidgetBox box = new WidgetBox();
-        box.availablePx = Math.max(120f, size[0] - 12f) * density;
+        box.availablePx = Math.max(120f, (DESIGN_W - 12f) * scale) * density;
         float slot = box.availablePx / (6f + 2f * 0.42f);
-        float digitW = Math.max(18f * density, slot * 0.96f);
-        float colonW = Math.max(9f * density, slot * 0.42f);
+        float digitW = Math.max(18f * density * scale, slot * 0.96f);
+        float colonW = Math.max(9f * density * scale, slot * 0.42f);
         float total = 6f * digitW + 2f * colonW;
         if (total > box.availablePx) {
             float k = box.availablePx / total;

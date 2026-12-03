@@ -184,7 +184,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
                 float density = Math.max(1f, context.getResources().getDisplayMetrics().density);
                 int w = Math.max(16, Math.round(size[0] * density));
                 int h = Math.max(16, Math.round(size[1] * density));
-                RemoteViews views = buildViews(context);
+                RemoteViews views = buildViews(context, w, h);
                 views.setImageViewBitmap(R.id.lime_art, render(context, w, h, hms));
                 m.updateAppWidget(id, views);
             } catch (Throwable ignored) {
@@ -200,22 +200,24 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         float density = Math.max(1f, context.getResources().getDisplayMetrics().density);
         int w = Math.max(16, Math.round(size[0] * density));
         int h = Math.max(16, Math.round(size[1] * density));
-        RemoteViews views = buildViews(context);
+        RemoteViews views = buildViews(context, w, h);
         views.setImageViewBitmap(R.id.lime_art, render(context, w, h, null));
         manager.updateAppWidget(id, views);
     }
 
         public static RemoteViews buildPreviewViews(Context context, int widthDp, int heightDp) {
-        RemoteViews views = buildViews(context);
         float density = Math.max(1f, context.getResources().getDisplayMetrics().density);
         int w = Math.max(16, Math.round(widthDp * density));
         int h = Math.max(16, Math.round(heightDp * density));
+        RemoteViews views = buildViews(context, w, h);
         views.setImageViewBitmap(R.id.lime_art, render(context, w, h, null));
         return views;
     }
 
-    private static RemoteViews buildViews(Context context) {
+    private static RemoteViews buildViews(Context context, int w, int h) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_lime_weather);
+        int[] f = frame(w, h);
+        views.setViewPadding(R.id.lime_root, f[2], f[3], f[2], f[3]);
         Intent open = new Intent(context, io.github.kelebao.colorosclockseconds.settings.WeatherWidgetActivity.class);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
@@ -240,6 +242,16 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         if (maxW > 0) w = Math.min(w, maxW);
         if (maxH > 0) h = Math.min(h, maxH);
         return new int[]{w, h};
+    }
+
+    /** 统一画布：设计稿等比缩放后居中，剩余空间由根布局 padding 留白。 */
+    private static int[] frame(int w, int h) {
+        float s = WidgetScaling.uniform(w, h, W, H);
+        int cw = Math.max(16, Math.round(W * s));
+        int ch = Math.max(16, Math.round(H * s));
+        int px = WidgetScaling.centerOffsetPx(w, W, s, 1f);
+        int py = WidgetScaling.centerOffsetPx(h, H, s, 1f);
+        return new int[]{cw, ch, px, py};
     }
 
     private static int[] ids(Context context) {
@@ -390,7 +402,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
                 hs.append(hourlyCodes == null ? -1 : hourlyCodes.optInt(i, -1)).append(',');
             }
         }
-        return "v516|base|" + w + "|" + h + "|" + place + "|" + district + "|"
+        return "v559|base|" + w + "|" + h + "|" + place + "|" + district + "|"
                 + date + "|" + weekday + "|" + hourNow + "|" + code + "|" + temp + "|" + hs;
     }
 
@@ -398,10 +410,9 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
     private static Bitmap baseBitmap(Context context, int w, int h, JSONObject cache) {
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
-        float sx = (float) w / W;
-        float sy = (float) h / H;
+        float s = WidgetScaling.uniform(w, h, W, H);
         c.save();
-        c.scale(sx, sy);
+        c.scale(s, s);
 
         Paint bg = paint(BG);
         c.drawRoundRect(new RectF(0, 0, W, H), 44, 44, bg);
@@ -497,13 +508,14 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
     /** 每次交付前从缓存复制：静态层命中缓存，仅时间文字重画（与海岸票同机制）。 */
     private static Bitmap render(Context context, int w, int h, String forcedHms) {
         JSONObject cache = WeatherFetcher.cache(context);
-        Bitmap base = cached(baseKey(context, w, h, cache), () -> baseBitmap(context, w, h, cache));
+        int[] f = frame(w, h);
+        int cw = f[0], ch = f[1];
+        Bitmap base = cached(baseKey(context, w, h, cache), () -> baseBitmap(context, cw, ch, cache));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
-        float sx = (float) w / W;
-        float sy = (float) h / H;
+        float s = WidgetScaling.uniform(cw, ch, W, H);
         c.save();
-        c.scale(sx, sy);
+        c.scale(s, s);
         Date now = new Date();
         String hms = forcedHms == null
                 ? new SimpleDateFormat("HH:mm:ss", Locale.US).format(now) : forcedHms;
@@ -515,13 +527,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         float timeWidth = tp.measureText("00:00:00");
         float timeScale = Math.min(1f, 1740f / Math.max(1f, timeWidth));
         float timeSize = 420f * timeScale;
-        float yCorrection = sx / Math.max(0.0001f, sy);
-        c.save();
-        c.translate(0, 500);
-        c.scale(1f, yCorrection);
-        c.translate(0, -500);
         text(c, hms, 140, 500, timeSize, DARK, true, Paint.Align.LEFT);
-        c.restore();
         c.restore();
         out.setHasAlpha(true);
         return out;

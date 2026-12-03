@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- vc489 海岸票：按 orig-layout/v5a.html 的绝对坐标摆放；无外圈纸底。 -->
+<!-- vc559 海岸票：固定 dp 边距全部清零，位置由 Provider 用 setViewPadding 按统一比例摆放。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/coast_root"
     android:layout_width="match_parent"
@@ -35,8 +35,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|start"
-                android:layout_marginStart="19dp"
-                android:layout_marginTop="15dp"
                 android:contentDescription="@null"
                 android:scaleType="fitStart" />
 
@@ -45,8 +43,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|start"
-                android:layout_marginStart="18dp"
-                android:layout_marginTop="39dp"
                 android:contentDescription="@null"
                 android:scaleType="fitStart" />
 
@@ -55,8 +51,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|start"
-                android:layout_marginStart="21dp"
-                android:layout_marginTop="101dp"
                 android:contentDescription="@null"
                 android:scaleType="fitStart" />
 
@@ -65,8 +59,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|start"
-                android:layout_marginStart="130dp"
-                android:layout_marginTop="101dp"
                 android:contentDescription="@null"
                 android:scaleType="fitStart" />
 
@@ -75,8 +67,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|start"
-                android:layout_marginStart="21dp"
-                android:layout_marginTop="125dp"
                 android:contentDescription="@null"
                 android:scaleType="fitStart" />
 
@@ -85,8 +75,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|start"
-                android:layout_marginStart="130dp"
-                android:layout_marginTop="125dp"
                 android:contentDescription="@null"
                 android:scaleType="fitStart" />
 
@@ -95,8 +83,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|start"
-                android:layout_marginStart="203dp"
-                android:layout_marginTop="13dp"
                 android:contentDescription="@null"
                 android:scaleType="fitStart" />
 
@@ -104,10 +90,9 @@
                 android:id="@+id/coast_beach"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_gravity="bottom|start"
+                android:layout_gravity="top|start"
                 android:contentDescription="@null"
                 android:scaleType="fitXY" />
-
         </FrameLayout>
 
         <FrameLayout
@@ -130,7 +115,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|start"
-                android:layout_marginTop="9dp"
                 android:contentDescription="@null"
                 android:scaleType="fitXY" />
 
@@ -139,7 +123,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|center_horizontal"
-                android:layout_marginTop="22dp"
                 android:contentDescription="@null"
                 android:scaleType="fitCenter" />
 
@@ -148,7 +131,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|center_horizontal"
-                android:layout_marginTop="58dp"
                 android:contentDescription="@null"
                 android:scaleType="fitCenter" />
 
@@ -157,7 +139,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|center_horizontal"
-                android:layout_marginTop="83dp"
                 android:contentDescription="@null"
                 android:scaleType="fitStart" />
 
@@ -166,30 +147,27 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|center_horizontal"
-                android:layout_marginTop="138dp"
                 android:contentDescription="@null"
                 android:scaleType="fitXY" />
         </FrameLayout>
     </LinearLayout>
 
-    <!-- 缺口是票券上的纸色圆形，不是外圈背景 -->
+    <!-- 缺口已由票面背景挖洞；这两个视图保留仅为兼容旧布局，始终 GONE。 -->
     <ImageView
         android:id="@+id/coast_notch_top"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|start"
-        android:layout_marginStart="261dp"
-        android:layout_marginTop="-7dp"
         android:contentDescription="@null"
-        android:scaleType="fitXY" />
+        android:scaleType="fitXY"
+        android:visibility="gone" />
 
     <ImageView
         android:id="@+id/coast_notch_bottom"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom|start"
-        android:layout_marginStart="261dp"
-        android:layout_marginBottom="-7dp"
+        android:layout_gravity="top|start"
         android:contentDescription="@null"
-        android:scaleType="fitXY" />
+        android:scaleType="fitXY"
+        android:visibility="gone" />
 </FrameLayout>

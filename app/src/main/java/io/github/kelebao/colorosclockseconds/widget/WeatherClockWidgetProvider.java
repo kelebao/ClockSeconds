@@ -72,6 +72,10 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     /** vc479：天气组件上刷新箭头的手动刷新入口。 */
     private static final int RC_REFRESH = 2110;
     private static final long FETCH_INTERVAL_MS = 60L * 60L * 1000L;
+    // vc559: design canvas from weather_clock_widget_info.xml (320x150dp).
+    private static final float DESIGN_W = 320f;
+    private static final float DESIGN_H = 150f;
+    private static final float DESIGN_ROOT_PAD_DP = 12f;
     /** vc440: 防止前台服务与 1 秒闹钟在同一秒重复提交 RemoteViews。 */
     private static volatile long sLastFullRefreshAt = 0L;
     /** vc441: 非时间元素按分钟缓存，避免每秒重绘整卡；最多保留 12 张。 */
@@ -290,11 +294,12 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
             try {
                 int[] size = sizeDp(manager, id, null);
                 wlog("SIC-WIDGET-SIZE fast id=" + id + " dp=" + size[0] + "x" + size[1]);
-                String key = size[0] + "x" + size[1];
+                float scale = WidgetScaling.uniform(size[0], size[1], DESIGN_W, DESIGN_H);
+                String key = "v559|" + size[0] + "x" + size[1];
                 Bitmap timeBitmap = timeBitmaps.get(key);
                 if (timeBitmap == null) {
-                    float scale = Math.max(0.75f, Math.min(1.45f, size[0] / 320f));
-                    int innerWpx = Math.max(120, Math.round((size[0] - 34f) * density));
+                    int innerWpx = Math.max(120,
+                            WidgetScaling.px((DESIGN_W - 34f) * scale, density));
                     float timeSize = 26f * scale * density;
                     timeBitmap = textBitmap(context, hms, timeSize, look, innerWpx);
                     timeBitmaps.put(key, timeBitmap);
@@ -588,6 +593,18 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         return buildViews(context, widthDp, heightDp, null);
     }
 
+    /** vc559: one uniform factor; root padding preserves the 12dp inset and centers the canvas. */
+    private static float applyCanvas(Context context, RemoteViews views,
+                                     int widthDp, int heightDp) {
+        float density = context.getResources().getDisplayMetrics().density;
+        float scale = WidgetScaling.uniform(widthDp, heightDp, DESIGN_W, DESIGN_H);
+        int base = WidgetScaling.px(DESIGN_ROOT_PAD_DP * scale, density);
+        int padX = WidgetScaling.centerOffsetPx(widthDp, DESIGN_W, scale, density) + base;
+        int padY = WidgetScaling.centerOffsetPx(heightDp, DESIGN_H, scale, density) + base;
+        views.setViewPadding(R.id.widget_weather_root, padX, padY, padX, padY);
+        return scale;
+    }
+
     public static RemoteViews buildViews(Context context, int widthDp, int heightDp,
                                          Bitmap timeBitmapOverride) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_weather_clock);
@@ -600,7 +617,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                 PendingIntent.getActivity(context, RC_OPEN + 1, locate, flags()));
 
         float density = context.getResources().getDisplayMetrics().density;
-        float scale = Math.max(0.75f, Math.min(1.45f, widthDp / 320f));
+        float scale = applyCanvas(context, views, widthDp, heightDp);
         DesktopClockWidgetProvider.Look look = DesktopClockWidgetProvider.buildLook(context);
         // vc480：把组件实际采用的最终色打进诊断，色差问题不再靠肉眼/截图判断。
         // 蓝色端应打印 ffff8282（旧的一刀切实现是 ffffb7b7）。
@@ -624,7 +641,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         JSONObject cache = WeatherFetcher.cache(context);
         int cachedCode = cache == null ? -999 : cache.optInt("code", -1);
         long cachedAt = cache == null ? 0L : cache.optLong("fetchedAt", 0L);
-        String bitsKey = "v555|" + widthDp + "x" + heightDp + "|"
+        String bitsKey = "v559|" + widthDp + "x" + heightDp + "|"
                 + new SimpleDateFormat("yyyyMMddHHmm", Locale.US).format(date)
                 + "|" + cachedCode + "|" + cachedAt;
         String monthText = new SimpleDateFormat("yyyy年M月", Locale.getDefault()).format(date);
@@ -633,8 +650,10 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         String weekday = new SimpleDateFormat("EEE", Locale.getDefault()).format(date);
         String lunar = lunarText(now);
 
-        int innerWpx = Math.max(120, Math.round((widthDp - 34f) * density));
-        int innerHpx = Math.max(80, Math.round((heightDp - 28f) * density));
+        int innerWpx = Math.max(120,
+                WidgetScaling.px((DESIGN_W - 34f) * scale, density));
+        int innerHpx = Math.max(80,
+                WidgetScaling.px((DESIGN_H - 28f) * scale, density));
         float monthSize = 15f * scale * density;
         float daySize = 48f * scale * density;
         float timeSize = 26f * scale * density;
@@ -712,8 +731,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         long fetchedAt = cache.optLong("fetchedAt", 0L);
         // vc479：时间文字 → 代码绘制的刷新箭头（零图片资源，APK 体积不增）。
         // 原「更新于 HH:mm」退到无障碍描述，读屏仍能播报；点箭头立即拉一次天气。
-        int refreshPx = Math.max(12, Math.round(12f * density));
-        String refreshKey = "v555|refresh|" + refreshPx;
+        int refreshPx = Math.max(12, Math.round(12f * density * scale));
+        String refreshKey = "v559|refresh|" + refreshPx;
         Bitmap refreshBmp = cachedBit(refreshKey);
         if (refreshBmp == null) refreshBmp = putBit(refreshKey,
                 refreshGlyph(refreshPx));
@@ -735,8 +754,10 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         if (iconBmp == null) iconBmp = putBit(bitsKey + "|icon", weatherIcon(code, iconPx, density));
         logBit("icon", iconBmp);
         views.setImageViewBitmap(R.id.widget_weather_icon, iconBmp);
-        int chartW = Math.max(60, Math.round((widthDp * 0.43f) * density));
-        int chartH = Math.max(24, Math.round(26f * density));
+        int chartW = Math.max(60,
+                WidgetScaling.px(DESIGN_W * 0.43f * scale, density));
+        int chartH = Math.max(24,
+                WidgetScaling.px(26f * scale, density));
         Bitmap chart = cachedBit(bitsKey + "|chart");
         if (chart == null) chart = putBit(bitsKey + "|chart",
                 chartBitmap(cache.optJSONArray("hourly"), chartW, chartH, density));

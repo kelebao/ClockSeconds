@@ -161,7 +161,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
                 float density = Math.max(1f, context.getResources().getDisplayMetrics().density);
                 int w = Math.max(16, Math.round(size[0] * density));
                 int h = Math.max(16, Math.round(size[1] * density));
-                RemoteViews views = buildViews(context);
+                RemoteViews views = buildViews(context, w, h);
                 views.setImageViewBitmap(R.id.tree_art, render(context, w, h, now));
                 manager.updateAppWidget(id, views);
             } catch (Throwable ignored) {
@@ -174,7 +174,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         float density = Math.max(1f, context.getResources().getDisplayMetrics().density);
         int w = Math.max(16, Math.round(widthDp * density));
         int h = Math.max(16, Math.round(heightDp * density));
-        RemoteViews views = buildViews(context);
+        RemoteViews views = buildViews(context, w, h);
         views.setImageViewBitmap(R.id.tree_art, render(context, w, h, System.currentTimeMillis()));
         return views;
     }
@@ -186,13 +186,25 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         float density = Math.max(1f, context.getResources().getDisplayMetrics().density);
         int w = Math.max(16, Math.round(size[0] * density));
         int h = Math.max(16, Math.round(size[1] * density));
-        RemoteViews views = buildViews(context);
+        RemoteViews views = buildViews(context, w, h);
         views.setImageViewBitmap(R.id.tree_art, render(context, w, h, System.currentTimeMillis()));
         manager.updateAppWidget(id, views);
     }
 
-    private static RemoteViews buildViews(Context context) {
+    /** 统一画布：设计稿等比缩放后居中，剩余空间由根布局 padding 留白。 */
+    private static int[] frame(int w, int h) {
+        float s = WidgetScaling.uniform(w, h, W, H);
+        int cw = Math.max(16, Math.round(W * s));
+        int ch = Math.max(16, Math.round(H * s));
+        int px = WidgetScaling.centerOffsetPx(w, W, s, 1f);
+        int py = WidgetScaling.centerOffsetPx(h, H, s, 1f);
+        return new int[]{cw, ch, px, py};
+    }
+
+    private static RemoteViews buildViews(Context context, int w, int h) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_autumn_tree_clock);
+        int[] f = frame(w, h);
+        views.setViewPadding(R.id.tree_root, f[2], f[3], f[2], f[3]);
         Intent open = new Intent(context, io.github.kelebao.colorosclockseconds.settings.WeatherWidgetActivity.class);
         int flags = flags();
         views.setOnClickPendingIntent(R.id.tree_root,
@@ -206,14 +218,14 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         cal.setTime(date);
         String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(date);
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
-        String key = "v546|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
-        Bitmap base = cached(key, () -> baseBitmap(w, h, dateText, weekday));
+        int[] f = frame(w, h);
+        int cw = f[0], ch = f[1];
+        String key = "v559|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
+        Bitmap base = cached(key, () -> baseBitmap(cw, ch, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
-        float sx = (float) w / W;
-        float sy = (float) h / H;
         c.save();
-        c.scale(sx, sy);
+        applyDesignTransform(c, cw, ch);
         drawRotatingDial(c, now);
         drawDigitalTime(c, cal);
         c.restore();
@@ -224,16 +236,21 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     private static Bitmap baseBitmap(int w, int h, String dateText, String weekday) {
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
-        float sx = (float) w / W;
-        float sy = (float) h / H;
         c.save();
-        c.scale(sx, sy);
+        applyDesignTransform(c, w, h);
         drawSky(c);
         drawSnow(c);
         drawDate(c, dateText, weekday);
         c.restore();
         out.setHasAlpha(true);
         return out;
+    }
+
+    private static void applyDesignTransform(Canvas c, int w, int h) {
+        float s = WidgetScaling.uniform(w, h, W, H);
+        c.translate(WidgetScaling.centerOffsetPx(w, W, s, 1f),
+                WidgetScaling.centerOffsetPx(h, H, s, 1f));
+        c.scale(s, s);
     }
 
     private static void drawSky(Canvas c) {
