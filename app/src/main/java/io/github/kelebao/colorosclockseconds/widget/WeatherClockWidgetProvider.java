@@ -617,9 +617,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
 
     /** vc570: 按槽位纵横比计算纵向放大系数（纯函数，供 buildViews 与 fast tick 共用）。 */
     static float verticalBoost(int widthDp, int heightDp) {
-        float scaleW = widthDp / DESIGN_W;
-        float scaleH = heightDp / DESIGN_H;
-        return Math.max(1f, Math.min(1.6f, scaleH / Math.max(scaleW, 0.01f)));
+        return WidgetScaling.verticalBoost(widthDp, heightDp, DESIGN_W, DESIGN_H);
     }
 
     public static RemoteViews buildViews(Context context, int widthDp, int heightDp,

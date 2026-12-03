@@ -402,7 +402,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
                 hs.append(hourlyCodes == null ? -1 : hourlyCodes.optInt(i, -1)).append(',');
             }
         }
-        return "v568|base|" + w + "|" + h + "|" + WidgetTextFit.fontSignature() + "|" + place + "|" + district + "|"
+        return "v571|base|" + w + "|" + h + "|" + WidgetTextFit.fontSignature() + "|" + place + "|" + district + "|"
                 + date + "|" + weekday + "|" + hourNow + "|" + code + "|" + temp + "|" + hs;
     }
 
@@ -483,6 +483,10 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         JSONArray hourlyCodes = cache == null ? null : cache.optJSONArray("hourlyCodes");
         Calendar cal = Calendar.getInstance();
         int hour = cal.get(Calendar.HOUR_OF_DAY);
+        // vc571: 槽位纵向富余时逐小时行绕圆心等比放大（构图不变，内容铺满）。
+        float boost = WidgetScaling.verticalBoost(w, h, W, H);
+        float k = 1f + (boost - 1f) * 0.85f;
+        float cy = 750f;
         float[] xs = {290, 880, 1470, 2060};
 // vc560: 圆圈内逐小时文字按圆圈直径 280 的 90% 约束基准宽度；字体变宽自动缩字号。
         float hourSize = fixedBasisTextSize("00:00", 60f, 284f);
@@ -491,28 +495,29 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
             float x = xs[i];
             Paint circle = paint(BG);
             circle.setStyle(Paint.Style.FILL);
-            c.drawCircle(x, 750, 158, circle);
+            c.drawCircle(x, cy, 158f * k, circle);
             Paint ring = paint(DARK);
             ring.setStyle(Paint.Style.STROKE);
             ring.setStrokeWidth(4);
-            c.drawCircle(x, 750, 140, ring);
+            c.drawCircle(x, cy, 140f * k, ring);
             int hh = (hour + 1 + i) % 24;
             int hourCode = hourlyCodes == null || i + 1 >= hourlyCodes.length()
                     ? code : hourlyCodes.optInt(i + 1, code);
-            drawWeatherIconKind(c, x, 675, 170,
+            drawWeatherIconKind(c, x, cy - 75f * k, 170f * k,
                     WeatherCodes.hourlyIconKind(hourCode, hh));
-            textInkCenter(c, String.format(Locale.US, "%02d:00", hh), x, 800, hourSize, DARK);
+            textInkCenter(c, String.format(Locale.US, "%02d:00", hh), x, cy + 50f * k, hourSize * k, DARK);
             // vc560: 实际实现——按圆圈直径 280 的 90% 约束两种文字的基准宽度。
             double tv = Double.NaN;
             if (hourly != null && i + 1 < hourly.length()) tv = hourly.optDouble(i + 1, Double.NaN);
             String tt = Double.isNaN(tv) ? "--°" : Math.round(tv) + "°";
-            textInkCenter(c, tt, x, 870, tempSize, DARK);
+            textInkCenter(c, tt, x, cy + 120f * k, tempSize * k, DARK);
             Paint dots = paint(DARK);
             dots.setStrokeWidth(7);
             float bottomY = (h - f[3]) / s - 6f;
-            int dotCount = Math.max(9, Math.round((bottomY - 920f) / 20f) + 1);
+            float dotStart = cy + 170f * k;
+            int dotCount = Math.max(3, Math.round((bottomY - dotStart) / 20f) + 1);
             for (int d = 0; d < dotCount; d++) {
-                float y = Math.min(920f + d * 20f, bottomY);
+                float y = Math.min(dotStart + d * 20f, bottomY);
                 c.drawPoint(x, y, dots);
             }
         }

@@ -1,5 +1,17 @@
 # 更新日志（Changelog）
 
+## [vc571] 1.5.1-adaptive-all-widgets
+
+### 优化
+- C 方案机型自适应第二版收尾，五个桌面组件全部接入同一套槽位自适应机制：
+  - WidgetScaling 新增共享纯函数 verticalBoost(widthDp, heightDp, designW, designH)：槽位纵横比高于设计稿时返回放大系数（上限 1.6），扁槽位恒为 1；天气时钟改为委托共享函数（行为不变）。
+  - 海岸票：整票按 sy = sx × boost 纵向放大（票面背景/沙滩/条码/打孔位高度与全部纵向坐标同步），高大槽位整票铺满不再上下留白；全部位图缓存键混入 boost（v571|bxx|）。
+  - 绿意：逐小时行绕圆心等比放大 k = 1 + (boost-1)×0.85（圆圈/图标/小时/温度/虚线起点同步），构图不变内容铺满；缓存键 v568→v571。
+  - 桌面数字时钟：字形字号随 boost 放大（boost 经 applyTime 新参数传入，preview 同源）；扁横条槽位保持原样。
+  - 秋树/天气时钟沿用 vc570 的圆角遮罩与纵向放大。
+- 新增 WidgetScalingVerticalBoostTest 5 项护栏单测（高大 1.21、同比例 1.0、极端 1.6 封顶、非法输入安全、天气委托一致）。
+- 四包正式签名门禁通过（571/1.5.1-adaptive-all-widgets，2850e82a…）；PHK110 装机确认绿意/秋树常规槽位无回归、秒数正常；只本地提交，不推送、不 tag、不发 Release。
+
 ## [vc570] 1.5.0-adaptive-relayout
 
 ### 优化

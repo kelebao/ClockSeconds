@@ -356,7 +356,8 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             manager.updateAppWidget(id, views);
             return;
         }
-        String shownHms = applyTime(context, views, id, scale);
+        float boost = WidgetScaling.verticalBoost(size[0], size[1], DESIGN_W, DESIGN_H);
+        String shownHms = applyTime(context, views, id, scale, boost);
         manager.updateAppWidget(id, views);
         // vc426: display heartbeat is written only after RemoteViews were submitted.
         if (io.github.kelebao.colorosclockseconds.BuildConfig.ENABLE_DIAGNOSTICS) {
@@ -548,7 +549,8 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         views.setViewVisibility(R.id.widget_off_hint, View.GONE);
         context.getSharedPreferences("clock_seconds_widget_" + PREVIEW_WIDGET_ID, Context.MODE_PRIVATE)
                 .edit().clear().apply();
-        applyTime(context, views, PREVIEW_WIDGET_ID, scale);
+        applyTime(context, views, PREVIEW_WIDGET_ID, scale,
+                WidgetScaling.verticalBoost(widthDp, heightDp, DESIGN_W, DESIGN_H));
         return views;
     }
 
@@ -560,13 +562,13 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
      * 不能挂自定义 shader，所以这里用同一套 GradientTextSpan 把整串渲染到位图，再按字符裁开，
      * 每颗数字 ImageView 拿自己的那一小块——方向 / 波浪切割 / 低多边形等特效与状态栏一致。
      */
-    private static String applyTime(Context context, RemoteViews views, int id, float scale) {
+    private static String applyTime(Context context, RemoteViews views, int id, float scale, float boost) {
         // vc396: 与状态栏时钟严格同秒——状态栏用系统时间，网络时间偏移只作用于浮窗预览；
         // 组件若再叠加偏移会出现「组件慢一秒」（本机实测 net_offset=-691ms）。
         long now = System.currentTimeMillis();
         String hms = new SimpleDateFormat("HHmmss", Locale.US).format(new Date(now));
         if (hms.length() < 6) hms = "000000";
-        float digitSp = digitTextSize(scale);
+        float digitSp = digitTextSize(scale) * boost;
         Look look = buildLook(context);
         WidgetBox box = widgetBox(scale);
         Glyphs glyphs = getGlyphs(context, hms, digitSp, look, box);

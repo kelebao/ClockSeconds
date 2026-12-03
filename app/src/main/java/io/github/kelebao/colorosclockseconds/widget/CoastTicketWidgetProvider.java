@@ -261,20 +261,23 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     private static RemoteViews buildViews(Context context, int widthDp, int heightDp,
                                           String forcedHms) {
         float density = context.getResources().getDisplayMetrics().density;
-        // vc559: 宽高使用同一个比例；多余空间由根布局 padding 均匀留白。
+        // vc559: 宽高使用同一个比例；vc571 起纵向富余按 verticalBoost 等比放大整票，
+        // 高大槽位不再上下留白；横向宽度约束不变。
         float sx = WidgetScaling.uniform(widthDp, heightDp, DESIGN_W, DESIGN_H);
-        float sy = sx;
+        float boost = WidgetScaling.verticalBoost(widthDp, heightDp, DESIGN_W, DESIGN_H);
+        float sy = sx * boost;
+        String bk = "v571|b" + Math.round(boost * 100f) + "|";
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_coast_ticket);
         int padX = WidgetScaling.centerOffsetPx(widthDp, DESIGN_W, sx, density);
-        int padY = WidgetScaling.centerOffsetPx(heightDp, DESIGN_H, sx, density);
+        int padY = WidgetScaling.centerOffsetPx(heightDp, DESIGN_H * boost, sx, density);
         v.setViewPadding(R.id.coast_root, padX, padY, padX, padY);
 
-        int panelHpx = Math.max(8, WidgetScaling.px(DESIGN_H * sx, density));
+        int panelHpx = Math.max(8, WidgetScaling.px(DESIGN_H * sy, density));
         int mainWpx = Math.max(8, WidgetScaling.px(PANEL_W * sx, density));
         int stubWpx = Math.max(8, WidgetScaling.px(STUB_W * sx, density));
-        Bitmap mainBg = cached("v560|mainbg|" + sx,
+        Bitmap mainBg = cached(bk + "mainbg|" + sx,
                 () -> panelBackgroundBitmap(mainWpx, panelHpx, true, sx, sx, density));
-        Bitmap stubBg = cached("v560|stubbg|" + sx,
+        Bitmap stubBg = cached(bk + "stubbg|" + sx,
                 () -> panelBackgroundBitmap(stubWpx, panelHpx, false, sx, sx, density));
         v.setImageViewBitmap(R.id.coast_main_bg, mainBg);
         v.setImageViewBitmap(R.id.coast_stub_bg, stubBg);
@@ -289,7 +292,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
         String hms = forcedHms == null
                 ? new SimpleDateFormat("HH:mm:ss", Locale.US).format(d) : forcedHms;
-        Bitmap clock = clockBitmap(context, hms, 104f * sx * density, look, density);
+        Bitmap clock = clockBitmap(context, hms, 104f * sy * density, look, density);
         v.setImageViewBitmap(R.id.coast_clock, clock);
         v.setContentDescription(R.id.coast_clock, hms);
         place(v, R.id.coast_clock, 37f * sx, 70f * sy, density);
@@ -300,7 +303,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
                 cache == null ? "" : cache.optString("district", "").trim());
         String badgeText = place.isEmpty() ? "定位中"
                 : (district.isEmpty() ? place : place + " · " + district);
-        Bitmap badge = cached("v560|badge|" + sx + "|" + sy + "|" + badgeText,
+        Bitmap badge = cached(bk + "badge|" + sx + "|" + sy + "|" + badgeText,
                 () -> badgeBitmap(badgeText, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_badge, badge);
         v.setContentDescription(R.id.coast_badge, badgeText);
@@ -308,7 +311,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
         String dateText = new SimpleDateFormat("yyyy.MM.dd", Locale.US).format(d)
                 + " " + new SimpleDateFormat("EEE", Locale.getDefault()).format(d);
-        Bitmap date = cached("v560|date|" + sx + "|" + lookSig + "|" + dateText,
+        Bitmap date = cached(bk + "date|" + sx + "|" + lookSig + "|" + dateText,
                         () -> {
                             // vc560: 日期行从 43dp 起到主票面右缘，超出按实测缩字号。
                             Paint dp = base(28f * sx * density, NAVY, true);
@@ -322,31 +325,31 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         place(v, R.id.coast_date, 43f * sx, 181f * sy, density);
 
         String tomorrow = tomorrowText(context, now);
-        Bitmap tmr = cached("v560|fest|" + sx + "|" + tomorrow,
+        Bitmap tmr = cached(bk + "fest|" + sx + "|" + tomorrow,
                 () -> festBitmap(tomorrow, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_tomorrow, tmr);
         place(v, R.id.coast_tomorrow, 271f * sx, 180f * sy, density);
 
         int humidity = cache == null ? -1 : cache.optInt("humidity", -1);
         double wind = cache == null ? -1 : cache.optDouble("wind", -1);
-        Bitmap m1 = cached("v560|m1|" + sx + "|" + humidity,
+        Bitmap m1 = cached(bk + "m1|" + sx + "|" + humidity,
                 () -> metricBitmap("湿度·", humidity >= 0 ? String.valueOf(humidity) : "--",
                         "%", sx, density));
         v.setImageViewBitmap(R.id.coast_m1, m1);
         place(v, R.id.coast_m1, 43f * sx, 224f * sy, density);
         String windText = wind >= 0
                 ? String.format(Locale.US, "%.1f", wind / 3.6d) : "--";
-        Bitmap m2 = cached("v560|m2|" + sx + "|" + windText,
+        Bitmap m2 = cached(bk + "m2|" + sx + "|" + windText,
                 () -> metricBitmap("风速·", windText, "m/s", sx, density));
         v.setImageViewBitmap(R.id.coast_m2, m2);
         place(v, R.id.coast_m2, 271f * sx, 224f * sy, density);
 
-        Bitmap art = cached("v560|art|" + sx + "|" + sy,
+        Bitmap art = cached(bk + "art|" + sx + "|" + sy,
                 () -> artBitmap(Math.round(96f * sx * density), Math.round(59f * sy * density)));
         v.setImageViewBitmap(R.id.coast_lighthouse, art);
         place(v, R.id.coast_lighthouse, (PANEL_W - 38f - 96f) * sx, 24f * sy, density);
 
-        Bitmap beach = cached("v560|beach|" + sx + "|" + sy,
+        Bitmap beach = cached(bk + "beach|" + sx + "|" + sy,
                 () -> beachBitmap(Math.round(PANEL_W * sx * density), Math.round(100f * sy * density)));
         v.setImageViewBitmap(R.id.coast_beach, beach);
         place(v, R.id.coast_beach, 0f, 195f * sy, density);
@@ -356,12 +359,12 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         String cond = WeatherCodes.label(code);
         String tempText = Double.isNaN(temp) ? "--°" : Math.round(temp) + "°";
         int iconKind = WeatherCodes.iconKind(code);
-        Bitmap sun = cached("v560|stubicon|" + sx + "|" + iconKind,
+        Bitmap sun = cached(bk + "stubicon|" + sx + "|" + iconKind,
                 () -> stubIconBitmap(iconKind, Math.round(70f * sx * density), density));
         v.setImageViewBitmap(R.id.coast_sun, sun);
         topPadding(v, R.id.coast_sun, 19f * sy, density);
 
-        Bitmap st = cached("v560|stubtemp|" + sx + "|" + tempText + cond,
+        Bitmap st = cached(bk + "stubtemp|" + sx + "|" + tempText + cond,
                 () -> stubTempBitmap(tempText, cond, sx, density));
         v.setImageViewBitmap(R.id.coast_stubtemp, st);
         v.setContentDescription(R.id.coast_stubtemp, tempText + " " + cond);
@@ -370,18 +373,18 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
         JSONArray hourlyCodes = cache == null ? null : cache.optJSONArray("hourlyCodes");
         int hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        Bitmap hours = cached("v560|hours|" + sx + "|" + sy + "|" + hourNow + "|"
+        Bitmap hours = cached(bk + "hours|" + sx + "|" + sy + "|" + hourNow + "|"
                 + code + "|" + hourly + "|" + hourlyCodes,
                 () -> hourlyRowsBitmap(hourly, hourlyCodes, code, hourNow, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_hours, hours);
         topPadding(v, R.id.coast_hours, 148f * sy, density);
 
-        Bitmap barcode = cached("v560|barcode|" + sx + "|" + sy,
+        Bitmap barcode = cached(bk + "barcode|" + sx + "|" + sy,
                 () -> barcodeBitmap(Math.round(74f * sx * density), Math.round(24f * sy * density)));
         v.setImageViewBitmap(R.id.coast_barcode, barcode);
         topPadding(v, R.id.coast_barcode, 260f * sy, density);
 
-        Bitmap perf = cached("v560|perf|" + sx + "|" + sy,
+        Bitmap perf = cached(bk + "perf|" + sx + "|" + sy,
                 () -> perforationBitmap(Math.round(259f * sy * density), sx, sy, density));
         v.setImageViewBitmap(R.id.coast_perf, perf);
         topPadding(v, R.id.coast_perf, 16f * sx, density);
