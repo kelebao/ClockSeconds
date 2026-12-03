@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 
-/** vc546：年月日字号放大，年月日与星期整体左移；保留暖黄晚霞、00 左移和五分钟刻度。 */
+/** vc563：时钟块整体内移 150 设计px，17 与左缘留出空隙；四角铺满与出血构图保留。 */
 public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.TREE_TICK";
@@ -52,6 +52,8 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     private static final int OUTER_R = 646;
     private static final float DIAL_INNER_READ_ANGLE = 5f;
     private static final float DIAL_OUTER_READ_ANGLE = -3f;
+    /** vc563: 整个时钟块（双环+金点+时分数字）向组件内侧平移，17 与左缘留出空隙；出血构图保留。 */
+    private static final float CLOCK_SHIFT_X = 150f;
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -219,9 +221,9 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
         int[] f = frame(w, h);
         int cw = f[0], ch = f[1], px = f[2], py = f[3];
-        String bgKey = "v562|bg|" + w + "|" + h;
+        String bgKey = "v563|bg|" + w + "|" + h;
         Bitmap bg = cached(bgKey, () -> backgroundBitmap(w, h));
-        String dateKey = "v562|date|" + cw + "|" + ch + "|" + WidgetTextFit.fontSignature() + "|" + dateText + "|" + weekday;
+        String dateKey = "v563|date|" + cw + "|" + ch + "|" + WidgetTextFit.fontSignature() + "|" + dateText + "|" + weekday;
         Bitmap dateLayer = cached(dateKey, () -> dateBitmap(cw, ch, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(bg);
         Canvas c = new Canvas(out);
@@ -229,6 +231,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         c.save();
         c.translate(px, py);
         applyDesignTransform(c, cw, ch);
+        c.translate(CLOCK_SHIFT_X, 0);
         drawRotatingDial(c, now);
         drawDigitalTime(c, cal);
         c.restore();
