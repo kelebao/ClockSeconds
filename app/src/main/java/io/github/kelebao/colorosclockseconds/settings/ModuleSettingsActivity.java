@@ -5361,6 +5361,12 @@ public final class ModuleSettingsActivity extends Activity {
                 JSONObject merged = new JSONObject(json);
                 merged.put("widgetCheck", io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.healthJson(this));
                 merged.put("weatherWidgetCheck", io.github.kelebao.colorosclockseconds.widget.WeatherClockWidgetProvider.buildWidgetReport());
+                // vc577: 把本机屏幕/字体与每个组件的真实槽位、缩放系数并进诊断，
+                // 跨机型排版问题据此精确定位（不再靠截图反推）。
+                try {
+                    merged.put("deviceLayout",
+                            io.github.kelebao.colorosclockseconds.widget.DeviceLayoutReport.toJson(this));
+                } catch (Throwable ignored) {}
                 mDiagJson = merged.toString();
             } catch (Throwable ignored) {}
             StringBuilder sb = new StringBuilder();
@@ -5376,6 +5382,20 @@ public final class ModuleSettingsActivity extends Activity {
                                 || line.startsWith("WIDGET id=") || line.startsWith("DENSITY=")
                                 || line.startsWith("SIC-WIDGET-RAW") || line.startsWith("SIC-WIDGET-FAIL")
                                 || line.startsWith("(empty)")) {
+                            sb.append(line).append("\n");
+                        }
+                    }
+                    sb.append("\n");
+                }
+            } catch (Throwable ignored) {}
+            try {
+                JSONObject dl = new JSONObject(mDiagJson).optJSONObject("deviceLayout");
+                if (dl != null) {
+                    sb.append("【设备与槽位参数】\n");
+                    sb.append(dl.optString("device", "")).append("\n");
+                    String widgets = dl.optString("widgets", "");
+                    if (!widgets.isEmpty()) {
+                        for (String line : widgets.split("\n")) {
                             sb.append(line).append("\n");
                         }
                     }

@@ -1,5 +1,12 @@
 # 更新日志（Changelog）
 
+## [vc577] 1.5.7-device-layout-report
+
+### 新增（诊断）
+- 「运行诊断」新增「设备与槽位参数」输出：屏幕分辨率/密度/深浅主题/系统语言/字体实测宽度，以及每个已添加组件的真实桌面槽位（OPTION_APPWIDGET_MIN/MAX_WIDTH/HEIGHT）和按槽位推导的缩放参数（sx、boost、sy、绘制宽高、纵向留白/超出）。用于跨机型排版问题（组件偏宽、文字偏移缩小）的精确定位，替代靠截图反推。
+- 新增 `DeviceLayoutReport`（纯采集，无写入、无网络），集成进现有运行诊断 JSON 的 `deviceLayout` 字段，debug 变体可用；新增 `DeviceLayoutReportTest` 5 项纯逻辑护栏（海岸票高瘦槽位留白、boost 封顶 1.2、扁槽位不放大、绿意/秋树同槽不同高、绘制宽不超槽位）。
+- 验证：四包正式签名门禁通过（577/1.5.7-device-layout-report，2850e82a…，四变体单测、i18n 232 键）；`dist/vc577` 四个版本化 APK 与构建产物逐字节一致。只本地提交，不推送、不 tag、不发 Release。
+
 ## [vc576] 1.5.6-battery-toggle-tint
 
 ### 修复
