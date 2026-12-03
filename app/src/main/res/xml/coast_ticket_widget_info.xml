@@ -6,6 +6,6 @@
     android:minResizeHeight="110dp"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_coast_ticket"
-    android:description="@string/coast_ticket_desc"
+    android:description="@string/coast_ticket_label"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />

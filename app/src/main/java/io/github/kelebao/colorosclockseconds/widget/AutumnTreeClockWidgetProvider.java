@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 
-/** vc570：背景自带圆角遮罩适配任意桌面；时钟块累计左移 166 设计px、小时单独留边隙的构图保留。 */
+/** vc572：整卡合成后统一圆角裁切（刻度线不再伸出卡外）；背景圆角、左移 166 构图与小时边隙保留。 */
 public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.TREE_TICK";
@@ -230,6 +230,13 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         Bitmap dateLayer = cached(dateKey, () -> dateBitmap(cw, ch, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(bg);
         Canvas c = new Canvas(out);
+        // vc572: 整卡合成后再按同一圆角路径裁切——刻度盘出血刻线不再越过圆角跑到卡外
+        // （vc570 只裁了背景，刻度盘叠画未经裁切，用户标注左上/左下角有线伸出）。
+        float cardRadius = Math.max(18f, 28f * density);
+        Path cardClip = new Path();
+        cardClip.addRoundRect(new RectF(0f, 0f, w, h), cardRadius, cardRadius, Path.Direction.CW);
+        c.save();
+        c.clipPath(cardClip);
         c.drawBitmap(dateLayer, px, py, null);
         c.save();
         c.translate(px, py);
@@ -237,6 +244,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         c.translate(-CLOCK_BLOCK_LEFT_X, 0f);
         drawRotatingDial(c, now);
         drawDigitalTime(c, cal);
+        c.restore();
         c.restore();
         out.setHasAlpha(true);
         return out;

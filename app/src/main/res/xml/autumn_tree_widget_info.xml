@@ -6,6 +6,6 @@
     android:minResizeHeight="160dp"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_autumn_tree_clock"
-    android:description="@string/tree_clock_desc"
+    android:description="@string/tree_clock_label"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />

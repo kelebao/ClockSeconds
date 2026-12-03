@@ -6,6 +6,6 @@
     android:minResizeHeight="130dp"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_lime_weather"
-    android:description="@string/lime_widget_desc"
+    android:description="@string/lime_widget_label"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />

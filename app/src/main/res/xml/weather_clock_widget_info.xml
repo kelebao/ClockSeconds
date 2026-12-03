@@ -6,6 +6,6 @@
     android:minResizeHeight="140dp"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_weather_clock"
-    android:description="@string/weather_widget_desc"
+    android:description="@string/weather_widget_label"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />

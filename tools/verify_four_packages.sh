@@ -69,8 +69,13 @@ AAPT="$BUILD_TOOLS_DIR/aapt2"
 [[ -x "$AAPT" ]] || AAPT="$BUILD_TOOLS_DIR/aapt"
 APKSIGNER="$BUILD_TOOLS_DIR/apksigner"
 if [[ ! -x "$APKSIGNER" ]]; then
-  echo "ERROR: apksigner not found in $BUILD_TOOLS_DIR" >&2
-  exit 2
+  # Windows SDK 只带 apksigner.bat；Git Bash 的 -x 不会自动补 .bat，回退一次。
+  if [[ -f "$BUILD_TOOLS_DIR/apksigner.bat" ]]; then
+    APKSIGNER="$BUILD_TOOLS_DIR/apksigner.bat"
+  else
+    echo "ERROR: apksigner not found in $BUILD_TOOLS_DIR" >&2
+    exit 2
+  fi
 fi
 
 EXPECTED_FINGERPRINT="${RELEASE_EXPECTED_FINGERPRINT:-2850e82a5c4e001eb19e1d4d340bfaca049ebea1abc4f1940c02c8065137b82e}"

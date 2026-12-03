@@ -6,6 +6,6 @@
     android:minResizeHeight="80dp"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_desktop_clock"
-    android:description="@string/widget_desktop_desc"
+    android:description="@string/widget_desktop_preview_name"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />
