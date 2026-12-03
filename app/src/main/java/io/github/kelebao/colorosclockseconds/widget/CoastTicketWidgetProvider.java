@@ -272,9 +272,9 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         int panelHpx = Math.max(8, WidgetScaling.px(DESIGN_H * sx, density));
         int mainWpx = Math.max(8, WidgetScaling.px(PANEL_W * sx, density));
         int stubWpx = Math.max(8, WidgetScaling.px(STUB_W * sx, density));
-        Bitmap mainBg = cached("v559|mainbg|" + sx,
+        Bitmap mainBg = cached("v560|mainbg|" + sx,
                 () -> panelBackgroundBitmap(mainWpx, panelHpx, true, sx, sx, density));
-        Bitmap stubBg = cached("v559|stubbg|" + sx,
+        Bitmap stubBg = cached("v560|stubbg|" + sx,
                 () -> panelBackgroundBitmap(stubWpx, panelHpx, false, sx, sx, density));
         v.setImageViewBitmap(R.id.coast_main_bg, mainBg);
         v.setImageViewBitmap(R.id.coast_stub_bg, stubBg);
@@ -300,7 +300,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
                 cache == null ? "" : cache.optString("district", "").trim());
         String badgeText = place.isEmpty() ? "定位中"
                 : (district.isEmpty() ? place : place + " · " + district);
-        Bitmap badge = cached("v559|badge|" + sx + "|" + sy + "|" + badgeText,
+        Bitmap badge = cached("v560|badge|" + sx + "|" + sy + "|" + badgeText,
                 () -> badgeBitmap(badgeText, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_badge, badge);
         v.setContentDescription(R.id.coast_badge, badgeText);
@@ -308,38 +308,45 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
         String dateText = new SimpleDateFormat("yyyy.MM.dd", Locale.US).format(d)
                 + " " + new SimpleDateFormat("EEE", Locale.getDefault()).format(d);
-        Bitmap date = cached("v559|date|" + sx + "|" + lookSig + "|" + dateText,
-                () -> lookTextBitmap(context, dateText, 28f * sx * density, look, 0.02f));
+        Bitmap date = cached("v560|date|" + sx + "|" + lookSig + "|" + dateText,
+                        () -> {
+                            // vc560: 日期行从 43dp 起到主票面右缘，超出按实测缩字号。
+                            Paint dp = base(28f * sx * density, NAVY, true);
+                            WidgetTextFit.fitText(dp, dateText,
+                                    Math.max(28f * sx * density, (PANEL_W - 43f - 12f) * sx * density));
+                            dp.setLetterSpacing(0.02f);
+                            return applyLookAndDraw(context, dateText, dp, look);
+                        });
         v.setImageViewBitmap(R.id.coast_date, date);
         v.setContentDescription(R.id.coast_date, dateText);
         place(v, R.id.coast_date, 43f * sx, 181f * sy, density);
 
         String tomorrow = tomorrowText(context, now);
-        Bitmap tmr = cached("v559|fest|" + sx + "|" + tomorrow,
+        Bitmap tmr = cached("v560|fest|" + sx + "|" + tomorrow,
                 () -> festBitmap(tomorrow, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_tomorrow, tmr);
         place(v, R.id.coast_tomorrow, 271f * sx, 180f * sy, density);
 
         int humidity = cache == null ? -1 : cache.optInt("humidity", -1);
         double wind = cache == null ? -1 : cache.optDouble("wind", -1);
-        Bitmap m1 = cached("v559|m1|" + sx + "|" + humidity,
+        Bitmap m1 = cached("v560|m1|" + sx + "|" + humidity,
                 () -> metricBitmap("湿度·", humidity >= 0 ? String.valueOf(humidity) : "--",
                         "%", sx, density));
         v.setImageViewBitmap(R.id.coast_m1, m1);
         place(v, R.id.coast_m1, 43f * sx, 224f * sy, density);
         String windText = wind >= 0
                 ? String.format(Locale.US, "%.1f", wind / 3.6d) : "--";
-        Bitmap m2 = cached("v559|m2|" + sx + "|" + windText,
+        Bitmap m2 = cached("v560|m2|" + sx + "|" + windText,
                 () -> metricBitmap("风速·", windText, "m/s", sx, density));
         v.setImageViewBitmap(R.id.coast_m2, m2);
         place(v, R.id.coast_m2, 271f * sx, 224f * sy, density);
 
-        Bitmap art = cached("v559|art|" + sx + "|" + sy,
+        Bitmap art = cached("v560|art|" + sx + "|" + sy,
                 () -> artBitmap(Math.round(96f * sx * density), Math.round(59f * sy * density)));
         v.setImageViewBitmap(R.id.coast_lighthouse, art);
         place(v, R.id.coast_lighthouse, (PANEL_W - 38f - 96f) * sx, 24f * sy, density);
 
-        Bitmap beach = cached("v559|beach|" + sx + "|" + sy,
+        Bitmap beach = cached("v560|beach|" + sx + "|" + sy,
                 () -> beachBitmap(Math.round(PANEL_W * sx * density), Math.round(100f * sy * density)));
         v.setImageViewBitmap(R.id.coast_beach, beach);
         place(v, R.id.coast_beach, 0f, 195f * sy, density);
@@ -349,12 +356,12 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         String cond = WeatherCodes.label(code);
         String tempText = Double.isNaN(temp) ? "--°" : Math.round(temp) + "°";
         int iconKind = WeatherCodes.iconKind(code);
-        Bitmap sun = cached("v559|stubicon|" + sx + "|" + iconKind,
+        Bitmap sun = cached("v560|stubicon|" + sx + "|" + iconKind,
                 () -> stubIconBitmap(iconKind, Math.round(70f * sx * density), density));
         v.setImageViewBitmap(R.id.coast_sun, sun);
         topPadding(v, R.id.coast_sun, 19f * sy, density);
 
-        Bitmap st = cached("v559|stubtemp|" + sx + "|" + tempText + cond,
+        Bitmap st = cached("v560|stubtemp|" + sx + "|" + tempText + cond,
                 () -> stubTempBitmap(tempText, cond, sx, density));
         v.setImageViewBitmap(R.id.coast_stubtemp, st);
         v.setContentDescription(R.id.coast_stubtemp, tempText + " " + cond);
@@ -363,18 +370,18 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
         JSONArray hourlyCodes = cache == null ? null : cache.optJSONArray("hourlyCodes");
         int hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        Bitmap hours = cached("v559|hours|" + sx + "|" + sy + "|" + hourNow + "|"
+        Bitmap hours = cached("v560|hours|" + sx + "|" + sy + "|" + hourNow + "|"
                 + code + "|" + hourly + "|" + hourlyCodes,
                 () -> hourlyRowsBitmap(hourly, hourlyCodes, code, hourNow, sx, sy, density));
         v.setImageViewBitmap(R.id.coast_hours, hours);
         topPadding(v, R.id.coast_hours, 148f * sy, density);
 
-        Bitmap barcode = cached("v559|barcode|" + sx + "|" + sy,
+        Bitmap barcode = cached("v560|barcode|" + sx + "|" + sy,
                 () -> barcodeBitmap(Math.round(74f * sx * density), Math.round(24f * sy * density)));
         v.setImageViewBitmap(R.id.coast_barcode, barcode);
         topPadding(v, R.id.coast_barcode, 260f * sy, density);
 
-        Bitmap perf = cached("v559|perf|" + sx + "|" + sy,
+        Bitmap perf = cached("v560|perf|" + sx + "|" + sy,
                 () -> perforationBitmap(Math.round(259f * sy * density), sx, sy, density));
         v.setImageViewBitmap(R.id.coast_perf, perf);
         topPadding(v, R.id.coast_perf, 16f * sx, density);
@@ -424,6 +431,19 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         return b;
     }
 
+    /** vc560: 在已按槽位缩好字号的 paint 上套 look（渐变/单色）并绘出位图。 */
+    private static Bitmap applyLookAndDraw(Context context, String text, Paint p,
+                                           DesktopClockWidgetProvider.Look look) {
+        Paint q = lookPaint(context, text, p.getTextSize(), look);
+        q.setLetterSpacing(p.getLetterSpacing());
+        Paint.FontMetrics fm = q.getFontMetrics();
+        int w = Math.max(2, (int) Math.ceil(q.measureText(text)) + 2);
+        int h = Math.max(2, (int) Math.ceil(fm.descent - fm.ascent));
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        new Canvas(b).drawText(text, 0f, -fm.ascent, q);
+        return b;
+    }
+
     private static Paint lookPaint(Context context, String text, float sizePx,
                                    DesktopClockWidgetProvider.Look look) {
         Paint p = base(sizePx, NAVY, true);
@@ -448,6 +468,8 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     private static Bitmap clockBitmap(Context context, String hms, float px,
                                       DesktopClockWidgetProvider.Look look, float density) {
         Paint p = lookPaint(context, hms, px, look);
+        // vc560: 大时间不超过主票面可用宽（37dp 起点 + 38dp 右缘留白）。
+        WidgetTextFit.fitText(p, hms, Math.max(px * 0.6f, (PANEL_W - 75f) * density));
         Paint.FontMetrics fm = p.getFontMetrics();
         int w = Math.max(2, (int) Math.ceil(p.measureText(hms)) + 2);
         int h = Math.max(2, (int) Math.ceil(fm.descent - fm.ascent));
@@ -500,6 +522,9 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         Paint p = base(fs, NAVY, true);
         p.setLetterSpacing(0.12f);
         float pad = 12f * sx * density;
+        // vc560: 徽章总宽（含左右内边距）不超过主票面可用宽，字体变宽时缩字号。
+        WidgetTextFit.fitText(p, text,
+                Math.max(fs, (PANEL_W - 80f) * sx * density - pad * 2f));
         int w = Math.max(2, (int) Math.ceil(p.measureText(text) + pad * 2f));
         int h = Math.max(8, Math.round(42f * sy * density));
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
@@ -512,8 +537,11 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     }
 
     private static Bitmap festBitmap(String text, float sx, float sy, float density) {
-        Paint p = navyPaint(29f * sx * density);
-        p.setLetterSpacing(0.02f);
+            Paint p = navyPaint(29f * sx * density);
+            p.setLetterSpacing(0.02f);
+            // vc560: 节日行从 271dp 起到主票面右缘，超出按实测缩字号。
+            WidgetTextFit.fitText(p, text,
+                    Math.max(29f * sx * density, (PANEL_W - 271f - 12f) * sx * density));
         Paint.FontMetrics fm = p.getFontMetrics();
         int w = Math.max(2, (int) Math.ceil(p.measureText(text)) + 2);
         int h = Math.max(2, (int) Math.ceil(fm.descent - fm.ascent));
@@ -531,7 +559,16 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         Paint pv = navyPaint(fsV);
         Paint pu = base(fsU, INK2, false);
         pu.setAlpha(180);
-        float gap = 7f * sx * density;
+                float gap = 7f * sx * density;
+                // vc560: 气象行（湿度/风速）占主票面一半，超出按实测整体缩字号。
+                float maxW = Math.max(fsV, (PANEL_W / 2f - 43f - 12f) * sx * density);
+                float naturalM = pl.measureText(label) + gap + pv.measureText(value) + pu.measureText(unit);
+                float mf = WidgetTextFit.shrinkFactor(naturalM, maxW, WidgetTextFit.MIN_FACTOR);
+                if (mf < 1f) {
+                    pl.setTextSize(pl.getTextSize() * mf);
+                    pv.setTextSize(pv.getTextSize() * mf);
+                    pu.setTextSize(pu.getTextSize() * mf);
+                }
         Paint.FontMetrics fl = pl.getFontMetrics(), fv = pv.getFontMetrics();
         float w = pl.measureText(label) + gap + pv.measureText(value) + pu.measureText(unit);
         int h = Math.max(2, (int) Math.ceil(Math.max(fl.descent - fl.ascent,
@@ -755,6 +792,15 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         Paint label = base(27f * sx * density, INK, true);
         Paint temp = base(27f * sx * density, NAVY, true);
         float iconSize = 27f * sx * density;
+        // vc560: 行内容 = 标签+温度+图标+两个间隙，超出槽位(iw)按实测整体缩字号。
+        float rowNatural = label.measureText("23 时") + temp.measureText("88°")
+                + iconSize + 2 * 7f * sx * density;
+        float rf = WidgetTextFit.shrinkFactor(rowNatural, iw, WidgetTextFit.MIN_FACTOR);
+        if (rf < 1f) {
+            label.setTextSize(label.getTextSize() * rf);
+            temp.setTextSize(temp.getTextSize() * rf);
+            iconSize *= rf;
+        }
         for (int i = 0; i < 3; i++) {
             float y = i * rowH;
             c.drawLine(0f, y, iw, y, line);
@@ -860,13 +906,19 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     }
 
     private static Bitmap stubTempBitmap(String temp, String cond,
-                                         float sx, float density) {
-        float big = 34f * sx * density;
-        float small = 20f * sx * density;
-        Paint pb = navyPaint(big);
-        Paint ps = navyPaint(small);
-        ps.setLetterSpacing(0.12f);
-        float gap = 9f * sx * density;
+                float sx, float density) {
+            float big = 34f * sx * density;
+            float small = 20f * sx * density;
+            Paint pb = navyPaint(big);
+            Paint ps = navyPaint(small);
+            ps.setLetterSpacing(0.12f);
+            float gap = 9f * sx * density;
+            // vc560: 整行温度+天气不超过副券可用宽 (STUB_W-20dp)；字体变宽按实测缩字号。
+            float maxW = Math.max(big, (STUB_W - 20f) * sx * density);
+            WidgetTextFit.fitText(pb, temp,
+                    Math.max(big * 0.6f, maxW - gap - ps.measureText(cond)));
+            WidgetTextFit.fitText(ps, cond,
+                    Math.max(small * 0.6f, maxW - gap - pb.measureText(temp)));
         float wb = pb.measureText(temp);
         float ws = ps.measureText(cond);
         Paint.FontMetrics fb = pb.getFontMetrics(), fs = ps.getFontMetrics();

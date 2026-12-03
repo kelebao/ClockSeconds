@@ -384,7 +384,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
 
     /** 组合影响静态层的所有数据为缓存键：尺寸/地点/日期/星期/小时/天气/逐小时温度。 */
     private static String baseKey(Context context, int w, int h, JSONObject cache) {
-        String place = simplify(cache == null ? "" : cache.optString("place", ""));
+            String place = simplify(cache == null ? "" : cache.optString("place", ""));
         String district = simplify(cache == null ? "" : cache.optString("district", ""));
         Date now = new Date();
         String date = new SimpleDateFormat("yyyy.MM.dd", Locale.CHINA).format(now);
@@ -402,7 +402,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
                 hs.append(hourlyCodes == null ? -1 : hourlyCodes.optInt(i, -1)).append(',');
             }
         }
-        return "v559|base|" + w + "|" + h + "|" + place + "|" + district + "|"
+        return "v560|base|" + w + "|" + h + "|" + WidgetTextFit.fontSignature() + "|" + place + "|" + district + "|"
                 + date + "|" + weekday + "|" + hourNow + "|" + code + "|" + temp + "|" + hs;
     }
 
@@ -460,6 +460,15 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         probe.getTextBounds(temp, 0, temp.length(), ink);
         float inkCenter = tempStart + (ink.left + ink.right) / 2f;
         float condStart = tempStart - 40f - condWidth;
+        // vc560: 温度+天气行右对齐到画布右缘；字体变宽时整体缩字号防溢出左边界。
+        float condNatural = tempWidth + 40f + condWidth;
+        float condMax = 2490f - 150f; // 右对齐终点 2490，左边界留 150
+        float condScale = WidgetTextFit.shrinkFactor(condNatural, condMax, WidgetTextFit.MIN_FACTOR);
+        if (condScale < 1f) {
+            weatherPaint.setTextSize(104f * condScale);
+            condWidth = weatherPaint.measureText(cond);
+            tempWidth = weatherPaint.measureText(temp);
+        }
         text(c, cond, condStart, 330, 104, DARK, true, Paint.Align.LEFT);
         text(c, temp, tempStart, 330, 104, DARK, true, Paint.Align.LEFT);
         drawWeatherIcon(c, inkCenter - 69f, 445, 180, WeatherCodes.iconKind(code));
@@ -473,6 +482,9 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         Calendar cal = Calendar.getInstance();
         int hour = cal.get(Calendar.HOUR_OF_DAY);
         float[] xs = {290, 880, 1470, 2060};
+// vc560: 圆圈内逐小时文字按圆圈直径 280 的 90% 约束基准宽度；字体变宽自动缩字号。
+        float hourSize = fixedBasisTextSize("00:00", 54f, 252f);
+        float tempSize = fixedBasisTextSize("88°", 68f, 252f);
         for (int i = 0; i < xs.length; i++) {
             float x = xs[i];
             Paint circle = paint(BG);
@@ -487,11 +499,12 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
                     ? code : hourlyCodes.optInt(i + 1, code);
             drawWeatherIconKind(c, x, 700, 150,
                     WeatherCodes.hourlyIconKind(hourCode, hh));
-            text(c, String.format(Locale.US, "%02d:00", hh), x, 805, 54, DARK, true, Paint.Align.CENTER);
+            text(c, String.format(Locale.US, "%02d:00", hh), x, 805, hourSize, DARK, true, Paint.Align.CENTER);
+            // vc560: 实际实现——按圆圈直径 280 的 90% 约束两种文字的基准宽度。
             double tv = Double.NaN;
             if (hourly != null && i + 1 < hourly.length()) tv = hourly.optDouble(i + 1, Double.NaN);
             String tt = Double.isNaN(tv) ? "--°" : Math.round(tv) + "°";
-            text(c, tt, x, 865, 68, DARK, true, Paint.Align.CENTER);
+            text(c, tt, x, 865, tempSize, DARK, true, Paint.Align.CENTER);
             Paint dots = paint(DARK);
             dots.setStrokeWidth(7);
             for (int d = 0; d < 7; d++) c.drawPoint(x, 920 + d * 24, dots);
@@ -524,8 +537,8 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         tp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         tp.setTextSize(420);
-        float timeWidth = tp.measureText("00:00:00");
-        float timeScale = Math.min(1f, 1740f / Math.max(1f, timeWidth));
+        float timeWidth = tp.measureText("00:00:00"); // vc560: 基准宽度随字体实测，见下
+        float timeScale = WidgetTextFit.shrinkFactor(timeWidth, 1740f, WidgetTextFit.MIN_FACTOR);
         float timeSize = 420f * timeScale;
         text(c, hms, 140, 500, timeSize, DARK, true, Paint.Align.LEFT);
         c.restore();
@@ -543,6 +556,18 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
             synchronized (LOCK) { CACHE.put(key, source); }
         }
         return Bitmap.createBitmap(source);
+    }
+
+    /**
+     * vc560: 按默认字体基准约束文字宽度；当前字体实测更宽时等比缩小字号，
+     * 实测更窄时保持原字号（不放大），保证不同字体样式下槽位不被撑破。
+     */
+    private static float fixedBasisTextSize(String probe, float baseSize, float maxWidth) {
+        Paint probePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        probePaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        probePaint.setTextSize(baseSize);
+        return baseSize * WidgetTextFit.shrinkFactor(
+                probePaint.measureText(probe), maxWidth, WidgetTextFit.MIN_FACTOR);
     }
 
         private static Paint paint(int color) {

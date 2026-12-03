@@ -700,6 +700,7 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     private static String lookSig(float digitSp, Look look, WidgetBox box, float density) {
         StringBuilder b = new StringBuilder();
         b.append(look.gradient ? "g" : "m").append('|').append(digitSp).append('|')
+                .append('|').append(WidgetTextFit.fontSignature())
                 .append(box.digitW).append('|').append(box.colonW).append('|').append(density);
         if (look.gradient) b.append('|').append(look.dir).append('|')
                 .append(java.util.Arrays.toString(look.stops));
@@ -787,7 +788,7 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
 
     private static Bitmap getDateBitmap(Context context, String date, Look look,
                                         float maxWidthPx, float scale) {
-        String sig = "v559|" + lookSig(0f, look, new WidgetBox(), 0f)
+        String sig = "v560|" + lookSig(0f, look, new WidgetBox(), 0f)
                 + "|" + date + "|" + maxWidthPx + "|" + scale;
         if (sig.equals(sDateSig) && date.equals(sDateText) && sDateBitmap != null) return sDateBitmap;
         Bitmap b = renderDateBitmap(context, date, look, maxWidthPx, scale);

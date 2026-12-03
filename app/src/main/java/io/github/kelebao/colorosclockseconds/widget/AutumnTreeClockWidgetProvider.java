@@ -220,7 +220,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
         int[] f = frame(w, h);
         int cw = f[0], ch = f[1];
-        String key = "v559|base|" + w + "|" + h + "|" + dateText + "|" + weekday;
+        String key = "v560|base|" + w + "|" + h + "|" + WidgetTextFit.fontSignature() + "|" + dateText + "|" + weekday;
         Bitmap base = cached(key, () -> baseBitmap(cw, ch, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
@@ -362,6 +362,8 @@ private static void drawRing(Canvas c, float rotation, int cx, int cy, int radiu
         Paint label = paint(labelColor);
         label.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         label.setTextSize(textSize);
+        // vc560: 盘面标签不超过半径间隙（75px 向内）；字体变宽按实测缩。
+        WidgetTextFit.fitText(label, "55", 90f);
         label.setTextAlign(Paint.Align.CENTER);
         for (int n = 0; n < 60; n++) {
             double a = Math.toRadians(readAngle + rotation - n * 6f);
@@ -388,6 +390,8 @@ private static void drawDigitalTime(Canvas c, Calendar cal) {
         Paint big = paint(WHITE);
         big.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         big.setTextSize(240);
+        // vc560: 小时两位数不超过读窗左界（x=48 到读窗右缘约 48+900）；字体变宽按实测缩。
+        WidgetTextFit.fitText(big, hour, 700f);
         Paint.FontMetrics bigMetrics = big.getFontMetrics();
         float centerY = DIAL_CY;
         float bigBaseline = centerY - (bigMetrics.ascent + bigMetrics.descent) / 2f;
@@ -396,6 +400,8 @@ private static void drawDigitalTime(Canvas c, Calendar cal) {
         Paint small = paint(WHITE);
         small.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         small.setTextSize(140);
+        // vc560: 分钟两位数按读窗宽度约束；字体变宽按实测缩。
+        WidgetTextFit.fitText(small, minute, 300f);
         small.setTextAlign(Paint.Align.CENTER);
         Paint.FontMetrics smallMetrics = small.getFontMetrics();
         float smallBaseline = centerY - (smallMetrics.ascent + smallMetrics.descent) / 2f;
@@ -403,14 +409,17 @@ private static void drawDigitalTime(Canvas c, Calendar cal) {
     }
 
 private static void drawDate(Canvas c, String dateText, String weekday) {
-        Paint date = paint(WHITE);
-        date.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        date.setTextSize(112);
-        c.drawText(dateText, 1520, 690, date);
-        Paint day = paint(WHITE);
-        day.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        day.setTextSize(132);
-        c.drawText(weekday, 1520, 850, day);
+Paint date = paint(WHITE);
+date.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+date.setTextSize(112);
+// vc560: 日期/星期从 1520 起、右缘 2440；字体变宽按实测缩字号。
+WidgetTextFit.fitText(date, dateText, 920f);
+c.drawText(dateText, 1520, 690, date);
+Paint day = paint(WHITE);
+day.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+day.setTextSize(132);
+WidgetTextFit.fitText(day, weekday, 920f);
+c.drawText(weekday, 1520, 850, day);
     }
 
     private static String weekday(int day) {

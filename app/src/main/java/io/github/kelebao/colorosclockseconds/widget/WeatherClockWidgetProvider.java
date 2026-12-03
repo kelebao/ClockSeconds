@@ -295,7 +295,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                 int[] size = sizeDp(manager, id, null);
                 wlog("SIC-WIDGET-SIZE fast id=" + id + " dp=" + size[0] + "x" + size[1]);
                 float scale = WidgetScaling.uniform(size[0], size[1], DESIGN_W, DESIGN_H);
-                String key = "v559|" + size[0] + "x" + size[1];
+                String key = "v560|" + size[0] + "x" + size[1];
                 Bitmap timeBitmap = timeBitmaps.get(key);
                 if (timeBitmap == null) {
                     int innerWpx = Math.max(120,
@@ -641,7 +641,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         JSONObject cache = WeatherFetcher.cache(context);
         int cachedCode = cache == null ? -999 : cache.optInt("code", -1);
         long cachedAt = cache == null ? 0L : cache.optLong("fetchedAt", 0L);
-        String bitsKey = "v559|" + widthDp + "x" + heightDp + "|"
+        String bitsKey = "v560|" + widthDp + "x" + heightDp + "|"
                 + new SimpleDateFormat("yyyyMMddHHmm", Locale.US).format(date)
                 + "|" + cachedCode + "|" + cachedAt;
         String monthText = new SimpleDateFormat("yyyy年M月", Locale.getDefault()).format(date);
@@ -732,7 +732,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         // vc479：时间文字 → 代码绘制的刷新箭头（零图片资源，APK 体积不增）。
         // 原「更新于 HH:mm」退到无障碍描述，读屏仍能播报；点箭头立即拉一次天气。
         int refreshPx = Math.max(12, Math.round(12f * density * scale));
-        String refreshKey = "v559|refresh|" + refreshPx;
+        String refreshKey = "v560|refresh|" + refreshPx;
         Bitmap refreshBmp = cachedBit(refreshKey);
         if (refreshBmp == null) refreshBmp = putBit(refreshKey,
                 refreshGlyph(refreshPx));
