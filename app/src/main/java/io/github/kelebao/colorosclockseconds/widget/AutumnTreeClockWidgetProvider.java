@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 
-/** vc563：时钟块整体内移 150 设计px，17 与左缘留出空隙；四角铺满与出血构图保留。 */
+/** vc564：刻度盘恢复一半藏入左缘（撤销 vc563 整体右移），小时数字单独右移留空隙；四角铺满背景保留。 */
 public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.TREE_TICK";
@@ -52,8 +52,8 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     private static final int OUTER_R = 646;
     private static final float DIAL_INNER_READ_ANGLE = 5f;
     private static final float DIAL_OUTER_READ_ANGLE = -3f;
-    /** vc563: 整个时钟块（双环+金点+时分数字）向组件内侧平移，17 与左缘留出空隙；出血构图保留。 */
-    private static final float CLOCK_SHIFT_X = 150f;
+    /** vc564: 小时数字单独右移留出左缘空隙；刻度盘保持 vc562 一半藏入左缘的构图。 */
+    private static final float HOUR_GAP_X = 60f;
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -221,9 +221,9 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
         int[] f = frame(w, h);
         int cw = f[0], ch = f[1], px = f[2], py = f[3];
-        String bgKey = "v563|bg|" + w + "|" + h;
+        String bgKey = "v564|bg|" + w + "|" + h;
         Bitmap bg = cached(bgKey, () -> backgroundBitmap(w, h));
-        String dateKey = "v563|date|" + cw + "|" + ch + "|" + WidgetTextFit.fontSignature() + "|" + dateText + "|" + weekday;
+        String dateKey = "v564|date|" + cw + "|" + ch + "|" + WidgetTextFit.fontSignature() + "|" + dateText + "|" + weekday;
         Bitmap dateLayer = cached(dateKey, () -> dateBitmap(cw, ch, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(bg);
         Canvas c = new Canvas(out);
@@ -231,7 +231,6 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         c.save();
         c.translate(px, py);
         applyDesignTransform(c, cw, ch);
-        c.translate(CLOCK_SHIFT_X, 0);
         drawRotatingDial(c, now);
         drawDigitalTime(c, cal);
         c.restore();
@@ -407,12 +406,12 @@ private static void drawDigitalTime(Canvas c, Calendar cal) {
         Paint big = paint(WHITE);
         big.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         big.setTextSize(240);
-        // vc560: 小时两位数不超过读窗左界（x=48 到读窗右缘约 48+900）；字体变宽按实测缩。
+        // vc560/vc564: 小时两位数不超过读窗左界（x=108 到读窗右缘约 48+900）；字体变宽按实测缩。
         WidgetTextFit.fitText(big, hour, 700f);
         Paint.FontMetrics bigMetrics = big.getFontMetrics();
         float centerY = DIAL_CY;
         float bigBaseline = centerY - (bigMetrics.ascent + bigMetrics.descent) / 2f;
-        c.drawText(hour, 48, bigBaseline, big);
+        c.drawText(hour, 48 + HOUR_GAP_X, bigBaseline, big);
         int readX = Math.round(DIAL_CX + INNER_R * (float) Math.cos(Math.toRadians(DIAL_INNER_READ_ANGLE)));
         Paint small = paint(WHITE);
         small.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));

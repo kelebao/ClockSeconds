@@ -15,12 +15,12 @@
 
 交付文件名必须同时带 versionCode 和 versionName（2026-12-03 用户明确要求；禁止再用 `app-modern-debug.apk` 这类没有版本号的通用文件名）。统一格式 `ClockSeconds-vc<versionCode>-<versionName>-test-<flavor>.apk`（debug）与 `ClockSeconds-vc<versionCode>-<versionName>-<flavor>.apk`（release），交付目录为 `dist/vc<versionCode>/`。
 
-以 vc563 / 1.3.99-autumn-clock-gap 为例，四个交付包必须是：
+以 vc564 / 1.4.0-autumn-dial-half 为例，四个交付包必须是：
 
-- `dist/vc563/ClockSeconds-vc563-1.3.99-autumn-clock-gap-test-api102.apk`
-- `dist/vc563/ClockSeconds-vc563-1.3.99-autumn-clock-gap-test-legacy.apk`
-- `dist/vc563/ClockSeconds-vc563-1.3.99-autumn-clock-gap-api102.apk`
-- `dist/vc563/ClockSeconds-vc563-1.3.99-autumn-clock-gap-legacy.apk`
+- `dist/vc564/ClockSeconds-vc564-1.4.0-autumn-dial-half-test-api102.apk`
+- `dist/vc564/ClockSeconds-vc564-1.4.0-autumn-dial-half-test-legacy.apk`
+- `dist/vc564/ClockSeconds-vc564-1.4.0-autumn-dial-half-api102.apk`
+- `dist/vc564/ClockSeconds-vc564-1.4.0-autumn-dial-half-legacy.apk`
 
 Gradle 原始输出仍为 `app-<flavor>-<buildType>.apk`，由交付步骤复制成上述带版本号的名字；门禁脚本按原始路径校验，不受复制件影响。
 
