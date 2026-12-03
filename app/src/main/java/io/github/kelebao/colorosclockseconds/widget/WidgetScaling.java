@@ -20,14 +20,14 @@ public final class WidgetScaling {
 
     /**
      * vc570/vc571: 槽位纵向富余系数。槽位比设计稿"更高"时返回 >1 的放大系数，
-     * 供各组件把字号/内容等比放大以铺满纵向空间；扁槽位恒为 1。上限 1.6。
+     * 供各组件把字号/内容等比放大以铺满纵向空间；扁槽位恒为 1。vc574 起上限 1.2（1.6 在更方的槽位上内容过大，用户反馈偏肥）。
      * 纯函数：widthDp/heightDp 为实际槽位，designW/designH 为该组件设计画布。
      */
     public static float verticalBoost(int widthDp, int heightDp, float designW, float designH) {
         if (widthDp <= 0 || heightDp <= 0 || designW <= 0f || designH <= 0f) return 1f;
         float scaleW = widthDp / designW;
         float scaleH = heightDp / designH;
-        return Math.max(1f, Math.min(1.6f, scaleH / Math.max(scaleW, 0.01f)));
+        return Math.max(1f, Math.min(1.2f, scaleH / Math.max(scaleW, 0.01f)));
     }
 
     /** dp -> px，统一走这里避免各组件四舍五入口径不一致。 */

@@ -23,9 +23,9 @@ public class WeatherClockVerticalBoostTest {
     }
 
     @Test
-    public void extremeTallSlot_cappedAtOnePointSix() {
+    public void extremeTallSlot_cappedAtOnePointTwo() {
         float b = WeatherClockWidgetProvider.verticalBoost(200, 300);
-        assertTrue("boost should cap at 1.6 but was " + b, b <= 1.6f);
-        assertEquals(1.6f, b, 0.001f);
+        assertTrue("boost should cap at 1.2 but was " + b, b <= 1.2f);
+        assertEquals(1.2f, b, 0.001f);
     }
 }

@@ -9,7 +9,7 @@ public class WidgetScalingVerticalBoostTest {
 
     @Test
     public void tallSlot_boosts() {
-        assertEquals(1.21f, WidgetScaling.verticalBoost(386, 219, 320, 150), 0.01f);
+        assertEquals(1.2f, WidgetScaling.verticalBoost(386, 219, 320, 150), 0.01f);
     }
 
     @Test
@@ -20,7 +20,7 @@ public class WidgetScalingVerticalBoostTest {
 
     @Test
     public void extreme_capped() {
-        assertEquals(1.6f, WidgetScaling.verticalBoost(200, 300, 320, 150), 0.001f);
+        assertEquals(1.2f, WidgetScaling.verticalBoost(200, 300, 320, 150), 0.001f);
     }
 
     @Test

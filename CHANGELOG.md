@@ -1,5 +1,10 @@
 # 更新日志（Changelog）
 
+## [vc574] 1.5.4-boost-cap-1.2
+
+### 优化
+- 五组件纵向自适应上限 1.6 → 1.2（WidgetScaling.verticalBoost 共享函数，一处生效）：远程用户机型槽位比 PHK110 更接近方形，天气时钟/绿意/海岸票/桌面数字时钟的内容按 boost 放大到 1.6 显得偏肥；收敛后内容相对缩小约 11%，PHK110 原本 1.22 → 1.2 基本不变。秋树无纵向放大，不受影响。
+- WidgetScalingVerticalBoostTest / WeatherClockVerticalBoostTest 护栏断言同步改为 1.2 封顶。
 ## [vc573] 1.5.3-natural-digit-shape
 
 ### 修复/优化
