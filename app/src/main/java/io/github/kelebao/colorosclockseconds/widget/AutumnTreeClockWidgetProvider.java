@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 
-/** vc566：按用户再次要求，整个时钟块累计左移 166 设计px；小时单独留边隙，四角铺满背景保留。 */
+/** vc570：背景自带圆角遮罩适配任意桌面；时钟块累计左移 166 设计px、小时单独留边隙的构图保留。 */
 public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.TREE_TICK";
@@ -216,6 +216,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     }
 
     private static Bitmap render(Context context, int w, int h, long now) {
+        float density = context.getResources().getDisplayMetrics().density;
         Date date = new Date(now);
         Calendar cal = Calendar.getInstance(Locale.CHINA);
         cal.setTime(date);
@@ -223,8 +224,8 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
         int[] f = frame(w, h);
         int cw = f[0], ch = f[1], px = f[2], py = f[3];
-        String bgKey = "v566|bg|" + w + "|" + h;
-        Bitmap bg = cached(bgKey, () -> backgroundBitmap(w, h));
+        String bgKey = "v570|bg|" + w + "|" + h + "|" + Math.round(100f * density);
+        Bitmap bg = cached(bgKey, () -> backgroundBitmap(w, h, density));
         String dateKey = "v566|date|" + cw + "|" + ch + "|" + WidgetTextFit.fontSignature() + "|" + dateText + "|" + weekday;
         Bitmap dateLayer = cached(dateKey, () -> dateBitmap(cw, ch, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(bg);
@@ -241,11 +242,16 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         return out;
     }
 
-    /** vc562: 背景铺满整个槽位，消除留白区露出根背景造成的黑边与角部缺口。 */
-    private static Bitmap backgroundBitmap(int w, int h) {
+    /** vc562/vc570: 背景铺满整个槽位；vc570 起自带抗锯齿圆角遮罩，
+     *  非遮罩桌面（见用户截图的第三方 launcher）也能圆角显示，ColorOS 再遮罩一次不冲突。 */
+    private static Bitmap backgroundBitmap(int w, int h, float density) {
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
+        float radius = Math.max(18f, 28f * density);
         c.save();
+        Path clip = new Path();
+        clip.addRoundRect(new RectF(0f, 0f, w, h), radius, radius, Path.Direction.CW);
+        c.clipPath(clip);
         c.scale(w / (float) W, h / (float) H);
         drawSky(c);
         drawSnow(c);

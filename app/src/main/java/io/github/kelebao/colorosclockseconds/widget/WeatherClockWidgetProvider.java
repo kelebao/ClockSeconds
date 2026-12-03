@@ -295,12 +295,13 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                 int[] size = sizeDp(manager, id, null);
                 wlog("SIC-WIDGET-SIZE fast id=" + id + " dp=" + size[0] + "x" + size[1]);
                 float scale = WidgetScaling.uniform(size[0], size[1], DESIGN_W, DESIGN_H);
-                String key = "v560|" + size[0] + "x" + size[1];
+                float vBoost = verticalBoost(size[0], size[1]);
+                String key = "v570|" + size[0] + "x" + size[1] + "|b" + Math.round(vBoost * 100f);
                 Bitmap timeBitmap = timeBitmaps.get(key);
                 if (timeBitmap == null) {
                     int innerWpx = Math.max(120,
                             WidgetScaling.px((DESIGN_W - 34f) * scale, density));
-                    float timeSize = 26f * scale * density;
+                    float timeSize = 26f * scale * density * vBoost;
                     timeBitmap = textBitmap(context, hms, timeSize, look, innerWpx);
                     timeBitmaps.put(key, timeBitmap);
                 }
@@ -593,16 +594,32 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         return buildViews(context, widthDp, heightDp, null);
     }
 
-    /** vc559: one uniform factor; root padding preserves the 12dp inset and centers the canvas. */
+    /**
+     * vc559/vc570: 卡片铺满真实槽位；字号不再只按宽度定标。
+     * vc570 机型自适应：按槽位纵横比算纵向放大系数，槽位越高内容越大，
+     * 消除“宽屏横条设计塞进近方形槽位导致的大留白”。横向约束不变，超宽仍按宽度缩。
+     */
     private static float applyCanvas(Context context, RemoteViews views,
                                      int widthDp, int heightDp) {
         float density = context.getResources().getDisplayMetrics().density;
-        float scale = WidgetScaling.uniform(widthDp, heightDp, DESIGN_W, DESIGN_H);
-        int base = WidgetScaling.px(DESIGN_ROOT_PAD_DP * scale, density);
-        int padX = WidgetScaling.centerOffsetPx(widthDp, DESIGN_W, scale, density) + base;
-        int padY = WidgetScaling.centerOffsetPx(heightDp, DESIGN_H, scale, density) + base;
-        views.setViewPadding(R.id.widget_weather_root, padX, padY, padX, padY);
+        float scaleW = widthDp / DESIGN_W;
+        float scaleH = heightDp / DESIGN_H;
+        float scale = Math.min(scaleW, scaleH);
+        float vBoost = verticalBoost(widthDp, heightDp);
+        sVerticalBoost = vBoost;
+        int base = WidgetScaling.px(DESIGN_ROOT_PAD_DP * Math.max(1f, Math.min(scale, 1.2f)), density);
+        views.setViewPadding(R.id.widget_weather_root, base, base, base, base);
         return scale;
+    }
+
+    /** vc570: 本轮 buildViews 的纵向放大系数，1 表示槽位较扁维持原排版。 */
+    private static float sVerticalBoost = 1f;
+
+    /** vc570: 按槽位纵横比计算纵向放大系数（纯函数，供 buildViews 与 fast tick 共用）。 */
+    static float verticalBoost(int widthDp, int heightDp) {
+        float scaleW = widthDp / DESIGN_W;
+        float scaleH = heightDp / DESIGN_H;
+        return Math.max(1f, Math.min(1.6f, scaleH / Math.max(scaleW, 0.01f)));
     }
 
     public static RemoteViews buildViews(Context context, int widthDp, int heightDp,
@@ -641,7 +658,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         JSONObject cache = WeatherFetcher.cache(context);
         int cachedCode = cache == null ? -999 : cache.optInt("code", -1);
         long cachedAt = cache == null ? 0L : cache.optLong("fetchedAt", 0L);
-        String bitsKey = "v560|" + widthDp + "x" + heightDp + "|"
+        String bitsKey = "v570|" + widthDp + "x" + heightDp + "|"
                 + new SimpleDateFormat("yyyyMMddHHmm", Locale.US).format(date)
                 + "|" + cachedCode + "|" + cachedAt;
         String monthText = new SimpleDateFormat("yyyy年M月", Locale.getDefault()).format(date);
@@ -654,8 +671,9 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                 WidgetScaling.px((DESIGN_W - 34f) * scale, density));
         int innerHpx = Math.max(80,
                 WidgetScaling.px((DESIGN_H - 28f) * scale, density));
-        float monthSize = 15f * scale * density;
-        float daySize = 48f * scale * density;
+        float vBoost = sVerticalBoost;
+        float monthSize = 15f * scale * density * vBoost;
+        float daySize = 48f * scale * density * vBoost;
         float timeSize = 26f * scale * density;
         Bitmap monthBmp = cachedBit(bitsKey + "|month");
         if (monthBmp == null) monthBmp = putBit(bitsKey + "|month",
@@ -680,8 +698,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                     context.getString(R.string.weather_widget_lunar, lunar));
             views.setViewVisibility(R.id.widget_weather_lunar, View.VISIBLE);
         }
-        views.setTextViewTextSize(R.id.widget_weather_weekday, TypedValue.COMPLEX_UNIT_SP, 13f * scale);
-        views.setTextViewTextSize(R.id.widget_weather_lunar, TypedValue.COMPLEX_UNIT_SP, 12f * scale);
+        views.setTextViewTextSize(R.id.widget_weather_weekday, TypedValue.COMPLEX_UNIT_SP, 13f * scale * vBoost);
+        views.setTextViewTextSize(R.id.widget_weather_lunar, TypedValue.COMPLEX_UNIT_SP, 12f * scale * vBoost);
         Bitmap divBmp = cachedBit(bitsKey + "|divider");
         if (divBmp == null) divBmp = putBit(bitsKey + "|divider", dashedDivider(density, innerHpx));
         logBit("divider", divBmp);
@@ -719,9 +737,9 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         String condition = WeatherFetcher.conditionLabel(code);
         if (pm25 >= 0) condition += " · PM2.5 " + Math.round(pm25);
         views.setTextViewText(R.id.widget_weather_cond, condition);
-        views.setTextViewTextSize(R.id.widget_weather_temp, TypedValue.COMPLEX_UNIT_SP, 18f * scale);
-        views.setTextViewTextSize(R.id.widget_weather_cond, TypedValue.COMPLEX_UNIT_SP, 9f * scale);
-        views.setTextViewTextSize(R.id.widget_weather_humidity, TypedValue.COMPLEX_UNIT_SP, 11f * scale);
+        views.setTextViewTextSize(R.id.widget_weather_temp, TypedValue.COMPLEX_UNIT_SP, 18f * scale * vBoost);
+        views.setTextViewTextSize(R.id.widget_weather_cond, TypedValue.COMPLEX_UNIT_SP, 9f * scale * vBoost);
+        views.setTextViewTextSize(R.id.widget_weather_humidity, TypedValue.COMPLEX_UNIT_SP, 11f * scale * vBoost);
 
         double lo = cache.optDouble("lo", Double.NaN);
         double hi = cache.optDouble("hi", Double.NaN);
@@ -732,7 +750,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         // vc479：时间文字 → 代码绘制的刷新箭头（零图片资源，APK 体积不增）。
         // 原「更新于 HH:mm」退到无障碍描述，读屏仍能播报；点箭头立即拉一次天气。
         int refreshPx = Math.max(12, Math.round(12f * density * scale));
-        String refreshKey = "v560|refresh|" + refreshPx;
+        String refreshKey = "v570|refresh|" + refreshPx;
         Bitmap refreshBmp = cachedBit(refreshKey);
         if (refreshBmp == null) refreshBmp = putBit(refreshKey,
                 refreshGlyph(refreshPx));
@@ -747,9 +765,9 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                 .putExtra(EXTRA_FORCE_FETCH, true);
         views.setOnClickPendingIntent(R.id.widget_weather_updated,
                 PendingIntent.getBroadcast(context, RC_REFRESH, manualFetch, flags()));
-        views.setTextViewTextSize(R.id.widget_weather_range, TypedValue.COMPLEX_UNIT_SP, 10f * scale);
+        views.setTextViewTextSize(R.id.widget_weather_range, TypedValue.COMPLEX_UNIT_SP, 10f * scale * vBoost);
 
-        int iconPx = Math.max(16, Math.round(18f * density * scale));
+        int iconPx = Math.max(16, Math.round(18f * density * scale * vBoost));
         Bitmap iconBmp = cachedBit(bitsKey + "|icon");
         if (iconBmp == null) iconBmp = putBit(bitsKey + "|icon", weatherIcon(code, iconPx, density));
         logBit("icon", iconBmp);
