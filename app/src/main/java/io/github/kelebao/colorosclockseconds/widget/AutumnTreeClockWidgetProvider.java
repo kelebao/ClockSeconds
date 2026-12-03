@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 
-/** vc565：整个时钟块再向左平移半边距，使刻度盘恰好一半露出；小时单独留边隙，四角铺满背景保留。 */
+/** vc566：按用户再次要求，整个时钟块累计左移 166 设计px；小时单独留边隙，四角铺满背景保留。 */
 public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     static final String ACTION_TICK =
             "io.github.kelebao.colorosclockseconds.widget.TREE_TICK";
@@ -54,8 +54,8 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
     private static final float DIAL_OUTER_READ_ANGLE = -3f;
     /** vc564: 小时数字单独右移留出左缘空隙；刻度盘保持 vc562 一半藏入左缘的构图。 */
     private static final float HOUR_GAP_X = 60f;
-    /** vc565: 整体左移量 = 19 左缘到组件左缘距离的一半（实测 217/2，取整 108 设计px）。 */
-    private static final float CLOCK_BLOCK_LEFT_X = 108f;
+    /** vc566: 累计左移量 = vc565 的 108 + 当前 19 左边距 116 的一半 58，取整 166 设计px。 */
+    private static final float CLOCK_BLOCK_LEFT_X = 166f;
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -223,9 +223,9 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
         int[] f = frame(w, h);
         int cw = f[0], ch = f[1], px = f[2], py = f[3];
-        String bgKey = "v565|bg|" + w + "|" + h;
+        String bgKey = "v566|bg|" + w + "|" + h;
         Bitmap bg = cached(bgKey, () -> backgroundBitmap(w, h));
-        String dateKey = "v565|date|" + cw + "|" + ch + "|" + WidgetTextFit.fontSignature() + "|" + dateText + "|" + weekday;
+        String dateKey = "v566|date|" + cw + "|" + ch + "|" + WidgetTextFit.fontSignature() + "|" + dateText + "|" + weekday;
         Bitmap dateLayer = cached(dateKey, () -> dateBitmap(cw, ch, dateText, weekday));
         Bitmap out = Bitmap.createBitmap(bg);
         Canvas c = new Canvas(out);
