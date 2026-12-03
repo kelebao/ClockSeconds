@@ -27,8 +27,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 572
-        versionName = "1.5.2-corner-clip-picker-names"
+        versionCode = 573
+        versionName = "1.5.3-natural-digit-shape"
     }
 
     signingConfigs {

@@ -15,12 +15,12 @@
 
 交付文件名必须同时带 versionCode 和 versionName（2026-12-03 用户明确要求；禁止再用 `app-modern-debug.apk` 这类没有版本号的通用文件名）。统一格式 `ClockSeconds-vc<versionCode>-<versionName>-test-<flavor>.apk`（debug）与 `ClockSeconds-vc<versionCode>-<versionName>-<flavor>.apk`（release），交付目录为 `dist/vc<versionCode>/`。
 
-以 vc572 / 1.5.2-corner-clip-picker-names 为例，四个交付包必须是：
+以 vc573 / 1.5.3-natural-digit-shape 为例，四个交付包必须是：
 
-- `dist/vc572/ClockSeconds-vc572-1.5.2-corner-clip-picker-names-test-api102.apk`
-- `dist/vc572/ClockSeconds-vc572-1.5.2-corner-clip-picker-names-test-legacy.apk`
-- `dist/vc572/ClockSeconds-vc572-1.5.2-corner-clip-picker-names-api102.apk`
-- `dist/vc572/ClockSeconds-vc572-1.5.2-corner-clip-picker-names-legacy.apk`
+- `dist/vc573/ClockSeconds-vc573-1.5.3-natural-digit-shape-test-api102.apk`
+- `dist/vc573/ClockSeconds-vc573-1.5.3-natural-digit-shape-test-legacy.apk`
+- `dist/vc573/ClockSeconds-vc573-1.5.3-natural-digit-shape-api102.apk`
+- `dist/vc573/ClockSeconds-vc573-1.5.3-natural-digit-shape-legacy.apk`
 
 Gradle 原始输出仍为 `app-<flavor>-<buildType>.apk`，由交付步骤复制成上述带版本号的名字；门禁脚本按原始路径校验，不受复制件影响。
 

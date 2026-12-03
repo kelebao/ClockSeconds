@@ -36,7 +36,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** 桌面时钟小组件：默认开启；由 {@link DesktopClockWidgetService} 每秒刷新逐位颜色。 */
+/** 桌面时钟小组件：默认开启；由 {@link DesktopClockWidgetService} 每秒刷新逐位颜色。vc573：数字字形保持自然比例，不再横向拉伸填满宽槽位（跨机型不再显肥）。 */
 public class DesktopClockWidgetProvider extends AppWidgetProvider {
     public static final String PREFS_NAME = "clock_seconds_settings";
     public static final String PREF_ENABLED = "desktop_widget_enabled";
@@ -745,8 +745,8 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             paint.setTextAlign(Paint.Align.LEFT);
             float natural = 0f;
             for (char d : "0123456789".toCharArray()) natural = Math.max(natural, paint.measureText(String.valueOf(d)));
-            float scaleX = natural > 0f ? box.digitW * 0.90f / natural : 1f;
-            paint.setTextScaleX(Math.max(1f, Math.min(1.9f, scaleX)));
+            // vc573: 字形保持自然比例；宽槽位由 fitWidth 居中留白，不再横向拉伸填满。
+            paint.setTextScaleX(1f);
             FontMetrics fm = paint.getFontMetrics();
             float baseline = -fm.ascent;
             int h = (int) Math.ceil(fm.descent - fm.ascent) + 6;
@@ -811,9 +811,8 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
             // 这里只负责把字形横向撑进已经算好的格子。
             float natural = 0f;
             for (char d : "0123456789".toCharArray()) natural = Math.max(natural, paint.measureText(String.valueOf(d)));
-            float scaleX = natural > 0f ? digitW * 0.90f / natural : 1f;
-            scaleX = Math.max(1f, Math.min(1.9f, scaleX));
-            paint.setTextScaleX(scaleX);
+            // vc573: 同主渲染，字形自然比例，不做横向拉伸。
+            paint.setTextScaleX(1f);
             FontMetrics fm = paint.getFontMetrics();
             float baseline = -fm.ascent;
             int h = (int) Math.ceil(fm.descent - fm.ascent) + 6;
