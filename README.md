@@ -39,11 +39,10 @@
 | 网络时间对比 | 设置页实时对比**网络标准时间**与本地时间偏差；偏差较大时点**同步**，即可打开系统「自动设置时间」向网络校准 |
 | 免 adb 授权 | 所有设置写入优先走 `Settings.Secure`，无 `WRITE_SECURE_SETTINGS` 权限时自动改走广播由 SystemUI 代写——**无需 adb 授权**即可正常使用全部功能 |
 | 下拉磁贴 | 下拉通知栏添加「时间显秒」磁贴，一键开关显秒（无需打开设置页） |
-| 时间识别名 | 个别机型若未能自动识别状态栏时间，可在设置页点「自动检测」一键完成；也可手动填写资源名（如 clock） |
 | 界面语言 | 应用内界面已适配 **21 种语言**（跟随系统语言自动切换）：简体中文、English、繁體中文、日本語、한국어、Türkçe、Русский、Tiếng Việt、ไทย、Deutsch、Español、Français、Українська、Polski、Português (Brasil)、فارسی、العربية、Bahasa Indonesia、Italiano、Ελληνικά、ქართული；其余语言回落到英文 |
 | 持久化 / 适配范围 | 状态存于 `Settings.Secure`，跨进程共享，重启 SystemUI 或重启设备后保持。**ColorOS 15 / 16（Android 15 / 16）已真机验证**；核心链路只用 AOSP 公开 API，理论上其它厂商同样生效，但作者手上只有 OPPO / 一加的机器，**其它厂商尚未真机验证**。最低支持 Android 10 |
 
-> 当前构建版本为 **vc574 / 1.5.4-boost-cap-1.2**（modern API 102 为 `1.5.4-boost-cap-1.2-api102`）。更新说明见 [CHANGELOG](CHANGELOG.md)。发布 tag 必须与 `versionCode-versionName` 完全一致，例如 `574-1.5.4-boost-cap-1.2`。
+> 当前构建版本为 **vc575 / 1.5.5-place-one-city**（modern API 102 为 `1.5.5-place-one-city-api102`）。更新说明见 [CHANGELOG](CHANGELOG.md)。发布 tag 必须与 `versionCode-versionName` 完全一致，例如 `575-1.5.5-place-one-city`。
 
 ## 颜色效果
 

@@ -210,34 +210,27 @@ public final class WeatherFetcher {
 
     /** BigDataCloud 反地理：城市 → 一级行政区 → 街区，全部为空则返回空串。 */
     /**
-     * 反查地名。vc483 起返回 {城市, 区县}：设计稿要显示「深圳市 · 宝安区」，
-     * 原来只取 city 一层。区县优先取 locality，取不到再从 localityInfo.administrative
-     * 里挑行政级别较高的一项（adminLevel 越大越细）。
+     * 反查地名。返回 {城市, 区县}。vc575：行政层级里挑「最细的一级市」做城市
+     * （义乌这种县级市取义乌市，不再出现「金华市 · 义乌市」两个市），下一级更细的
+     * 名字做区县（深圳市 · 龙华区）；繁体统一转简体，详见 PlaceNames。
      */
     private static String[] reverseGeocode(String lat, String lon) throws Exception {
         JSONObject j = new JSONObject(http(String.format(PLACE, lat, lon)));
         String city = j.optString("city", "").trim();
-        if (city.isEmpty()) city = j.optString("principalSubdivision", "").trim();
-        if (city.isEmpty()) city = j.optString("locality", "").trim();
-        String district = j.optString("locality", "").trim();
-        if (district.equals(city)) district = "";
-        if (district.isEmpty()) {
-            JSONObject info = j.optJSONObject("localityInfo");
-            JSONArray admin = info == null ? null : info.optJSONArray("administrative");
-            if (admin != null) {
-                for (int i = 0; i < admin.length(); i++) {
-                    JSONObject o = admin.optJSONObject(i);
-                    if (o == null) continue;
-                    String nm = o.optString("name", "").trim();
-                    int lvl = o.optInt("adminLevel", 0);
-                    if (!nm.isEmpty() && !nm.equals(city) && lvl >= 5) {
-                        district = nm;
-                        break;
-                    }
-                }
-            }
+        String locality = j.optString("locality", "").trim();
+        JSONObject info = j.optJSONObject("localityInfo");
+        JSONArray admin = info == null ? null : info.optJSONArray("administrative");
+        int count = admin == null ? 0 : admin.length();
+        String[] names = new String[count];
+        int[] levels = new int[count];
+        for (int i = 0; i < count; i++) {
+            JSONObject o = admin.optJSONObject(i);
+            if (o == null) continue;
+            names[i] = o.optString("name", "").trim();
+            levels[i] = o.optInt("adminLevel", 0);
         }
-        return new String[]{city, district};
+        String[] place = PlaceNames.fromApi(city, locality, names, levels);
+        return new String[]{place[0], place[1]};
     }
 
     /** 把两份 API 响应压成一份紧凑缓存：当前值 + 未来 12 小时温度 + 未来 24 小时范围。 */

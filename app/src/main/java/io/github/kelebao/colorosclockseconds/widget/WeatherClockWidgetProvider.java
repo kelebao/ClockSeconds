@@ -296,7 +296,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                 wlog("SIC-WIDGET-SIZE fast id=" + id + " dp=" + size[0] + "x" + size[1]);
                 float scale = WidgetScaling.uniform(size[0], size[1], DESIGN_W, DESIGN_H);
                 float vBoost = verticalBoost(size[0], size[1]);
-                String key = "v570|" + size[0] + "x" + size[1] + "|b" + Math.round(vBoost * 100f);
+                String key = "v575|" + size[0] + "x" + size[1] + "|b" + Math.round(vBoost * 100f);
                 Bitmap timeBitmap = timeBitmaps.get(key);
                 if (timeBitmap == null) {
                     int innerWpx = Math.max(120,
@@ -656,7 +656,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         JSONObject cache = WeatherFetcher.cache(context);
         int cachedCode = cache == null ? -999 : cache.optInt("code", -1);
         long cachedAt = cache == null ? 0L : cache.optLong("fetchedAt", 0L);
-        String bitsKey = "v570|" + widthDp + "x" + heightDp + "|"
+        String bitsKey = "v575|" + widthDp + "x" + heightDp + "|"
                 + new SimpleDateFormat("yyyyMMddHHmm", Locale.US).format(date)
                 + "|" + cachedCode + "|" + cachedAt;
         String monthText = new SimpleDateFormat("yyyy年M月", Locale.getDefault()).format(date);
@@ -716,7 +716,10 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         }
         views.setViewVisibility(R.id.widget_weather_body, View.VISIBLE);
         views.setViewVisibility(R.id.widget_weather_hint, View.GONE);
-        String place = cache.optString("place", "").trim();
+        String[] placeNames = PlaceNames.fromCache(
+                cache == null ? "" : cache.optString("place", ""),
+                cache == null ? "" : cache.optString("district", ""));
+        String place = placeNames[0];
         views.setTextViewText(R.id.widget_weather_today,
                 place.length() > 0
                         ? place + " · " + context.getString(R.string.weather_widget_today)

@@ -858,7 +858,8 @@ public final class ModuleSettingsActivity extends Activity {
         buildColorCard(root);
         buildDisplayCard(root);
         // vc363：时钟探测（测试）卡只留在测试包；正式包不显示、不注册相关广播。
-        // 自动检测（时钟识别名）仍是正式功能，保留在设置弹窗内。
+        // vc550 已删除用户可见的「自动检测 / 时间识别名」设置卡；内置时钟识别仍在。
+        // 测试包只保留时钟探测卡，正式包不显示。
         if (BuildConfig.ENABLE_DIAGNOSTICS) {
             buildClockTestCard(root);
             buildDiagnosticCard(root);

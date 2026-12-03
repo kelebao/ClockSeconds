@@ -17,7 +17,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
-import android.icu.text.Transliterator;
 import android.os.Bundle;
 import android.text.TextPaint;
 import android.view.View;
@@ -384,8 +383,11 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
 
     /** 组合影响静态层的所有数据为缓存键：尺寸/地点/日期/星期/小时/天气/逐小时温度。 */
     private static String baseKey(Context context, int w, int h, JSONObject cache) {
-            String place = simplify(cache == null ? "" : cache.optString("place", ""));
-        String district = simplify(cache == null ? "" : cache.optString("district", ""));
+            String[] placeNames = PlaceNames.fromCache(
+                    cache == null ? "" : cache.optString("place", ""),
+                    cache == null ? "" : cache.optString("district", ""));
+            String place = placeNames[0];
+        String district = placeNames[1];
         Date now = new Date();
         String date = new SimpleDateFormat("yyyy.MM.dd", Locale.CHINA).format(now);
         String weekday = new SimpleDateFormat("EEE", Locale.CHINA).format(now);
@@ -402,7 +404,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
                 hs.append(hourlyCodes == null ? -1 : hourlyCodes.optInt(i, -1)).append(',');
             }
         }
-        return "v571|base|" + w + "|" + h + "|" + WidgetTextFit.fontSignature() + "|" + place + "|" + district + "|"
+        return "v575|base|" + w + "|" + h + "|" + WidgetTextFit.fontSignature() + "|" + place + "|" + district + "|"
                 + date + "|" + weekday + "|" + hourNow + "|" + code + "|" + temp + "|" + hs;
     }
 
@@ -423,8 +425,11 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         dark.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         c.drawRect(new RectF(0, 80, 125, 126), dark);
 
-        String place = simplify(cache == null ? "" : cache.optString("place", ""));
-        String district = simplify(cache == null ? "" : cache.optString("district", ""));
+        String[] placeNames = PlaceNames.fromCache(
+                    cache == null ? "" : cache.optString("place", ""),
+                    cache == null ? "" : cache.optString("district", ""));
+            String place = placeNames[0];
+        String district = placeNames[1];
         String area = place.isEmpty() ? "定位中" : (district.isEmpty() ? place : place + " · " + district);
 
         drawPin(c, 300, 112, dark);
@@ -787,14 +792,5 @@ private static void drawCat(Canvas c, float x, float y) {
         tp.moveTo(x + 32, y + 24);
         tp.quadTo(x + 96, y + 18, x + 88, y - 52);
         c.drawPath(tp, tail);
-    }
-
-    private static String simplify(String s) {
-        if (s == null || s.isEmpty()) return "";
-        try {
-            return Transliterator.getInstance("Traditional-Simplified").transliterate(s);
-        } catch (Throwable t) {
-            return s.replace("臺", "台").replace("縣", "县").replace("區", "区").replace("市", "市");
-        }
     }
 }

@@ -266,7 +266,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         float sx = WidgetScaling.uniform(widthDp, heightDp, DESIGN_W, DESIGN_H);
         float boost = WidgetScaling.verticalBoost(widthDp, heightDp, DESIGN_W, DESIGN_H);
         float sy = sx * boost;
-        String bk = "v571|b" + Math.round(boost * 100f) + "|";
+        String bk = "v575|b" + Math.round(boost * 100f) + "|";
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_coast_ticket);
         int padX = WidgetScaling.centerOffsetPx(widthDp, DESIGN_W, sx, density);
         int padY = WidgetScaling.centerOffsetPx(heightDp, DESIGN_H * boost, sx, density);
@@ -297,10 +297,11 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
         v.setContentDescription(R.id.coast_clock, hms);
         place(v, R.id.coast_clock, 37f * sx, 70f * sy, density);
 
-        String place = toSimplifiedChinese(
-                cache == null ? "" : cache.optString("place", "").trim());
-        String district = toSimplifiedChinese(
-                cache == null ? "" : cache.optString("district", "").trim());
+        String[] placeNames = PlaceNames.fromCache(
+                cache == null ? "" : cache.optString("place", ""),
+                cache == null ? "" : cache.optString("district", ""));
+        String place = placeNames[0];
+        String district = placeNames[1];
         String badgeText = place.isEmpty() ? "定位中"
                 : (district.isEmpty() ? place : place + " · " + district);
         Bitmap badge = cached(bk + "badge|" + sx + "|" + sy + "|" + badgeText,
@@ -499,25 +500,6 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
             for (int c : look.mono) sb.append('/').append(Integer.toHexString(c));
         }
         return sb.toString();
-    }
-
-    /** 反地理结果可能是繁体，统一转简体；失败时按常见字形兜底。 */
-    private static String toSimplifiedChinese(String text) {
-        if (text == null || text.isEmpty()) return "";
-        try {
-            android.icu.text.Transliterator t =
-                    android.icu.text.Transliterator.getInstance("Traditional-Simplified");
-            String out = t.transliterate(text);
-            if (out != null && !out.isEmpty()) return out;
-        } catch (Throwable ignored) {}
-        return text.replace("龍", "龙").replace("華", "华").replace("區", "区")
-                .replace("寶", "宝").replace("長", "长").replace("國", "国")
-                .replace("陽", "阳").replace("東", "东").replace("門", "门")
-                .replace("馬", "马").replace("鳥", "鸟").replace("風", "风")
-                .replace("雲", "云").replace("電", "电").replace("視", "视")
-                .replace("現", "现").replace("縣", "县").replace("鎮", "镇")
-                .replace("鄉", "乡").replace("開", "开").replace("關", "关")
-                .replace("樓", "楼").replace("總", "总").replace("數", "数");
     }
 
     private static Bitmap badgeBitmap(String text, float sx, float sy, float density) {
