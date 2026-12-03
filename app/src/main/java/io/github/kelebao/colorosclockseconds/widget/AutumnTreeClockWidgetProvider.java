@@ -15,6 +15,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -191,7 +192,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         manager.updateAppWidget(id, views);
     }
 
-    /** 统一画布：设计稿等比缩放后居中，剩余空间由根布局 padding 留白。 */
+    /** 统一画布：设计稿等比缩放后居中；剩余空间由位图边缘像素延伸填满（vc561），不留深紫黑边。 */
     private static int[] frame(int w, int h) {
         float s = WidgetScaling.uniform(w, h, W, H);
         int cw = Math.max(16, Math.round(W * s));
@@ -203,8 +204,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
 
     private static RemoteViews buildViews(Context context, int w, int h) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_autumn_tree_clock);
-        int[] f = frame(w, h);
-        views.setViewPadding(R.id.tree_root, f[2], f[3], f[2], f[3]);
+        // vc561: 位图已铺满 w×h（边缘像素延伸），不再用 padding 留白露出根背景。
         Intent open = new Intent(context, io.github.kelebao.colorosclockseconds.settings.WeatherWidgetActivity.class);
         int flags = flags();
         views.setOnClickPendingIntent(R.id.tree_root,
@@ -219,12 +219,16 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         String dateText = new java.text.SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(date);
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
         int[] f = frame(w, h);
-        int cw = f[0], ch = f[1];
-        String key = "v560|base|" + w + "|" + h + "|" + WidgetTextFit.fontSignature() + "|" + dateText + "|" + weekday;
+        int cw = f[0], ch = f[1], px = f[2], py = f[3];
+        String key = "v561|base|" + w + "|" + h + "|" + WidgetTextFit.fontSignature() + "|" + dateText + "|" + weekday;
         Bitmap base = cached(key, () -> baseBitmap(cw, ch, dateText, weekday));
-        Bitmap out = Bitmap.createBitmap(base);
+        // vc561: 输出铺满 w×h 的位图，画布边缘像素延伸到留白区，消除根背景深紫黑边。
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
+        edgeStretch(c, base, w, h, px, py);
+        c.drawBitmap(base, px, py, null);
         c.save();
+        c.translate(px, py);
         applyDesignTransform(c, cw, ch);
         drawRotatingDial(c, now);
         drawDigitalTime(c, cal);
@@ -233,6 +237,31 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         return out;
     }
 
+    /** vc561: 用设计画布四边像素把留白区填满，使位图铺满整个 AppWidget 槽位。 */
+    private static void edgeStretch(Canvas c, Bitmap base, int w, int h, int px, int py) {
+        int bw = base.getWidth(), bh = base.getHeight();
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setFilterBitmap(true);
+        // 画布自身带 110 设计px 圆角，最外几列/行在圆角区是透明的；取稍靠内的实心列/行。
+        int inset = Math.max(2, Math.round(30 * bw / 2560f));
+        if (px > 0 && bw > inset * 2) {
+            c.drawBitmap(base, new Rect(inset, 0, inset + 1, bh), new Rect(0, py, px, py + bh), p);
+            c.drawBitmap(base, new Rect(bw - inset - 1, 0, bw - inset, bh),
+                    new Rect(px + bw, py, w, py + bh), p);
+        }
+        if (py > 0 && bh > inset * 2) {
+            c.drawBitmap(base, new Rect(0, inset, bw, inset + 1), new Rect(px, 0, px + bw, py), p);
+            c.drawBitmap(base, new Rect(0, bh - inset - 1, bw, bh - inset),
+                    new Rect(px, py + bh, px + bw, h), p);
+        }
+        if (px > 0 && py > 0) {
+            Paint corner = new Paint(Paint.ANTI_ALIAS_FLAG);
+            corner.setColor(base.getPixel(inset, inset)); c.drawRect(new Rect(0, 0, px, py), corner);
+            corner.setColor(base.getPixel(bw - inset - 1, inset)); c.drawRect(new Rect(px + bw, 0, w, py), corner);
+            corner.setColor(base.getPixel(inset, bh - inset - 1)); c.drawRect(new Rect(0, py + bh, px, h), corner);
+            corner.setColor(base.getPixel(bw - inset - 1, bh - inset - 1)); c.drawRect(new Rect(px + bw, py + bh, w, h), corner);
+        }
+    }
     private static Bitmap baseBitmap(int w, int h, String dateText, String weekday) {
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
