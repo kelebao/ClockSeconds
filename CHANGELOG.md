@@ -1,5 +1,12 @@
 # 更新日志（Changelog）
 
+## [vc569] 1.4.5-widget-labels-hidden
+
+### 优化
+- 按 EditHere 标注（①删除「海岸票」②删除全部组件在桌面的名字）：把天气时钟/海岸票/绿意天气时钟/秋树时钟四个 widget receiver 的 Manifest android:label 统一改指已有的零宽空格资源 widget_desktop_label（桌面数字时钟此前已用同一做法）。设置页预览名、WeatherWidgetActivity 标题、LSPosed 模块名不受影响。
+- PHK110（ab8b3a49）vc569 装机后桌面立见效果：绿意/秋树组件下方名字消失，launcher 更新包后自动重读 provider 标签，无需重新添加；海岸票/天气时钟未挂载的桌面无可见实例。
+- 四包正式签名门禁通过（569/1.4.5-widget-labels-hidden，2850e82a…）；只本地提交，不推送、不 tag、不发 Release。
+
 ## [vc568] 1.4.4-lime-dots-to-edge
 
 ### 修复

@@ -27,8 +27,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 568
-        versionName = "1.4.4-lime-dots-to-edge"
+        versionCode = 569
+        versionName = "1.4.5-widget-labels-hidden"
     }
 
     signingConfigs {

@@ -10,7 +10,7 @@
 
 让状态栏时间显示**秒**，单击即切换；**六个数字可逐位上色**，也能整串铺一条**渐变**；<br>**长按**弹出毛玻璃浮窗实时显示**网络时间**（可拖动、可拉伸，同样支持渐变）；<br>还能给「整点 / 每天某时刻」排**自定义任务**，到点自动开秒。<br>核心链路只用 AOSP 公开 API（OPPO / 一加 / 真我的私有类兼容为可选增强、找不到即跳过），已在 ColorOS 15 / 16 真机验证。<br>桌面组件的刷新节奏与省电取舍见 [组件省电规范](docs/组件省电规范.md)；状态栏图标整排渐变的跨机型兼容规则见 [状态栏图标兼容原则](docs/状态栏图标兼容原则.md)。
 
-[![version](https://img.shields.io/badge/version-1.4.4-lime-dots-to-edge-blue.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/releases/latest)
+[![version](https://img.shields.io/badge/version-1.4.5-widget-labels-hidden-blue.svg?style=flat-square)](https://github.com/kelebao/ClockSeconds/releases/latest)
 ![android](https://img.shields.io/badge/Android-10%2B-brightgreen.svg?style=flat-square)
 [![lsposed](https://img.shields.io/badge/LSPosed-module-orange.svg?style=flat-square)](https://github.com/Xposed-Modules-Repo/io.github.kelebao.colorosclockseconds/releases)
 ![coloros](https://img.shields.io/badge/ColorOS%2015%2F16-verified-success.svg?style=flat-square)
@@ -43,7 +43,7 @@
 | 界面语言 | 应用内界面已适配 **21 种语言**（跟随系统语言自动切换）：简体中文、English、繁體中文、日本語、한국어、Türkçe、Русский、Tiếng Việt、ไทย、Deutsch、Español、Français、Українська、Polski、Português (Brasil)、فارسی、العربية、Bahasa Indonesia、Italiano、Ελληνικά、ქართული；其余语言回落到英文 |
 | 持久化 / 适配范围 | 状态存于 `Settings.Secure`，跨进程共享，重启 SystemUI 或重启设备后保持。**ColorOS 15 / 16（Android 15 / 16）已真机验证**；核心链路只用 AOSP 公开 API，理论上其它厂商同样生效，但作者手上只有 OPPO / 一加的机器，**其它厂商尚未真机验证**。最低支持 Android 10 |
 
-> 当前构建版本为 **vc568 / 1.4.4-lime-dots-to-edge**（modern API 102 为 `1.4.4-lime-dots-to-edge-api102`）。更新说明见 [CHANGELOG](CHANGELOG.md)。发布 tag 必须与 `versionCode-versionName` 完全一致，例如 `568-1.4.4-lime-dots-to-edge`。
+> 当前构建版本为 **vc569 / 1.4.5-widget-labels-hidden**（modern API 102 为 `1.4.5-widget-labels-hidden-api102`）。更新说明见 [CHANGELOG](CHANGELOG.md)。发布 tag 必须与 `versionCode-versionName` 完全一致，例如 `569-1.4.5-widget-labels-hidden`。
 
 ## 颜色效果
 
@@ -147,13 +147,13 @@ export RELEASE_KEY_ALIAS=...
 export RELEASE_KEY_PASSWORD=...
 
 # 四包门禁：构建、四变体单测、i18n、四个 APK 的 versionCode/versionName 与证书指纹校验；不安装设备。
-bash tools/verify_four_packages.sh 568 1.4.4-lime-dots-to-edge
+bash tools/verify_four_packages.sh 569 1.4.5-widget-labels-hidden
 
-# 交付包复制到 dist/vc568 versionCode 与 versionName：
-# ClockSeconds-vc568 / -test-legacy.apk / -api102.apk / -legacy.apk
+# 交付包复制到 dist/vc569 versionCode 与 versionName：
+# ClockSeconds-vc569 / -test-legacy.apk / -api102.apk / -legacy.apk
 
 # 发布脚本仅接受显式 tag/APK/body，且必须先 --dry-run 验证 APK 版本与签名：
-python tools/create_release.py --tag 568-1.4.4-lime-dots-to-edge \
+python tools/create_release.py --tag 569-1.4.5-widget-labels-hidden \
   --apk app/build/outputs/apk/modern/release/app-modern-release.apk \
   --body release-body.md --dry-run
 ```

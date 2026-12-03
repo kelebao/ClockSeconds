@@ -15,12 +15,12 @@
 
 交付文件名必须同时带 versionCode 和 versionName（2026-12-03 用户明确要求；禁止再用 `app-modern-debug.apk` 这类没有版本号的通用文件名）。统一格式 `ClockSeconds-vc<versionCode>-<versionName>-test-<flavor>.apk`（debug）与 `ClockSeconds-vc<versionCode>-<versionName>-<flavor>.apk`（release），交付目录为 `dist/vc<versionCode>/`。
 
-以 vc568 / 1.4.4-lime-dots-to-edge 为例，四个交付包必须是：
+以 vc569 / 1.4.5-widget-labels-hidden 为例，四个交付包必须是：
 
-- `dist/vc568/ClockSeconds-vc568-1.4.4-lime-dots-to-edge-test-api102.apk`
-- `dist/vc568/ClockSeconds-vc568-1.4.4-lime-dots-to-edge-test-legacy.apk`
-- `dist/vc568/ClockSeconds-vc568-1.4.4-lime-dots-to-edge-api102.apk`
-- `dist/vc568/ClockSeconds-vc568-1.4.4-lime-dots-to-edge-legacy.apk`
+- `dist/vc569/ClockSeconds-vc569-1.4.5-widget-labels-hidden-test-api102.apk`
+- `dist/vc569/ClockSeconds-vc569-1.4.5-widget-labels-hidden-test-legacy.apk`
+- `dist/vc569/ClockSeconds-vc569-1.4.5-widget-labels-hidden-api102.apk`
+- `dist/vc569/ClockSeconds-vc569-1.4.5-widget-labels-hidden-legacy.apk`
 
 Gradle 原始输出仍为 `app-<flavor>-<buildType>.apk`，由交付步骤复制成上述带版本号的名字；门禁脚本按原始路径校验，不受复制件影响。
 

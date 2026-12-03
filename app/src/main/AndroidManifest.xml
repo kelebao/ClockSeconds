@@ -112,11 +112,13 @@
                 android:resource="@xml/desktop_clock_widget_info" />
         </receiver>
 
+        <!-- vc569: 五个桌面组件不再在桌面显示名字，receiver label 统一用零宽空格 widget_desktop_label；
+             设置页预览名与 WeatherWidgetActivity 标题不受影响 -->
         <!-- 桌面天气组件（04 状态栏渐变联动 · 虚线版）：默认可用，用户从桌面组件选择器添加 -->
         <receiver
             android:name=".widget.WeatherClockWidgetProvider"
             android:exported="false"
-            android:label="@string/weather_widget_label">
+            android:label="@string/widget_desktop_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
@@ -135,7 +137,7 @@
         <receiver
             android:name=".widget.CoastTicketWidgetProvider"
             android:exported="false"
-            android:label="@string/coast_ticket_label">
+            android:label="@string/widget_desktop_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
@@ -155,7 +157,7 @@
         <receiver
             android:name=".widget.LimeWeatherClockWidgetProvider"
             android:exported="false"
-            android:label="@string/lime_widget_label">
+            android:label="@string/widget_desktop_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="io.github.kelebao.colorosclockseconds.widget.LIME_WEATHER_FETCH" />
@@ -176,7 +178,7 @@
         <receiver
             android:name=".widget.AutumnTreeClockWidgetProvider"
             android:exported="false"
-            android:label="@string/tree_clock_label">
+            android:label="@string/widget_desktop_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
