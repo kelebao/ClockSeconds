@@ -1,0 +1,96 @@
+package io.github.kelebao.colorosclockseconds.widget;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+/**
+ * vc578: 扁格子判定护栏，阈值与触发范围全部来自 vc577 检测包实测数据。
+ *
+ * <p>NX741J（努比亚，349×108dp，槽位比例 3.23）与 PHK110（346×165dp，比例 2.10）
+ * 的 deviceLayout 实测值直接锁进单测，防止阈值漂移。</p>
+ */
+public class WidgetWideSlotTest {
+
+    private static final float LIME_DESIGN_W = 2560f;
+    private static final float LIME_DESIGN_H = 1080f;
+    private static final float AUTUMN_DESIGN_W = 2560f;
+    private static final float AUTUMN_DESIGN_H = 1340f;
+    private static final float WEATHER_DESIGN_W = 320f;
+    private static final float WEATHER_DESIGN_H = 150f;
+    private static final float COAST_DESIGN_W = 724f;
+    private static final float COAST_DESIGN_H = 295f;
+    private static final float DESKTOP_DESIGN_W = 250f;
+    private static final float DESKTOP_DESIGN_H = 90f;
+
+    /** NX741J 349×108：绿意(1.363)/天气(1.52)/秋树(1.69) 必须触发重排。 */
+    @Test
+    public void nubiaWideSlots_trigger() {
+        assertTrue(WidgetWideSlot.isWideSlot(349, 108, LIME_DESIGN_W, LIME_DESIGN_H));
+        assertTrue(WidgetWideSlot.isWideSlot(349, 108, WEATHER_DESIGN_W, WEATHER_DESIGN_H));
+        assertTrue(WidgetWideSlot.isWideSlot(349, 108, AUTUMN_DESIGN_W, AUTUMN_DESIGN_H));
+    }
+
+    /** NX741J 349×108：海岸票(1.317)/桌面数字(1.217) 不触发，保持原布局。 */
+    @Test
+    public void nubiaCoastAndDesktop_stayPut() {
+        assertFalse(WidgetWideSlot.isWideSlot(349, 108, COAST_DESIGN_W, COAST_DESIGN_H));
+        assertFalse(WidgetWideSlot.isWideSlot(349, 108, DESKTOP_DESIGN_W, DESKTOP_DESIGN_H));
+    }
+
+    /** PHK110 346×165：全部五个组件都不触发（正常槽位零变化的前提）。 */
+    @Test
+    public void phk110NormalSlots_neverTrigger() {
+        assertFalse(WidgetWideSlot.isWideSlot(346, 165, LIME_DESIGN_W, LIME_DESIGN_H));
+        assertFalse(WidgetWideSlot.isWideSlot(346, 165, WEATHER_DESIGN_W, WEATHER_DESIGN_H));
+        assertFalse(WidgetWideSlot.isWideSlot(346, 165, AUTUMN_DESIGN_W, AUTUMN_DESIGN_H));
+        assertFalse(WidgetWideSlot.isWideSlot(346, 165, COAST_DESIGN_W, COAST_DESIGN_H));
+        assertFalse(WidgetWideSlot.isWideSlot(346, 165, DESKTOP_DESIGN_W, DESKTOP_DESIGN_H));
+    }
+
+    /** 阈值 1.34 必须落在海岸票 1.317 与绿意 1.363 的实测窗口中间。 */
+    @Test
+    public void threshold_sitsInsideMeasuredWindow() {
+        float coastFactor = WidgetWideSlot.wideFactor(349, 108, COAST_DESIGN_W, COAST_DESIGN_H);
+        float limeFactor = WidgetWideSlot.wideFactor(349, 108, LIME_DESIGN_W, LIME_DESIGN_H);
+        assertTrue(coastFactor > 1.30f && coastFactor < WidgetWideSlot.THRESHOLD);
+        assertTrue(limeFactor > WidgetWideSlot.THRESHOLD && limeFactor < 1.40f);
+    }
+
+    /** 非法/退化输入不崩溃、不误触发。 */
+    @Test
+    public void degenerateInputs_returnSafely() {
+        assertFalse(WidgetWideSlot.isWideSlot(0, 108, LIME_DESIGN_W, LIME_DESIGN_H));
+        assertFalse(WidgetWideSlot.isWideSlot(349, 0, LIME_DESIGN_W, LIME_DESIGN_H));
+        assertFalse(WidgetWideSlot.isWideSlot(349, 108, 0f, 1080f));
+        assertTrue(WidgetWideSlot.isWideSlot(720, 108, LIME_DESIGN_W, LIME_DESIGN_H));
+    }
+
+    /** 上限 651×201（NX741J 拉大后）：仍按比例判定，绿意/天气/秋树触发。 */
+    @Test
+    public void nubiaMaxSlot_stillTriggersForStretchyWidgets() {
+        assertTrue(WidgetWideSlot.isWideSlot(651, 201, LIME_DESIGN_W, LIME_DESIGN_H));
+        assertTrue(WidgetWideSlot.isWideSlot(651, 201, WEATHER_DESIGN_W, WEATHER_DESIGN_H));
+        assertFalse(WidgetWideSlot.isWideSlot(651, 201, COAST_DESIGN_W, COAST_DESIGN_H));
+    }
+
+    /** 像素与 dp 判定一致（比值无量纲）：349×108dp@3.25 ≈ 1134×351px。 */
+    @Test
+    public void pixelAndDpAgree() {
+        float dpFactor = WidgetWideSlot.wideFactor(349, 108, LIME_DESIGN_W, LIME_DESIGN_H);
+        float pxFactor = WidgetWideSlot.wideFactor(349 * 3.25f, 108 * 3.25f, LIME_DESIGN_W, LIME_DESIGN_H);
+        assertEquals(dpFactor, pxFactor, 0.001f);
+    }
+
+    /** 字号系数：阈值内恒 1；1.52 处约 1.29；封顶 1.3。 */
+    @Test
+    public void spreadTextFactor_rampAndCap() {
+        assertEquals(1f, WidgetWideSlot.spreadTextFactor(1.0f), 0.001f);
+        assertEquals(1f, WidgetWideSlot.spreadTextFactor(WidgetWideSlot.THRESHOLD), 0.001f);
+        float atNubia = WidgetWideSlot.spreadTextFactor(1.52f);
+        assertTrue("NX741J 处应接近 1.3: " + atNubia, atNubia > 1.25f && atNubia <= 1.3f);
+        assertEquals(1.3f, WidgetWideSlot.spreadTextFactor(2.5f), 0.001f);
+    }
+}

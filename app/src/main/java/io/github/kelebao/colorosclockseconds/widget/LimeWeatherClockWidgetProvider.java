@@ -243,12 +243,14 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         return new int[]{w, h};
     }
 
-    /** 统一画布：设计稿等比缩放后居中，剩余空间由根布局 padding 留白。 */
+    /** 统一画布：设计稿等比缩放后居中，剩余空间由根布局 padding 留白。
+     *  vc578: 扁格子（槽位明显比设计稿宽）时内容横向拉开铺满，左缘贴边不留白。 */
     private static int[] frame(int w, int h) {
         float s = WidgetScaling.uniform(w, h, W, H);
         int cw = Math.max(16, Math.round(W * s));
         int ch = Math.max(16, Math.round(H * s));
         int px = WidgetScaling.centerOffsetPx(w, W, s, 1f);
+        if (WidgetWideSlot.isWideSlot(w, h, W, H)) px = 0;
         int py = WidgetScaling.centerOffsetPx(h, H, s, 1f);
         return new int[]{cw, ch, px, py};
     }
@@ -404,7 +406,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
                 hs.append(hourlyCodes == null ? -1 : hourlyCodes.optInt(i, -1)).append(',');
             }
         }
-        return "v575|base|" + w + "|" + h + "|" + WidgetTextFit.fontSignature() + "|" + place + "|" + district + "|"
+        return "v578|base|" + w + "|" + h + "|" + WidgetTextFit.fontSignature() + "|" + place + "|" + district + "|"
                 + date + "|" + weekday + "|" + hourNow + "|" + code + "|" + temp + "|" + hs;
     }
 
@@ -414,6 +416,9 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         Canvas c = new Canvas(out);
         float s = WidgetScaling.uniform(w, h, W, H);
         int[] f = frame(w, h);
+        // vc578: 扁格子横向重排系数——内容坐标按 kx 线性拉开铺满槽位宽，字形不变形。
+        float kx = WidgetWideSlot.isWideSlot(w, h, W, H)
+                ? WidgetWideSlot.spreadFactor(WidgetWideSlot.wideFactor(w, h, W, H)) : 1f;
         // vc568: 背景铺满真实槽位，设计内容仍按原比例居中，消除底部留白导致虚线到不了边。
         Paint bg = paint(BG);
         c.drawRoundRect(new RectF(0, 0, w, h), 44f * s, 44f * s, bg);
@@ -423,7 +428,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
 
         Paint dark = paint(DARK);
         dark.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        c.drawRect(new RectF(0, 80, 125, 126), dark);
+        c.drawRect(new RectF(0, 80, 125 * kx, 126), dark);
 
         String[] placeNames = PlaceNames.fromCache(
                     cache == null ? "" : cache.optString("place", ""),
@@ -432,21 +437,21 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         String district = placeNames[1];
         String area = place.isEmpty() ? "定位中" : (district.isEmpty() ? place : place + " · " + district);
 
-        drawPin(c, 300, 112, dark);
-        text(c, area, 390, 132, 90, DARK, true, Paint.Align.LEFT);
+        drawPin(c, 300 * kx, 112, dark);
+        text(c, area, 390 * kx, 132, 90, DARK, true, Paint.Align.LEFT);
 
         Date now = new Date();
         String date = new SimpleDateFormat("yyyy.MM.dd", Locale.CHINA).format(now);
         String weekday = new SimpleDateFormat("EEE", Locale.CHINA).format(now);
-        text(c, date + " / " + weekday, 2490, 200, 84, DARK, true, Paint.Align.RIGHT);
+        text(c, date + " / " + weekday, 2490 * kx, 200, 84, DARK, true, Paint.Align.RIGHT);
         Paint line = paint(DARK);
         line.setStrokeWidth(5);
-        c.drawLine(1940, 246, 2490, 246, line);
+        c.drawLine(1940 * kx, 246, 2490 * kx, 246, line);
 
         Paint slash = paint(DARK);
         slash.setStrokeWidth(12);
         for (int i = 0; i < 3; i++) {
-            float x = 1420 + i * 125;
+            float x = (1420 + i * 125) * kx;
             c.drawLine(x, 570, x + 42, 530, slash);
         }
 
@@ -462,14 +467,14 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         Paint probe = paint(DARK);
         probe.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         probe.setTextSize(104);
-        float tempStart = 2490f - tempWidth;
+        float tempStart = 2490f * kx - tempWidth;
         android.graphics.Rect ink = new android.graphics.Rect();
         probe.getTextBounds(temp, 0, temp.length(), ink);
         float inkCenter = tempStart + (ink.left + ink.right) / 2f;
         float condStart = tempStart - 40f - condWidth;
         // vc560: 温度+天气行右对齐到画布右缘；字体变宽时整体缩字号防溢出左边界。
         float condNatural = tempWidth + 40f + condWidth;
-        float condMax = 2490f - 150f; // 右对齐终点 2490，左边界留 150
+        float condMax = 2490f * kx - 150f; // vc578: 右对齐终点随 kx 拉开，左边界留 150
         float condScale = WidgetTextFit.shrinkFactor(condNatural, condMax, WidgetTextFit.MIN_FACTOR);
         if (condScale < 1f) {
             weatherPaint.setTextSize(104f * condScale);
@@ -482,7 +487,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
 
         Paint timeline = paint(DARK);
         timeline.setStrokeWidth(7);
-        c.drawLine(150, 750, 2200, 750, timeline);
+        c.drawLine(150 * kx, 750, 2200 * kx, 750, timeline);
 
         JSONArray hourly = cache == null ? null : cache.optJSONArray("hourly");
         JSONArray hourlyCodes = cache == null ? null : cache.optJSONArray("hourlyCodes");
@@ -497,7 +502,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         float hourSize = fixedBasisTextSize("00:00", 60f, 284f);
         float tempSize = fixedBasisTextSize("88°", 74f, 284f);
         for (int i = 0; i < xs.length; i++) {
-            float x = xs[i];
+            float x = xs[i] * kx;
             Paint circle = paint(BG);
             circle.setStyle(Paint.Style.FILL);
             c.drawCircle(x, cy, 158f * k, circle);
@@ -529,7 +534,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         if (sCatBitmap == null) {
             sCatBitmap = BitmapFactory.decodeResource(context.getResources(), R.drawable.lime_cat_ref);
         }
-        if (sCatBitmap != null) c.drawBitmap(sCatBitmap, 2240f, 650f, null);
+        if (sCatBitmap != null) c.drawBitmap(sCatBitmap, 2240f * kx, 650f, null);
         c.restore();
         out.setHasAlpha(true);
         return out;
@@ -544,6 +549,9 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         Bitmap out = Bitmap.createBitmap(base);
         Canvas c = new Canvas(out);
         float s = WidgetScaling.uniform(w, h, W, H);
+        // vc578: 与 baseBitmap 同一套横向重排系数，保证两层坐标一致。
+        float kx = WidgetWideSlot.isWideSlot(w, h, W, H)
+                ? WidgetWideSlot.spreadFactor(WidgetWideSlot.wideFactor(w, h, W, H)) : 1f;
         c.save();
         c.translate(f[2], f[3]);
         c.scale(s, s);
@@ -558,7 +566,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         float timeWidth = tp.measureText("00:00:00"); // vc560: 基准宽度随字体实测，见下
         float timeScale = WidgetTextFit.shrinkFactor(timeWidth, 1740f, WidgetTextFit.MIN_FACTOR);
         float timeSize = 420f * timeScale;
-        text(c, hms, 140, 500, timeSize, DARK, true, Paint.Align.LEFT);
+        text(c, hms, 140 * kx, 500, timeSize, DARK, true, Paint.Align.LEFT);
         c.restore();
         out.setHasAlpha(true);
         return out;

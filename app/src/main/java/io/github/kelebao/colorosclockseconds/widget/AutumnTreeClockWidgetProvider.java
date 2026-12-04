@@ -224,6 +224,13 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
         int[] f = frame(w, h);
         int cw = f[0], ch = f[1], px = f[2], py = f[3];
+        // vc578: 扁格子重排——表盘/时间贴左缘（px=0），日期/星期贴右缘。
+        boolean wide = WidgetWideSlot.isWideSlot(w, h, W, H);
+        if (wide) px = 0;
+        // 日期层右移量：把「设计内容右缘 2440*s」推到「槽位右缘 - 右边距(120*s)」。
+        float dateShiftPx = wide
+                ? Math.max(0f, w - (float) px - 2440f * (cw / (float) W) - 120f * (cw / (float) W))
+                : 0f;
         String bgKey = "v570|bg|" + w + "|" + h + "|" + Math.round(100f * density);
         Bitmap bg = cached(bgKey, () -> backgroundBitmap(w, h, density));
         String dateKey = "v566|date|" + cw + "|" + ch + "|" + WidgetTextFit.fontSignature() + "|" + dateText + "|" + weekday;
@@ -237,7 +244,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         cardClip.addRoundRect(new RectF(0f, 0f, w, h), cardRadius, cardRadius, Path.Direction.CW);
         c.save();
         c.clipPath(cardClip);
-        c.drawBitmap(dateLayer, px, py, null);
+        c.drawBitmap(dateLayer, px + Math.round(dateShiftPx), py, null);
         c.save();
         c.translate(px, py);
         applyDesignTransform(c, cw, ch);

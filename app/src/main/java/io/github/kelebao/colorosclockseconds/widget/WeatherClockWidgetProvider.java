@@ -296,12 +296,16 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
                 wlog("SIC-WIDGET-SIZE fast id=" + id + " dp=" + size[0] + "x" + size[1]);
                 float scale = WidgetScaling.uniform(size[0], size[1], DESIGN_W, DESIGN_H);
                 float vBoost = verticalBoost(size[0], size[1]);
-                String key = "v575|" + size[0] + "x" + size[1] + "|b" + Math.round(vBoost * 100f);
+                // vc578: fast tick 与完整 buildViews 同一套扁格子字号系数。
+                float wideF = WidgetWideSlot.spreadTextFactor(
+                        WidgetWideSlot.wideFactor(size[0], size[1], DESIGN_W, DESIGN_H));
+                String key = "v578|" + size[0] + "x" + size[1] + "|b" + Math.round(vBoost * 100f)
+                        + "|w" + Math.round(wideF * 100f);
                 Bitmap timeBitmap = timeBitmaps.get(key);
                 if (timeBitmap == null) {
                     int innerWpx = Math.max(120,
                             WidgetScaling.px((DESIGN_W - 34f) * scale, density));
-                    float timeSize = 26f * scale * density * vBoost;
+                    float timeSize = 26f * scale * density * vBoost * wideF;
                     timeBitmap = textBitmap(context, hms, timeSize, look, innerWpx);
                     timeBitmaps.put(key, timeBitmap);
                 }
@@ -607,6 +611,9 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         float scale = Math.min(scaleW, scaleH);
         float vBoost = verticalBoost(widthDp, heightDp);
         sVerticalBoost = vBoost;
+        // vc578: 扁格子时时间字号按宽度富余放大（阈值内恒 1，封顶 1.3），列宽收缩保护仍生效。
+        sWideTextFactor = WidgetWideSlot.spreadTextFactor(
+                WidgetWideSlot.wideFactor(widthDp, heightDp, DESIGN_W, DESIGN_H));
         int base = WidgetScaling.px(DESIGN_ROOT_PAD_DP * Math.max(1f, Math.min(scale, 1.2f)), density);
         views.setViewPadding(R.id.widget_weather_root, base, base, base, base);
         return scale;
@@ -614,6 +621,9 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
 
     /** vc570: 本轮 buildViews 的纵向放大系数，1 表示槽位较扁维持原排版。 */
     private static float sVerticalBoost = 1f;
+
+    /** vc578: 本轮扁格子时间字号系数，阈值内恒 1；由 applyCanvas 每轮写入。 */
+    private static float sWideTextFactor = 1f;
 
     /** vc570: 按槽位纵横比计算纵向放大系数（纯函数，供 buildViews 与 fast tick 共用）。 */
     static float verticalBoost(int widthDp, int heightDp) {
@@ -656,7 +666,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         JSONObject cache = WeatherFetcher.cache(context);
         int cachedCode = cache == null ? -999 : cache.optInt("code", -1);
         long cachedAt = cache == null ? 0L : cache.optLong("fetchedAt", 0L);
-        String bitsKey = "v575|" + widthDp + "x" + heightDp + "|"
+        String bitsKey = "v578|" + widthDp + "x" + heightDp + "|"
+                + Math.round(sWideTextFactor * 100f) + "|"
                 + new SimpleDateFormat("yyyyMMddHHmm", Locale.US).format(date)
                 + "|" + cachedCode + "|" + cachedAt;
         String monthText = new SimpleDateFormat("yyyy年M月", Locale.getDefault()).format(date);
@@ -672,7 +683,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         float vBoost = sVerticalBoost;
         float monthSize = 15f * scale * density * vBoost;
         float daySize = 48f * scale * density * vBoost;
-        float timeSize = 26f * scale * density;
+        float timeSize = 26f * scale * density * sWideTextFactor;
         Bitmap monthBmp = cachedBit(bitsKey + "|month");
         if (monthBmp == null) monthBmp = putBit(bitsKey + "|month",
                 textBitmap(context, monthText, monthSize, look, innerWpx));

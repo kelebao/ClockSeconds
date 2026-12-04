@@ -27,8 +27,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 577
-        versionName = "1.5.7-device-layout-report"
+        versionCode = 578
+        versionName = "1.5.8-wide-slot-reflow"
     }
 
     signingConfigs {
