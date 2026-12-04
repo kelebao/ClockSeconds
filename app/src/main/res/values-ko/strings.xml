@@ -132,7 +132,7 @@
     <string name="settings_digit_tab_digit">단색</string>
     <string name="settings_gradient_start">시작 색상</string>
     <string name="settings_gradient_end">끝 색상</string>
-    <string name="settings_mark_title">시간 접미사</string>
+    <string name="settings_mark_title">시간 앞뒤 텍스트</string>
     <string name="settings_mark_summary_off">꺼짐 — 눌러서 선택</string>
     <string name="settings_mark_summary_weekday">시간 뒤에 요일 표시 (예: 토)</string>
     <string name="settings_mark_summary_period">시간 뒤에 시간대 표시 (예: 오전)</string>
@@ -140,6 +140,17 @@
     <string name="settings_mark_mode_weekday">요일</string>
     <string name="settings_mark_mode_period">시간대</string>
     <string name="settings_mark_periods">심야,이른 아침,오전,정오,오후,저녁,늦은 밤</string>
+    <string name="settings_mark_mode_date">날짜</string>
+    <string name="settings_mark_mode_custom">사용자</string>
+    <string name="settings_mark_position_label">위치</string>
+    <string name="settings_mark_position_before">시간 앞</string>
+    <string name="settings_mark_position_after">시간 뒤</string>
+    <string name="settings_mark_size_label">글자 크기</string>
+    <string name="settings_mark_size_normal">보통</string>
+    <string name="settings_mark_size_small">작게</string>
+    <string name="settings_mark_custom_hint">사용자 텍스트(최대 24자)</string>
+    <string name="settings_mark_custom_empty">사용자 텍스트가 비어 있어 표시되지 않습니다</string>
+    <string name="settings_mark_summary_format">%1$s · %2$s · %3$s</string>
     <string name="settings_qs_clock_title">알림 패널 초 표시</string>
     <string name="settings_qs_clock_desc">상태 표시줄 시계와 동일하게 동작합니다</string>
     <string name="settings_gradient_deleted">사용자 지정 그라데이션 삭제됨</string>
@@ -243,4 +254,5 @@
     <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
     <string name="tree_clock_label">秋树时钟</string>
     <string name="tree_clock_desc">晚霞枯树刻度时钟，显示实时日期与旋转刻度。</string>
+    <string name="settings_mark_color_label">색상 표시</string>
 </resources>

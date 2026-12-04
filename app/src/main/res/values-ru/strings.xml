@@ -132,7 +132,7 @@
     <string name="settings_digit_tab_digit">Одноцветный</string>
     <string name="settings_gradient_start">Начальный цвет</string>
     <string name="settings_gradient_end">Конечный цвет</string>
-    <string name="settings_mark_title">Суффикс времени</string>
+    <string name="settings_mark_title">Текст до/после времени</string>
     <string name="settings_mark_summary_off">Выкл. — нажмите для выбора</string>
     <string name="settings_mark_summary_weekday">День недели после времени (напр. сб)</string>
     <string name="settings_mark_summary_period">Время суток после времени (напр. утро)</string>
@@ -140,6 +140,17 @@
     <string name="settings_mark_mode_weekday">День недели</string>
     <string name="settings_mark_mode_period">Время суток</string>
     <string name="settings_mark_periods">Ночь,Раннее утро,Утро,Полдень,День,Вечер,Поздняя ночь</string>
+    <string name="settings_mark_mode_date">Дата</string>
+    <string name="settings_mark_mode_custom">Свой</string>
+    <string name="settings_mark_position_label">Положение</string>
+    <string name="settings_mark_position_before">Перед временем</string>
+    <string name="settings_mark_position_after">После времени</string>
+    <string name="settings_mark_size_label">Размер текста</string>
+    <string name="settings_mark_size_normal">Обычный</string>
+    <string name="settings_mark_size_small">Мелкий</string>
+    <string name="settings_mark_custom_hint">Свой текст (до 24 символов)</string>
+    <string name="settings_mark_custom_empty">Свой текст пуст — ничего не отображается</string>
+    <string name="settings_mark_summary_format">%1$s · %2$s · %3$s</string>
     <string name="settings_qs_clock_title">Секунды в панели уведомлений</string>
     <string name="settings_qs_clock_desc">Как часы в строке состояния</string>
     <string name="settings_gradient_deleted">Свой градиент удалён</string>
@@ -243,4 +254,5 @@
     <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
     <string name="tree_clock_label">秋树时钟</string>
     <string name="tree_clock_desc">晚霞枯树刻度时钟，显示实时日期与旋转刻度。</string>
+    <string name="settings_mark_color_label">Показывать цвет</string>
 </resources>

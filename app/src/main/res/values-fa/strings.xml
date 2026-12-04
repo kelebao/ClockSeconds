@@ -132,7 +132,7 @@
     <string name="settings_digit_tab_digit">تک‌رنگ</string>
     <string name="settings_gradient_start">رنگ شروع</string>
     <string name="settings_gradient_end">رنگ پایان</string>
-    <string name="settings_mark_title">پسوند زمان</string>
+    <string name="settings_mark_title">متن قبل/بعد زمان</string>
     <string name="settings_mark_summary_off">خاموش — برای انتخاب ضربه بزنید</string>
     <string name="settings_mark_summary_weekday">روز هفته پس از زمان (مثل شنبه)</string>
     <string name="settings_mark_summary_period">بخش روز پس از زمان (مثل صبح)</string>
@@ -140,6 +140,17 @@
     <string name="settings_mark_mode_weekday">روز هفته</string>
     <string name="settings_mark_mode_period">بخش روز</string>
     <string name="settings_mark_periods">شب,سپیده‌دم,صبح,ظهر,بعدازظهر,عصر,نیمه‌شب</string>
+    <string name="settings_mark_mode_date">تاریخ</string>
+    <string name="settings_mark_mode_custom">سفارشی</string>
+    <string name="settings_mark_position_label">جایگاه</string>
+    <string name="settings_mark_position_before">قبل از زمان</string>
+    <string name="settings_mark_position_after">بعد از زمان</string>
+    <string name="settings_mark_size_label">اندازه متن</string>
+    <string name="settings_mark_size_normal">عادی</string>
+    <string name="settings_mark_size_small">کوچک</string>
+    <string name="settings_mark_custom_hint">متن سفارشی (حداکثر ۲۴ نویسه)</string>
+    <string name="settings_mark_custom_empty">متن سفارشی خالی است — چیزی نمایش داده نمی‌شود</string>
+    <string name="settings_mark_summary_format">%1$s · %2$s · %3$s</string>
     <string name="settings_qs_clock_title">ثانیه‌های پنل اعلان‌ها</string>
     <string name="settings_qs_clock_desc">مانند ساعت نوار وضعیت</string>
     <string name="settings_gradient_deleted">گرادیان سفارشی حذف شد</string>
@@ -243,4 +254,5 @@
     <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
     <string name="tree_clock_label">秋树时钟</string>
     <string name="tree_clock_desc">晚霞枯树刻度时钟，显示实时日期与旋转刻度。</string>
+    <string name="settings_mark_color_label">نمایش رنگ</string>
 </resources>

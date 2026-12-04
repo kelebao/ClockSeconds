@@ -132,7 +132,7 @@ Kod źródłowy tego modułu: MIT © kelebao</string>
     <string name="settings_digit_tab_digit">Jednokolorowy</string>
     <string name="settings_gradient_start">Kolor początkowy</string>
     <string name="settings_gradient_end">Kolor końcowy</string>
-    <string name="settings_mark_title">Sufiks godziny</string>
+    <string name="settings_mark_title">Tekst przed/po godzinie</string>
     <string name="settings_mark_summary_off">Wył. — dotknij, aby wybrać</string>
     <string name="settings_mark_summary_weekday">Dzień tygodnia po godzinie (np. sob)</string>
     <string name="settings_mark_summary_period">Pora dnia po godzinie (np. rano)</string>
@@ -140,6 +140,17 @@ Kod źródłowy tego modułu: MIT © kelebao</string>
     <string name="settings_mark_mode_weekday">Dzień tygodnia</string>
     <string name="settings_mark_mode_period">Pora dnia</string>
     <string name="settings_mark_periods">Noc,Wczesny ranek,Rano,Południe,Popołudnie,Wieczór,Późna noc</string>
+    <string name="settings_mark_mode_date">Data</string>
+    <string name="settings_mark_mode_custom">Niestandardowy</string>
+    <string name="settings_mark_position_label">Położenie</string>
+    <string name="settings_mark_position_before">Przed godziną</string>
+    <string name="settings_mark_position_after">Po godzinie</string>
+    <string name="settings_mark_size_label">Rozmiar tekstu</string>
+    <string name="settings_mark_size_normal">Normalny</string>
+    <string name="settings_mark_size_small">Mały</string>
+    <string name="settings_mark_custom_hint">Tekst niestandardowy (maks. 24 znaki)</string>
+    <string name="settings_mark_custom_empty">Tekst niestandardowy jest pusty — nic nie będzie wyświetlane</string>
+    <string name="settings_mark_summary_format">%1$s · %2$s · %3$s</string>
     <string name="settings_qs_clock_title">Sekundy w panelu powiadomień</string>
     <string name="settings_qs_clock_desc">Jak zegar na pasku stanu</string>
     <string name="settings_gradient_deleted">Usunięto niestandardowy gradient</string>
@@ -243,4 +254,5 @@ Kod źródłowy tego modułu: MIT © kelebao</string>
     <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
     <string name="tree_clock_label">秋树时钟</string>
     <string name="tree_clock_desc">晚霞枯树刻度时钟，显示实时日期与旋转刻度。</string>
+    <string name="settings_mark_color_label">Pokaż kolor</string>
 </resources>

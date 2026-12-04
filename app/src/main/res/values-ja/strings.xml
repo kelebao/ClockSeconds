@@ -132,7 +132,7 @@
     <string name="settings_digit_tab_digit">単色</string>
     <string name="settings_gradient_start">開始色</string>
     <string name="settings_gradient_end">終了色</string>
-    <string name="settings_mark_title">時刻の接尾辞</string>
+    <string name="settings_mark_title">時刻の前後テキスト</string>
     <string name="settings_mark_summary_off">オフ — タップで選択</string>
     <string name="settings_mark_summary_weekday">時刻の後に曜日（例：土）</string>
     <string name="settings_mark_summary_period">時刻の後に時間帯（例：午前）</string>
@@ -140,6 +140,17 @@
     <string name="settings_mark_mode_weekday">曜日</string>
     <string name="settings_mark_mode_period">時間帯</string>
     <string name="settings_mark_periods">深夜,早朝,午前,正午,午後,夕方,夜</string>
+    <string name="settings_mark_mode_date">日付</string>
+    <string name="settings_mark_mode_custom">カスタム</string>
+    <string name="settings_mark_position_label">位置</string>
+    <string name="settings_mark_position_before">時刻の前</string>
+    <string name="settings_mark_position_after">時刻の後</string>
+    <string name="settings_mark_size_label">文字サイズ</string>
+    <string name="settings_mark_size_normal">標準</string>
+    <string name="settings_mark_size_small">小さめ</string>
+    <string name="settings_mark_custom_hint">カスタムテキスト（最大24文字）</string>
+    <string name="settings_mark_custom_empty">カスタムテキストが空のため表示されません</string>
+    <string name="settings_mark_summary_format">%1$s · %2$s · %3$s</string>
     <string name="settings_qs_clock_title">通知パネルの秒表示</string>
     <string name="settings_qs_clock_desc">ステータスバーの時計と同じ設定に従います</string>
     <string name="settings_gradient_deleted">カスタムグラデーションを削除しました</string>
@@ -243,4 +254,5 @@
     <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
     <string name="tree_clock_label">秋树时钟</string>
     <string name="tree_clock_desc">晚霞枯树刻度时钟，显示实时日期与旋转刻度。</string>
+    <string name="settings_mark_color_label">色を表示</string>
 </resources>

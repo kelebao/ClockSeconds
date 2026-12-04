@@ -203,14 +203,24 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     public static final String ACTION_SET_CLOCK_BOLD =
             "io.github.kelebao.colorosclockseconds.action.SET_CLOCK_BOLD";
 
-    /** 设置页 → SystemUI 写入「时间后缀」配置（周几 / 时段），
-     *  附带 {@link #EXTRA_ENABLED}、{@link #EXTRA_MODE} 与 {@link #EXTRA_MARK_PERIODS}。 */
+    /** 设置页 → SystemUI 写入「时间前后缀」配置（时段 / 周几 / 年月日 / 自定义），
+     *  附带 {@link #EXTRA_ENABLED}、{@link #EXTRA_MODE}、{@link #EXTRA_MARK_POSITION}、
+     *  {@link #EXTRA_MARK_SIZE}、{@link #EXTRA_MARK_PERIODS} 与 {@link #EXTRA_MARK_TEXT}。 */
     public static final String ACTION_SET_MARK =
             "io.github.kelebao.colorosclockseconds.action.SET_MARK";
-    /** int extra：后缀模式（{@link #MARK_MODE_WEEKDAY} / {@link #MARK_MODE_PERIOD}）。 */
+    /** int extra：内容模式（{@link #MARK_MODE_WEEKDAY} / {@link #MARK_MODE_PERIOD} /
+     *  {@link #MARK_MODE_DATE} / {@link #MARK_MODE_CUSTOM}）。 */
     public static final String EXTRA_MODE = "mode";
+    /** int extra：位置（{@link #MARK_POSITION_BEFORE} / {@link #MARK_POSITION_AFTER}）。 */
+    public static final String EXTRA_MARK_POSITION = "markPosition";
+    /** int extra：字号（{@link #MARK_SIZE_NORMAL} / {@link #MARK_SIZE_SMALL}）。 */
+    public static final String EXTRA_MARK_SIZE = "markSize";
     /** String extra：7 档时段文案，逗号分隔（凌晨,早上,上午,中午,下午,晚上,深夜）。 */
     public static final String EXTRA_MARK_PERIODS = "markPeriods";
+    /** String extra：自定义文字。 */
+    public static final String EXTRA_MARK_TEXT = "markText";
+    /** int extra：前后缀是否跟随时间颜色（0=关闭，1=开启）。 */
+    public static final String EXTRA_MARK_COLOR = "markColor";
 
     /** 设置页 → SystemUI 写入整份自定义任务列表（{@link #EXTRA_TASKS}）。 */
     /** 设置页把「任务进行中」提示文案推给模块（模块在 SystemUI 进程里弹 toast，用当前系统语言）。 */
@@ -803,7 +813,7 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
 
 
     // ==================================================================
-    // 时间后缀：周几 / 时段（默认关闭）
+    // 时间前后缀：时段 / 周几 / 年月日 / 自定义（默认关闭）
     // ==================================================================
 
     /**
@@ -815,15 +825,40 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
      */
     public static final String MARK_ENABLED_KEY = "coloros_clock_seconds_mark_enabled";
 
-    /** 后缀模式：在时间后面显示周几（周一到周日，文案由系统按当前语言给出）。 */
+    /** 附加内容：周几（文案由系统按当前语言给出）。 */
     public static final int MARK_MODE_WEEKDAY = 0;
-    /** 后缀模式：在时间后面显示 7 档时段（凌晨 / 早上 / 上午 / 中午 / 下午 / 晚上 / 深夜）。 */
+    /** 附加内容：7 档时段（凌晨 / 早上 / 上午 / 中午 / 下午 / 晚上 / 深夜）。 */
     public static final int MARK_MODE_PERIOD = 1;
 
-    /** 后缀模式存储键。 */
+    /** 附加内容：当前语言的完整年月日（中文为 2025年12月5日）。 */
+    public static final int MARK_MODE_DATE = 2;
+    /** 附加内容：用户自定义文字。 */
+    public static final int MARK_MODE_CUSTOM = 3;
+    /** 内容选项个数（四选一）。 */
+    public static final int MARK_MODE_COUNT = 4;
+
+    /** 附加内容存储键。 */
     public static final String MARK_MODE_KEY = "coloros_clock_seconds_mark_mode";
 
-    /** 时间后缀排版：0=旧版普通空格（默认），1=固定槽位内右贴后缀（实验性，本 ROM 实测不改变后缀位置）。 */
+    /** 位置：文字在时间前面（周六 10:23:45）。 */
+    public static final int MARK_POSITION_BEFORE = 0;
+    /** 位置：文字在时间后面（10:23:45 周六），默认，保持旧版观感。 */
+    public static final int MARK_POSITION_AFTER = 1;
+    public static final String MARK_POSITION_KEY = "coloros_clock_seconds_mark_position";
+
+    /** 字号：正常大小（与时间一致） / 较小（旧版 0.62 倍 + 70% 不透明度）。 */
+    public static final int MARK_SIZE_NORMAL = 0;
+    public static final int MARK_SIZE_SMALL = 1;
+    public static final String MARK_SIZE_KEY = "coloros_clock_seconds_mark_size";
+
+    /** 自定义文字存储键与长度上限（状态栏空间有限，超长会挤掉右侧图标）。 */
+    public static final String MARK_CUSTOM_KEY = "coloros_clock_seconds_mark_custom";
+    public static final int MARK_CUSTOM_MAX = 24;
+
+    /** 前后缀是否跟随时间颜色：渐变时整排一起渐变，单色时取时间颜色；默认关闭。 */
+    public static final String MARK_COLOR_KEY = "coloros_clock_seconds_mark_color";
+
+    /** 时间前后缀排版：0=普通空格（默认），1=固定槽位内右贴后缀（实验性，仅后缀位置生效）。 */
     public static final String MARK_LAYOUT_KEY = "coloros_clock_seconds_mark_layout";
 
     public static final int MARK_LAYOUT_CLASSIC = 0;
@@ -960,7 +995,7 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         }
     }
 
-    /** 读取后缀模式；非法值回落到「时段」。 */
+    /** 读取附加内容模式；非法值回落到「时段」。 */
     public static int getMarkMode(ContentResolver resolver) {
         int mode;
         try {
@@ -969,17 +1004,135 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         } catch (Throwable t) {
             mode = MARK_MODE_PERIOD;
         }
-        return mode == MARK_MODE_WEEKDAY ? MARK_MODE_WEEKDAY : MARK_MODE_PERIOD;
+        return mode >= 0 && mode < MARK_MODE_COUNT ? mode : MARK_MODE_PERIOD;
     }
 
-    /** 写入后缀模式。 */
+    /** 写入附加内容模式（四选一）。 */
     public static void setMarkMode(ContentResolver resolver, int mode) {
         if (resolver == null) {
             return;
         }
+        if (mode < 0 || mode >= MARK_MODE_COUNT) {
+            mode = MARK_MODE_PERIOD;
+        }
         try {
-            Settings.Secure.putInt(resolver, MARK_MODE_KEY,
-                    mode == MARK_MODE_WEEKDAY ? MARK_MODE_WEEKDAY : MARK_MODE_PERIOD);
+            Settings.Secure.putInt(resolver, MARK_MODE_KEY, mode);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 读取位置；默认在时间后面。 */
+    public static int getMarkPosition(ContentResolver resolver) {
+        try {
+            int pos = resolver == null ? MARK_POSITION_AFTER
+                    : Settings.Secure.getInt(resolver, MARK_POSITION_KEY, MARK_POSITION_AFTER);
+            return pos == MARK_POSITION_BEFORE ? MARK_POSITION_BEFORE : MARK_POSITION_AFTER;
+        } catch (Throwable t) {
+            return MARK_POSITION_AFTER;
+        }
+    }
+
+    /** 写入位置。 */
+    public static void setMarkPosition(ContentResolver resolver, int position) {
+        if (resolver == null) {
+            return;
+        }
+        try {
+            Settings.Secure.putInt(resolver, MARK_POSITION_KEY,
+                    position == MARK_POSITION_BEFORE
+                            ? MARK_POSITION_BEFORE : MARK_POSITION_AFTER);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 读取字号；默认较小，保持旧版观感。 */
+    public static int getMarkSize(ContentResolver resolver) {
+        try {
+            int size = resolver == null ? MARK_SIZE_SMALL
+                    : Settings.Secure.getInt(resolver, MARK_SIZE_KEY, MARK_SIZE_SMALL);
+            return size == MARK_SIZE_NORMAL ? MARK_SIZE_NORMAL : MARK_SIZE_SMALL;
+        } catch (Throwable t) {
+            return MARK_SIZE_SMALL;
+        }
+    }
+
+    /** 写入字号。 */
+    public static void setMarkSize(ContentResolver resolver, int size) {
+        if (resolver == null) {
+            return;
+        }
+        try {
+            Settings.Secure.putInt(resolver, MARK_SIZE_KEY,
+                    size == MARK_SIZE_NORMAL ? MARK_SIZE_NORMAL : MARK_SIZE_SMALL);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 读取自定义文字（已去除首尾空白，最多 {@link #MARK_CUSTOM_MAX} 个字符）。 */
+    public static String getMarkCustomText(ContentResolver resolver) {
+        String text = null;
+        try {
+            text = resolver == null ? null
+                    : Settings.Secure.getString(resolver, MARK_CUSTOM_KEY);
+        } catch (Throwable ignored) {
+        }
+        return normalizeMarkCustomText(text);
+    }
+
+    /** 清洗自定义文字：去换行 / 首尾空白 / 零宽字符，并截断到长度上限。 */
+    public static String normalizeMarkCustomText(String text) {
+        if (text == null) {
+            return "";
+        }
+        String cleaned = text.replace((char) 10, ' ').replace((char) 13, ' ').trim();
+        StringBuilder sb = new StringBuilder(cleaned.length());
+        for (int i = 0; i < cleaned.length(); i++) {
+            char ch = cleaned.charAt(i);
+            if (ch != (char) 0x200B && ch != (char) 0xFEFF) {
+                sb.append(ch);
+            }
+        }
+        String out = sb.toString().trim();
+        return out.length() > MARK_CUSTOM_MAX ? out.substring(0, MARK_CUSTOM_MAX) : out;
+    }
+
+    /** 前后缀是否跟随时间颜色（默认关闭）。 */
+    public static boolean isMarkColorEnabled(ContentResolver resolver) {
+        try {
+            return resolver != null
+                    && Settings.Secure.getInt(resolver, MARK_COLOR_KEY, 0) == 1;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 写入前后缀颜色开关。 */
+    public static void setMarkColorEnabled(ContentResolver resolver, boolean enabled) {
+        if (resolver == null) {
+            return;
+        }
+        try {
+            Settings.Secure.putInt(resolver, MARK_COLOR_KEY, enabled ? 1 : 0);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 年月日显示格式：2026/12/5（月、日不补零）。 */
+    public static String formatMarkDate(java.util.Date date) {
+        if (date == null) {
+            return "";
+        }
+        return new java.text.SimpleDateFormat("yyyy/M/d", Locale.ROOT).format(date);
+    }
+
+    /** 写入自定义文字。 */
+    public static void setMarkCustomText(ContentResolver resolver, String text) {
+        if (resolver == null) {
+            return;
+        }
+        try {
+            Settings.Secure.putString(resolver, MARK_CUSTOM_KEY,
+                    normalizeMarkCustomText(text));
         } catch (Throwable ignored) {
         }
     }

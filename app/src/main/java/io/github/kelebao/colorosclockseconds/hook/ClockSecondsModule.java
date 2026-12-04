@@ -161,11 +161,18 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      * 所以这里接管的是这四个视图：给「分」追加秒，四个视图统一上色。</p>
      */
 
-    /** 时间后缀缓存（周几 / 时段）：与颜色同批重读，每秒渲染路径零 binder。 */
+    /** 时间前后缀缓存（内容 / 位置 / 字号 / 文案）：与颜色同批重读，每秒渲染路径零 binder。 */
     private static volatile boolean sMarkLoaded;
     private static volatile boolean sMarkOn;
     private static volatile int sMarkMode = ClockSecondsConfig.MARK_MODE_PERIOD;
     private static volatile int sMarkLayout = ClockSecondsConfig.MARK_LAYOUT_CLASSIC;
+    private static volatile int sMarkPosition = ClockSecondsConfig.MARK_POSITION_AFTER;
+    private static volatile int sMarkSize = ClockSecondsConfig.MARK_SIZE_SMALL;
+    private static volatile String sMarkCustom = "";
+    private static volatile boolean sMarkColor = false;
+    /** 年月日文案按天缓存：秒级渲染每秒都调 DateFormat 会产生无谓分配。 */
+    private static volatile int sMarkDateKey = -1;
+    private static volatile String sMarkDateText = "";
     private static volatile String[] sMarkPeriods =
             ClockSecondsConfig.MARK_PERIODS_FALLBACK.split(",");
     /** 无上色目标时复用的空数组（避免每帧分配）。 */
@@ -1398,12 +1405,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /**
-     * 统一构造时钟文本：秒插在时间后，日期/星期/自定义后缀保持原文；
-     * 日期钟不套用“时间后缀”的小字号/弱化色样式。
+     * 统一构造时钟文本：秒插在时间后，日期/星期/自定义附加文字保持原文；
+     * 附加文字可放在时间前或后，日期钟不套用前后缀样式。
+     *
+     * <p>返回的区间都是最终文本里的绝对下标：{@code timeStart..timeEnd} 是时间本身
+     * （逐位颜色 / 渐变 / 加粗只作用于此），{@code markStart..markEnd} 是附加文字
+     * （小字号 / 弱化色），{@code gapStart} 是实验性右贴垫片的位置（仅后缀模式）。</p>
      */
     private static SpannableStringBuilder buildClockText(TextView view, CharSequence base,
-            boolean withSeconds, int[] outTimeEnd, boolean[] outDateClock,
-            int[] outMarkStart, int[] outGapStart) {
+            boolean withSeconds, int[] outTimeStart, int[] outTimeEnd, boolean[] outDateClock,
+            int[] outMarkStart, int[] outMarkEnd, int[] outGapStart) {
         ClockTextParser.Parsed parsed = ClockTextParser.parse(base);
         boolean dateClock = parsed != null && parsed.hasDate && isStatusBarDateClock(view, base);
         String hhmm;
@@ -1420,39 +1431,61 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 : "");
         int timeEnd = timeText.length();
         boolean qs = isQsClock(view);
+        String label = "";
         if (suffix.isEmpty() && !dateClock && !qs) {
-            String mark = markSuffixText(view.getContext());
-            if (mark != null && !mark.trim().isEmpty()) {
-                suffix = mark.trim();
-            }
+            label = markText(view.getContext());
         }
+        int timeStart = 0;
         int gapStart = -1;
-        int markStart = timeEnd;
+        int markStart = -1;
+        int markEnd = -1;
         String text;
-        if (suffix.isEmpty()) {
+        if (!label.isEmpty()) {
+            if (sMarkPosition == ClockSecondsConfig.MARK_POSITION_BEFORE) {
+                // 前：周六 10:23:45 —— 附加文字与前导空格整体缩到小字号（正常字号时无样式）。
+                text = label + " " + timeText;
+                markStart = 0;
+                markEnd = label.length() + 1;
+                timeStart = label.length() + 1;
+            } else {
+                // 后：10:23:45 周六 —— 保持旧版观感（空格与后缀一起缩）。
+                text = timeText + " " + label;
+                markStart = timeEnd;
+                markEnd = text.length();
+            }
+        } else if (suffix.isEmpty()) {
             text = timeText;
         } else if (!dateClock && !qs
                 && sMarkLayout == ClockSecondsConfig.MARK_LAYOUT_RIGHT) {
             // 槽位内右贴：时间与后缀之间放零绘制垫片（vc556，视觉上把空白移进时间与后缀之间）。
             gapStart = timeEnd;
             markStart = timeEnd + 1;
-            text = timeText + "\uE000" + suffix;
+            text = timeText + "" + suffix;
+            markEnd = text.length();
         } else {
             // 旧版：前导空格与后缀一起缩到 0.62，保持历史观感。
             markStart = timeEnd;
             text = timeText + " " + suffix;
+            markEnd = text.length();
         }
-        if (!text.endsWith("\u200B")) {
-            text = text + "\u200B";
+        int timeEndAbs = timeStart + timeText.length();
+        if (!text.endsWith("​")) {
+            text = text + "​";
+        }
+        if (outTimeStart != null && outTimeStart.length > 0) {
+            outTimeStart[0] = timeStart;
         }
         if (outTimeEnd != null && outTimeEnd.length > 0) {
-            outTimeEnd[0] = timeEnd;
+            outTimeEnd[0] = timeEndAbs;
         }
         if (outDateClock != null && outDateClock.length > 0) {
             outDateClock[0] = dateClock;
         }
         if (outMarkStart != null && outMarkStart.length > 0) {
             outMarkStart[0] = markStart;
+        }
+        if (outMarkEnd != null && outMarkEnd.length > 0) {
+            outMarkEnd[0] = markEnd;
         }
         if (outGapStart != null && outGapStart.length > 0) {
             outGapStart[0] = gapStart;
@@ -1462,11 +1495,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             out.setSpan(new SuffixGapSpan(0), gapStart, gapStart + 1,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        // vc448：开关默认开——只给「时间」区间挂粗体 span，后缀（周几 / 时段）保持原样。
+        // vc448：只给「时间」区间挂粗体 span，前后缀保持原样。
         // FakeBoldSpan 只改绘制粗体，宽度/冒号仍走系统实时测量。
         // 只加粗状态栏时钟，下拉面板（QS）时钟保持原样，避免影响另一处独立设置。
-        if (sClockBoldOn && !qs && timeEnd > 0) {
-            out.setSpan(new FakeBoldSpan(), 0, timeEnd,
+        if (sClockBoldOn && !qs && timeEndAbs > timeStart) {
+            out.setSpan(new FakeBoldSpan(), timeStart, timeEndAbs,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return out;
@@ -3695,20 +3728,24 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         // 普通时钟 HH:mm:ss；大屏状态栏日期钟 HH:mm:ss + 原文日期/星期。
         // buildClockText 末尾已补零宽空格，破坏 HH:mm(:ss) 模式匹配，防止 ROM 重建剥掉自定义 Span。
+        int[] builtTimeStart = new int[1];
         int[] builtTimeEnd = new int[1];
         boolean[] builtDateClock = new boolean[1];
         int[] builtMarkStart = new int[1];
+        int[] builtMarkEnd = new int[1];
         int[] builtGapStart = new int[1];
-        SpannableStringBuilder sb = buildClockText(view, base, true, builtTimeEnd, builtDateClock,
-                builtMarkStart, builtGapStart);
+        SpannableStringBuilder sb = buildClockText(view, base, true, builtTimeStart, builtTimeEnd,
+                builtDateClock, builtMarkStart, builtMarkEnd, builtGapStart);
+        final int timeStart = builtTimeStart[0];
         final int timeEnd = builtTimeEnd[0];
         final int markStart = builtMarkStart[0];
+        final int markEnd = builtMarkEnd[0];
         applySuffixGap(view, sb, builtGapStart[0], markStart);
         // ColorOS 专属样式：仅把「小时十位数」标红（如 13 的 1、05 的 0），其余（含秒）保持系统原色。
         // 日期钟的日期/星期是系统原文，不套时间后缀的小字号/弱化色，也不参与逐位上色。
-        applyDigitColors(sb, view, timeEnd);
+        applyDigitColors(sb, view, timeStart, timeEnd);
         if (!builtDateClock[0]) {
-            styleMark(sb, view, markStart);
+            styleMark(sb, view, markStart, markEnd);
         }
         if (BuildConfig.DEBUG) {
             XposedBridge.log(LOG_PREFIX + "WRITE: [" + sb + "] baseRed="
@@ -3873,7 +3910,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      * @return 本次上色的字符起始下标（空数组 = 无需/无位上色），供掉色判定使用
      */
     private static int[] applyDigitColors(SpannableStringBuilder sb, TextView view) {
-        return applyDigitColors(sb, view, -1);
+        return applyDigitColors(sb, view, 0, -1);
     }
 
     /**
@@ -4069,12 +4106,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /**
-     * 同上，额外限定「时间文本」终点：{@code timeEnd} 之后是后缀（周几 / 时段），
-     * 既不参与逐位上色也不参与渐变（否则会被当成第 7、8 个字符算进色带）。
-     * 传 -1 表示整串都是时间文本。
+     * 同上，额外限定「时间文本」区间：{@code timeStart..timeEnd} 之外是前后缀
+     * （时段 / 周几 / 年月日 / 自定义），既不参与逐位上色也不参与渐变。
+     * {@code timeEnd <= 0} 表示整串都是时间文本。
      */
     private static int[] applyDigitColors(SpannableStringBuilder sb, TextView view,
-                                          int timeEnd) {
+                                          int timeStart, int timeEnd) {
         if (!hourColorEnabled(view)) {
             // 总开关关闭：恢复系统默认样式，不加任何 Span。
             return NO_STARTS;
@@ -4083,18 +4120,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // 渐变模式：整串一个 CharacterStyle，颜色由 shader 生成，不再逐字符上色。
             // 小米 HyperOS 3 会把这个自定义 span 吞掉（用户日志实测 43/69 次），
             // 被判定为「渐变不可靠」的视图改走 FCS 逐字符插值：视觉是分段渐变，至少颜色一定在。
+            float xOffset = prefixWidth(view, sb, timeStart);
             if (GRADIENT_UNRELIABLE.contains(view)) {
-                return applyGradientAsForeground(sb, view, timeEnd);
+                return applyGradientAsForeground(sb, view, timeStart, timeEnd);
             }
-            return applyGradient(sb, view, digitColors(view), 0f, timeEnd);
+            return applyGradient(sb, view, digitColors(view), xOffset, timeStart, timeEnd);
         }
         int[] colors = digitColors(view);
         int systemTextColor = view.getCurrentTextColor();
         int[] starts = new int[sb.length()];
         int n = 0;
-        // 后缀从 timeEnd 起，不参与逐位上色（它自己有一套字号 / 弱化色样式）。
-        final int limit = (timeEnd > 0 && timeEnd < sb.length()) ? timeEnd : sb.length();
-        for (int i = 0; i < limit; i++) {
+        // 前缀到 timeStart 为止、后缀从 timeEnd 起，都不参与逐位上色。
+        final int start = (timeStart > 0 && timeStart < sb.length()) ? timeStart : 0;
+        final int limit = (timeEnd > start && timeEnd <= sb.length()) ? timeEnd : sb.length();
+        for (int i = start; i < limit; i++) {
             char ch = sb.charAt(i);
             if (ch == ':' || ch == '：') {
                 // 冒号光学居中：逐位上色会把文本切成多个 run，冒号会被画在基线上（比整串一个 run 时
@@ -4131,6 +4170,39 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return result;
     }
 
+    /** 文本末尾防护用的零宽字符（U+200B 与旧值里可能出现的 U+FEFF）。 */
+    private static boolean isZeroWidth(char ch) {
+        return ch == (char) 0x200B || ch == (char) 0xFEFF;
+    }
+
+    /** 前缀（时间前面的附加文字）实测像素宽度；渐变 shader 必须从前缀之后起画。 */
+    private static float prefixWidth(TextView view, CharSequence text, int timeStart) {
+        if (view == null || text == null || timeStart <= 0 || timeStart >= text.length()) {
+            return 0f;
+        }
+        try {
+            float raw = view.getPaint().measureText(text, 0, timeStart);
+            // 前缀可能因槽位不足被 styleMark 自动缩小，shader 起点必须用实际绘制宽度。
+            float scaled = raw * (sMarkSize == ClockSecondsConfig.MARK_SIZE_SMALL ? 0.62f : 1f);
+            int slot = view.getWidth()
+                    - view.getCompoundPaddingLeft() - view.getCompoundPaddingRight();
+            if (slot > 0) {
+                float ts = view.getTextScaleX();
+                if (ts <= 0f) ts = 1f;
+                float timeW = view.getPaint().measureText(text, timeStart, text.length()) * ts;
+                float safety = 2f * view.getResources().getDisplayMetrics().density * ts;
+                float available = slot - timeW - safety;
+                if (raw > 0f && available > 0f && raw * ts * (scaled / raw) > available) {
+                    float scale = Math.max(0.30f, available / (raw * ts));
+                    scaled = raw * scale;
+                }
+            }
+            return scaled;
+        } catch (Throwable ignored) {
+            return 0f;
+        }
+    }
+
     /**
      * 渐变上色：整串数字只挂一个 {@link GradientTextSpan}，颜色由 LinearGradient 生成。
      *
@@ -4152,15 +4224,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      */
     private static int[] applyGradient(SpannableStringBuilder sb, TextView view, int[] colors,
                                        float xOffset) {
-        return applyGradient(sb, view, colors, xOffset, -1);
+        return applyGradient(sb, view, colors, xOffset, 0, -1);
     }
 
     /**
-     * 同上，额外限定色带终点：{@code colorEnd} 之后是后缀（周几 / 时段），不参与渐变
-     * —— 否则后缀会把色带拉长，时间段的渐变终点就对不上。传 -1 表示整串都是时间文本。
+     * 同上，额外限定色带区间：{@code colorStart..colorEnd} 之外是前后缀，不参与渐变
+     * —— 否则前后缀会把色带拉长，时间段的渐变终点就对不上。传 0 / -1 表示整串都是时间文本。
      */
     private static int[] applyGradient(SpannableStringBuilder sb, TextView view, int[] colors,
-                                       float xOffset, int colorEnd) {
+                                       float xOffset, int colorStart, int colorEnd) {
         // 剥掉外来 / 上一轮的前景色：主题模块与 OplusClockExImpl 会塞 ForegroundColorSpan，
         // 其中还有 #0 透明色（会让数字直接消失），留着会和 shader 抢画笔。
         ForegroundColorSpan[] oldFg = sb.getSpans(0, sb.length(), ForegroundColorSpan.class);
@@ -4171,15 +4243,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         for (GradientTextSpan g : oldGradient) {
             sb.removeSpan(g);
         }
+        int start = (colorStart > 0 && colorStart < sb.length()) ? colorStart : 0;
         int len = sb.length();
         // 尾部零宽空格（防模式重建剥 span 用）不参与着色，否则右端会多算一格宽度。
-        while (len > 0 && sb.charAt(len - 1) == '\u200B') {
+        while (len > start && isZeroWidth(sb.charAt(len - 1))) {
             len--;
         }
-        if (colorEnd > 0 && colorEnd < len) {
+        if (colorEnd > start && colorEnd < len) {
             len = colorEnd;   // 后缀不参与渐变
         }
-        if (len <= 0) {
+        if (len <= start) {
             return NO_STARTS;
         }
         int systemTextColor = view.getCurrentTextColor();
@@ -4191,12 +4264,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         int rawEnd = gradientRawEnd(colors, systemTextColor, view);
         int c0 = gradientEdgeColor(rawStart, systemTextColor);
         int c1 = gradientEdgeColor(rawEnd, systemTextColor);
-        sb.setSpan(new GradientTextSpan(view, sb, gradientStops(c0, c1, systemTextColor, view),
-                xOffset, sGradientDir), 0, len,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        int[] starts = new int[len];
+        // 只拿时间那一段做色带测量：CharacterStyle 作用在 start..len，但 shader 宽度
+        // 必须按时间文字自己的宽度算，否则前后缀会把色带拉长 / 起点算错。
+        CharSequence gradientText = start > 0 ? sb.subSequence(start, len) : sb;
+        sb.setSpan(new GradientTextSpan(view, gradientText,
+                gradientStops(c0, c1, systemTextColor, view), xOffset, sGradientDir),
+                start, len, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        int[] starts = new int[len - start];
         int n = 0;
-        for (int i = 0; i < len; i++) {
+        for (int i = start; i < len; i++) {
             if (ClockSecondsConfig.slotOfChar(sb, i) >= 0) {
                 starts[n++] = i;
             }
@@ -4256,16 +4332,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      * 因此退化方案用 FCS 按字符插值：视觉上是分段渐变，但颜色一定出现。</p>
      */
     private static int[] applyGradientAsForeground(SpannableStringBuilder sb, TextView view,
-                                                  int colorEnd) {
+                                                  int colorStart, int colorEnd) {
         int[] colors = digitColors(view);
+        int start = (colorStart > 0 && colorStart < sb.length()) ? colorStart : 0;
         int len = sb.length();
-        while (len > 0 && sb.charAt(len - 1) == (char) 0x200B) {
+        while (len > start && sb.charAt(len - 1) == (char) 0x200B) {
             len--;
         }
-        if (colorEnd > 0 && colorEnd < len) {
+        if (colorEnd > start && colorEnd < len) {
             len = colorEnd;
         }
-        if (len <= 0) {
+        if (len <= start) {
             return NO_STARTS;
         }
         int systemTextColor = view.getCurrentTextColor();
@@ -4277,9 +4354,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         int c1 = gradientEdgeColor(rawEnd, systemTextColor);
         // t6：四色标插值（中间色标 AUTO 时回落 start→end 两色插值，与 shader 路径一致）。
         int[] stops = gradientStops(c0, c1, systemTextColor, view);
-        int[] starts = new int[len];
+        int[] starts = new int[len - start];
         int n = 0;
-        for (int i = 0; i < len; i++) {
+        for (int i = start; i < len; i++) {
             if (ClockSecondsConfig.slotOfChar(sb, i) < 0) {
                 char ch = sb.charAt(i);
                 if (ch == ':' || ch == '：') {
@@ -4289,7 +4366,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
                 continue;   // 冒号等非数字位不参与，保持与渐变的取色范围一致
             }
-            float t = len <= 1 ? 0f : ((float) i / (float) (len - 1));
+            float t = (len - start) <= 1 ? 0f
+                    : ((float) (i - start) / (float) (len - start - 1));
             int col = sampleStopColor(stops, t);
             ForegroundColorSpan[] old = sb.getSpans(i, i + 1, ForegroundColorSpan.class);
             for (ForegroundColorSpan s : old) {
@@ -4399,10 +4477,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     // ==================================================================
-    // 时间后缀（周几 / 时段）：10:23:45 周六
+    // 时间前后缀（时段 / 周几 / 年月日 / 自定义）：周六 10:23:45
     // ==================================================================
 
-    /** 从 Secure 重读时间后缀配置（只在首次使用与收到 SET_MARK 广播后调用）。 */
+    /** 从 Secure 重读时间前后缀配置（只在首次使用与收到 SET_MARK 广播后调用）。 */
     private static void loadMarkConfig(Context ctx) {
         try {
             android.content.ContentResolver cr = ctx.getContentResolver();
@@ -4411,6 +4489,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     ClockSecondsConfig.getMarkPeriodsCsv(cr));
             sMarkOn = ClockSecondsConfig.isMarkEnabled(cr);
             sMarkLayout = ClockSecondsConfig.getMarkLayout(cr);
+            sMarkPosition = ClockSecondsConfig.getMarkPosition(cr);
+            sMarkSize = ClockSecondsConfig.getMarkSize(cr);
+            sMarkCustom = ClockSecondsConfig.getMarkCustomText(cr);
+            sMarkColor = ClockSecondsConfig.isMarkColorEnabled(cr);
         } catch (Throwable ignored) {
             // 读不到就保持上一次的值（首次失败则维持关闭 + 兜底文案），不影响时钟本身。
         }
@@ -4418,14 +4500,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /**
-     * 时间后面的后缀文本（含前导空格）；关闭或取不到文案时返回空串。
+     * 当前时间前后缀文字（不含空格）；关闭或取不到文案时返回空串。
      *
      * <p>周几直接用系统按当前语言给出的短名 —— {@link DateFormatSymbols#getShortWeekdays()}
      * 的数组下标正好是 {@link Calendar#DAY_OF_WEEK}（1=周日 … 7=周六），所以这个模式不需要
-     * 设置页推文案；7 档时段是自定义措辞，必须由设置页按当前语言推过来（见 {@link #loadMarkConfig}），
-     * 因为模块跑在 SystemUI 进程里、拿不到设置页的资源。</p>
+     * 设置页推文案；7 档时段是自定义措辞，必须由设置页按当前语言推过来（见 {@link #loadMarkConfig}）；
+     * 年月日按当前语言格式化；自定义文字由设置页清洗后推送。</p>
      */
-    private static String markSuffixText(Context ctx) {
+    private static String markText(Context ctx) {
         if (!sMarkLoaded) {
             loadMarkConfig(ctx);
         }
@@ -4441,6 +4523,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 if (dow >= 0 && dow < names.length) {
                     label = names[dow] == null ? "" : names[dow];
                 }
+            } else if (sMarkMode == ClockSecondsConfig.MARK_MODE_DATE) {
+                int dayKey = cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR);
+                if (dayKey != sMarkDateKey || sMarkDateText.isEmpty()) {
+                    // vc593：用户要求年月日显示为 2026/12/5 这种紧凑数字形式。
+                    sMarkDateText = ClockSecondsConfig.formatMarkDate(cal.getTime());
+                    sMarkDateKey = dayKey;
+                }
+                label = sMarkDateText;
+            } else if (sMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM) {
+                label = sMarkCustom == null ? "" : sMarkCustom;
             } else {
                 String[] periods = sMarkPeriods;
                 int idx = ClockSecondsConfig.periodIndexForHour(
@@ -4451,15 +4543,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
             }
         } catch (Throwable ignored) {
-            // 取不到就不显示后缀（宁可不显示，也不能让每秒渲染路径抛异常）
+            // 取不到就不显示附加文字（宁可不显示，也不能让每秒渲染路径抛异常）
         }
-        return label.isEmpty() ? "" : " " + label;
-    }
-
-    /** 在时间文本后面追加后缀（关闭时原样返回）。 */
-    private static String appendMark(CharSequence timeText, Context ctx) {
-        String suffix = markSuffixText(ctx);
-        return suffix.isEmpty() ? timeText.toString() : timeText + suffix;
+        label = ClockSecondsConfig.normalizeMarkCustomText(label);
+        return label;
     }
 
     /** 给右贴模式的零绘制 Span 计算宽度（按槽位余量）；布局未完成或异常时退回 0。 */
@@ -4493,28 +4580,108 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /**
-     * 给后缀上样式：字号缩到 0.62、颜色弱化（系统文字色 70% 不透明度）。
-     * 这样一眼能读出「这是附加信息」，宽度也只占两个数字左右，不会把右侧图标挤走。
+     * 给附加文字上样式：仅在「较小」档缩到 0.62、颜色弱化（系统文字色 70% 不透明度）；
+     * 「正常大小」档不加任何样式，与时间同字号、同颜色。
      *
-     * @param markStart 后缀起点（= 时间文本长度）；{@code <= 0} 表示没有后缀。
+     * @param markStart 附加文字起点；{@code < 0} 表示没有附加文字。
+     * @param markEnd   附加文字终点（不含末尾零宽空格）。
      */
-    private static void styleMark(SpannableStringBuilder sb, TextView view, int markStart) {
-        if (markStart <= 0 || markStart >= sb.length()) {
+    private static void styleMark(SpannableStringBuilder sb, TextView view,
+            int markStart, int markEnd) {
+        if (markStart < 0) {
             return;
         }
-        int end = sb.length();
-        while (end > markStart && sb.charAt(end - 1) == '\u200B') {
+        int end = markEnd > markStart ? Math.min(markEnd, sb.length()) : sb.length();
+        while (end > markStart && sb.charAt(end - 1) == '​') {
             end--;
         }
         if (end <= markStart) {
             return;
         }
-        sb.setSpan(new android.text.style.RelativeSizeSpan(0.62f), markStart, end,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        int sys = view.getCurrentTextColor();
-        int dim = (sys & 0x00FFFFFF) | 0xB3000000;   // 70% 不透明度，保留背景色相
-        sb.setSpan(new ForegroundColorSpan(dim), markStart, end,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        boolean small = sMarkSize == ClockSecondsConfig.MARK_SIZE_SMALL;
+        float scale = small ? 0.62f : 1f;
+        // vc593：ColorOS 状态栏时钟槽位固定，长前缀（如「2026/12/5」）在正常字号下
+        // 会把秒的末位裁掉。这里按槽位余量只缩附加文字，时间本身保持原字号，秒永远完整。
+        try {
+            int slot = view.getWidth()
+                    - view.getCompoundPaddingLeft() - view.getCompoundPaddingRight();
+            if (slot <= 0) {
+                slot = view.getMinWidth()
+                        - view.getCompoundPaddingLeft() - view.getCompoundPaddingRight();
+            }
+            // 时钟视图可能比父容器宽，真正被裁剪的是父容器给的可见区，必须取两者较小值。
+            try {
+                android.graphics.Rect vis = new android.graphics.Rect();
+                if (view.getLocalVisibleRect(vis) && vis.width() > 0) {
+                    slot = Math.min(slot, vis.width());
+                }
+            } catch (Throwable ignored) {
+                // 拿不到可见区就继续用视图宽度
+            }
+            if (slot > 0) {
+                String labelText = sb.subSequence(markStart, end).toString();
+                // 整串实测：ColorOS 的字距/数字 shaping 会让「分段相加」少算约 8%，
+                // 只按分段宽度算会漏掉最后一位秒。不能再乘 getTextScaleX()：
+                // 该值虽是 0.92，但实际绘制并未按它压缩，乘了会低估 8%。
+                float fullW = view.getPaint().measureText(sb.toString());
+                float labelW = view.getPaint().measureText(labelText);
+                float safety = 2f * view.getResources().getDisplayMetrics().density;
+                float available = slot - safety;
+                float base = scale;
+                float scaledFull = fullW - labelW * (1f - base);
+                if (labelW > 0f && available > 0f && scaledFull > available) {
+                    scale = Math.max(0.30f, base - (scaledFull - available) / labelW);
+                }
+            }
+        } catch (Throwable ignored) {
+            // 测量失败就退回用户选择的字号，不影响显示
+        }
+        // 读取时间实际字号再换算：正常 = 与时间同大，较小 = 时间的 0.62 倍，
+        // 长前缀被槽位挤时只缩附加文字，时间字号不动。
+        float timePx = view.getTextSize();
+        if (timePx > 0f) {
+            float markPx = Math.max(1f, timePx * scale);
+            sb.setSpan(new android.text.style.AbsoluteSizeSpan(
+                    Math.round(markPx), false), markStart, end,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (sMarkColor) {
+            applyMarkColor(sb, view, markStart, end);
+        } else if (small) {
+            int sys = view.getCurrentTextColor();
+            int dim = (sys & 0x00FFFFFF) | 0xB3000000;   // 70% 不透明度，保留背景色相
+            sb.setSpan(new ForegroundColorSpan(dim), markStart, end,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+    }
+
+    /**
+     * 前后缀颜色：渐变时间整排一起渐变；单色时间取时间上色的颜色。
+     * 关闭时保持系统色（较小档仍 70% 淡化）。
+     */
+    private static void applyMarkColor(SpannableStringBuilder sb, TextView view,
+            int markStart, int markEnd) {
+        try {
+            if (sGradientOn && hourColorEnabled(view)) {
+                // 0..-1 = 整串（前缀 + 时间 + 后缀）共用一条色带。
+                applyGradient(sb, view, digitColors(view), 0f, 0, -1);
+                return;
+            }
+            int color = view.getCurrentTextColor();
+            int[] colors = digitColors(view);
+            if (colors != null) {
+                for (int c : colors) {
+                    if (c != ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
+                        color = adaptColorForBackground(c, color);
+                        break;
+                    }
+                }
+            }
+            sb.setSpan(new ForegroundColorSpan(color), markStart, markEnd,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        } catch (Throwable ignored) {
+            // 上色失败退回系统色，不影响布局
+        }
     }
 
     /** 目标文本所有已配置颜色的位是否仍带着前景色 Span（掉色判定用）。 */
@@ -4812,20 +4979,24 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 || !(role.role.isStatusBar() || role.role.isShade())) {
             return;
         }
+        int[] builtTimeStart = new int[1];
         int[] builtTimeEnd = new int[1];
         boolean[] builtDateClock = new boolean[1];
         int[] builtMarkStart = new int[1];
+        int[] builtMarkEnd = new int[1];
         int[] builtGapStart = new int[1];
-        SpannableStringBuilder sb = buildClockText(view, base, false, builtTimeEnd, builtDateClock,
-                builtMarkStart, builtGapStart);
+        SpannableStringBuilder sb = buildClockText(view, base, false, builtTimeStart, builtTimeEnd,
+                builtDateClock, builtMarkStart, builtMarkEnd, builtGapStart);
+        final int timeStart = builtTimeStart[0];
         final int timeEnd = builtTimeEnd[0];
         final int markStart = builtMarkStart[0];
+        final int markEnd = builtMarkEnd[0];
         applySuffixGap(view, sb, builtGapStart[0], markStart);
         APPLYING_STYLE.set(true);
         try {
-            applyDigitColors(sb, view, timeEnd);
+            applyDigitColors(sb, view, timeStart, timeEnd);
             if (!builtDateClock[0]) {
-                styleMark(sb, view, markStart);
+                styleMark(sb, view, markStart, markEnd);
             }
         } finally {
             APPLYING_STYLE.set(false);
@@ -4861,24 +5032,28 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         // ColorOS 17 模式匹配式重建仍靠 buildClockText 末尾的零宽空格挡住；显秒关时
         // withSeconds=false，base 自带的秒会被 toHourMinute 截掉。
+        int[] builtTimeStart = new int[1];
         int[] builtTimeEnd = new int[1];
         boolean[] builtDateClock = new boolean[1];
         int[] builtMarkStart = new int[1];
+        int[] builtMarkEnd = new int[1];
         int[] builtGapStart = new int[1];
-        SpannableStringBuilder sb = buildClockText(view, base, false, builtTimeEnd, builtDateClock,
-                builtMarkStart, builtGapStart);
+        SpannableStringBuilder sb = buildClockText(view, base, false, builtTimeStart, builtTimeEnd,
+                builtDateClock, builtMarkStart, builtMarkEnd, builtGapStart);
+        final int timeStart = builtTimeStart[0];
         final int timeEnd = builtTimeEnd[0];
         final int markStart = builtMarkStart[0];
+        final int markEnd = builtMarkEnd[0];
         applySuffixGap(view, sb, builtGapStart[0], markStart);
         APPLYING_STYLE.set(true);
         int[] starts;
         try {
-            starts = applyDigitColors(sb, view, timeEnd);
+            starts = applyDigitColors(sb, view, timeStart, timeEnd);
         } finally {
             APPLYING_STYLE.set(false);
         }
         if (!builtDateClock[0]) {
-            styleMark(sb, view, markStart);
+            styleMark(sb, view, markStart, markEnd);
         }
         // ⚠️ 不能只用 TextUtils.equals：被洗后的纯文本与目标文本字符相同，会误判为
         // 「已上色」而跳过补救（掉色将永远无法恢复）。必须确认当前文本每一个已配置颜色
@@ -5250,18 +5425,22 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (!looksLikeClockText(base)) {
                 return;
             }
+            int[] builtTimeStart = new int[1];
             int[] builtTimeEnd = new int[1];
             boolean[] builtDateClock = new boolean[1];
             int[] builtMarkStart = new int[1];
+            int[] builtMarkEnd = new int[1];
             int[] builtGapStart = new int[1];
-            SpannableStringBuilder sb = buildClockText(view, base, true, builtTimeEnd, builtDateClock,
-                    builtMarkStart, builtGapStart);
+            SpannableStringBuilder sb = buildClockText(view, base, true, builtTimeStart, builtTimeEnd,
+                builtDateClock, builtMarkStart, builtMarkEnd, builtGapStart);
+            final int timeStart = builtTimeStart[0];
             final int timeEnd = builtTimeEnd[0];
             final int markStart = builtMarkStart[0];
+            final int markEnd = builtMarkEnd[0];
             applySuffixGap(view, sb, builtGapStart[0], markStart);
-            applyDigitColors(sb, view, timeEnd);
+            applyDigitColors(sb, view, timeStart, timeEnd);
             if (!builtDateClock[0]) {
-                styleMark(sb, view, markStart);
+                styleMark(sb, view, markStart, markEnd);
             }
             // 首选：直接在 View 当前持有的文本实例上补 span（不触发任何监听/重排）。
             boolean placed = trySpanExisting(view, sb);
@@ -6721,15 +6900,25 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 sClockBoldOn = boldOn;
                                 refreshClockNow();
                             } else if (ClockSecondsConfig.ACTION_SET_MARK.equals(action)) {
-                                // 时间后缀（周几 / 时段）：开关、模式、7 档文案一次广播全量覆盖。
+                                // 时间前后缀：开关、内容、位置、字号、文案一次广播全量覆盖。
                                 ClockSecondsConfig.setMarkEnabled(cr, intent.getIntExtra(
                                         ClockSecondsConfig.EXTRA_ENABLED, 0) == 1);
                                 ClockSecondsConfig.setMarkMode(cr, intent.getIntExtra(
                                         ClockSecondsConfig.EXTRA_MODE,
                                         ClockSecondsConfig.MARK_MODE_PERIOD));
+                                ClockSecondsConfig.setMarkPosition(cr, intent.getIntExtra(
+                                        ClockSecondsConfig.EXTRA_MARK_POSITION,
+                                        ClockSecondsConfig.MARK_POSITION_AFTER));
+                                ClockSecondsConfig.setMarkSize(cr, intent.getIntExtra(
+                                        ClockSecondsConfig.EXTRA_MARK_SIZE,
+                                        ClockSecondsConfig.MARK_SIZE_SMALL));
                                 ClockSecondsConfig.setMarkPeriods(cr, intent.getStringExtra(
                                         ClockSecondsConfig.EXTRA_MARK_PERIODS));
-                                sMarkLoaded = false;   // 下次渲染按新的模式 / 文案重建后缀
+                                ClockSecondsConfig.setMarkCustomText(cr, intent.getStringExtra(
+                                        ClockSecondsConfig.EXTRA_MARK_TEXT));
+                                ClockSecondsConfig.setMarkColorEnabled(cr, intent.getIntExtra(
+                                        ClockSecondsConfig.EXTRA_MARK_COLOR, 0) == 1);
+                                sMarkLoaded = false;   // 下次渲染按新的内容 / 位置 / 字号重建
                                 refreshClockNow();
                             } else if (ClockSecondsConfig.ACTION_SET_HOUR_COLOR_ENABLED.equals(action)) {
                                 ClockSecondsConfig.setHourColorEnabled(cr, intent.getIntExtra(
@@ -6948,8 +7137,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                     } else if (ClockSecondsConfig.TASKS_KEY.equals(key)) {
                                         // 任务列表被外部（adb / 设置页直写）改动：重算窗口。
                                         reloadTasks(context);
-                                    } else if (ClockSecondsConfig.MARK_LAYOUT_KEY.equals(key)) {
-                                        // 后缀排版被外部直写（adb / 测试）：重读配置并立即重写时钟。
+                                    } else if (ClockSecondsConfig.MARK_LAYOUT_KEY.equals(key)
+                                            || ClockSecondsConfig.MARK_POSITION_KEY.equals(key)
+                                            || ClockSecondsConfig.MARK_SIZE_KEY.equals(key)
+                                            || ClockSecondsConfig.MARK_COLOR_KEY.equals(key)
+                                            || ClockSecondsConfig.MARK_CUSTOM_KEY.equals(key)) {
+                                        // 前后缀排版 / 位置 / 字号 / 自定义文字被外部直写（adb / 测试）：
+                                        // 重读配置并立即重写时钟。
                                         sMarkLoaded = false;
                                         refreshClockNow();
                                     }
@@ -6966,6 +7160,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 ClockSecondsConfig.TASKS_KEY), false, sSecureObserver);
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
                                 ClockSecondsConfig.MARK_LAYOUT_KEY), false, sSecureObserver);
+                        ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
+                                ClockSecondsConfig.MARK_POSITION_KEY), false, sSecureObserver);
+                        ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
+                                ClockSecondsConfig.MARK_SIZE_KEY), false, sSecureObserver);
+                        ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
+                                ClockSecondsConfig.MARK_COLOR_KEY), false, sSecureObserver);
+                        ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
+                                ClockSecondsConfig.MARK_CUSTOM_KEY), false, sSecureObserver);
                     } catch (Throwable ignored2) {
                         // 监听注册失败不影响广播路径
                     }

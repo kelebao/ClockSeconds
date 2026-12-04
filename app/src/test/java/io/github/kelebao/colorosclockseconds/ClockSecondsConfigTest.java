@@ -20,6 +20,53 @@ public class ClockSecondsConfigTest {
     }
 
     @Test
+    public void markDefaults_afterAndSmall() {
+        // 升级后保持旧版观感：文字在时间后面、字号较小。
+        assertEquals(ClockSecondsConfig.MARK_POSITION_AFTER,
+                ClockSecondsConfig.getMarkPosition(null));
+        assertEquals(ClockSecondsConfig.MARK_SIZE_SMALL,
+                ClockSecondsConfig.getMarkSize(null));
+        assertEquals(ClockSecondsConfig.MARK_MODE_PERIOD,
+                ClockSecondsConfig.getMarkMode(null));
+    }
+
+    @Test
+    public void markColor_defaultOff() {
+        assertFalse(ClockSecondsConfig.isMarkColorEnabled(null));
+    }
+
+    @Test
+    public void formatMarkDate_numericSlashNoPadding() {
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        cal.clear();
+        cal.set(2025, java.util.Calendar.DECEMBER, 5);
+        assertEquals("2025/12/5", ClockSecondsConfig.formatMarkDate(cal.getTime()));
+        cal.set(2026, java.util.Calendar.JANUARY, 9);
+        assertEquals("2026/1/9", ClockSecondsConfig.formatMarkDate(cal.getTime()));
+    }
+
+    @Test
+    public void normalizeMarkCustomText_trimsAndStripsZeroWidth() {
+        assertEquals("周一 快乐",
+                ClockSecondsConfig.normalizeMarkCustomText(
+                        "  ​周一​ 快乐﻿  "));
+        assertEquals("", ClockSecondsConfig.normalizeMarkCustomText(null));
+        assertEquals("", ClockSecondsConfig.normalizeMarkCustomText("   "));
+    }
+
+    @Test
+    public void normalizeMarkCustomText_replacesNewlinesAndTruncates() {
+        String mixed = "a" + (char) 10 + "b" + (char) 13 + "c";
+        assertEquals("a b c", ClockSecondsConfig.normalizeMarkCustomText(mixed));
+        StringBuilder longText = new StringBuilder();
+        for (int i = 0; i < ClockSecondsConfig.MARK_CUSTOM_MAX + 8; i++) {
+            longText.append('x');
+        }
+        assertEquals(ClockSecondsConfig.MARK_CUSTOM_MAX,
+                ClockSecondsConfig.normalizeMarkCustomText(longText.toString()).length());
+    }
+
+    @Test
     public void normalizeGesture_doubleTap_stays() {
         assertEquals(ClockSecondsConfig.GESTURE_DOUBLE_TAP,
                 ClockSecondsConfig.normalizeGesture(ClockSecondsConfig.GESTURE_DOUBLE_TAP));

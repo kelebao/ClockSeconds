@@ -132,7 +132,7 @@
     <string name="settings_digit_tab_digit">Μονόχρωμο</string>
     <string name="settings_gradient_start">Χρώμα έναρξης</string>
     <string name="settings_gradient_end">Χρώμα τέλους</string>
-    <string name="settings_mark_title">Επίθημα ώρας</string>
+    <string name="settings_mark_title">Κείμενο πριν/μετά την ώρα</string>
     <string name="settings_mark_summary_off">Ανενεργό — πατήστε για επιλογή</string>
     <string name="settings_mark_summary_weekday">Ημέρα εβδομάδας μετά την ώρα (π.χ. Σάβ)</string>
     <string name="settings_mark_summary_period">Μέρος της ημέρας μετά την ώρα (π.χ. Πρωί)</string>
@@ -140,6 +140,17 @@
     <string name="settings_mark_mode_weekday">Ημέρα εβδομάδας</string>
     <string name="settings_mark_mode_period">Μέρος της ημέρας</string>
     <string name="settings_mark_periods">Νύχτα,Πρωί νωρίς,Πρωί,Μεσημέρι,Απόγευμα,Βράδυ,Αργά τη νύχτα</string>
+    <string name="settings_mark_mode_date">Ημερομηνία</string>
+    <string name="settings_mark_mode_custom">Προσαρμοσμένο</string>
+    <string name="settings_mark_position_label">Θέση</string>
+    <string name="settings_mark_position_before">Πριν από την ώρα</string>
+    <string name="settings_mark_position_after">Μετά την ώρα</string>
+    <string name="settings_mark_size_label">Μέγεθος κειμένου</string>
+    <string name="settings_mark_size_normal">Κανονικό</string>
+    <string name="settings_mark_size_small">Μικρό</string>
+    <string name="settings_mark_custom_hint">Προσαρμοσμένο κείμενο (έως 24 χαρακτήρες)</string>
+    <string name="settings_mark_custom_empty">Το προσαρμοσμένο κείμενο είναι κενό — δεν θα εμφανιστεί τίποτα</string>
+    <string name="settings_mark_summary_format">%1$s · %2$s · %3$s</string>
     <string name="settings_qs_clock_title">Δευτερόλεπτα στον πίνακα ειδοποιήσεων</string>
     <string name="settings_qs_clock_desc">Όπως το ρολόι της γραμμής κατάστασης</string>
     <string name="settings_gradient_deleted">Διαγράφηκε η προσαρμοσμένη διαβάθμιση</string>
@@ -243,4 +254,5 @@
     <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
     <string name="tree_clock_label">秋树时钟</string>
     <string name="tree_clock_desc">晚霞枯树刻度时钟，显示实时日期与旋转刻度。</string>
+    <string name="settings_mark_color_label">Εμφάνιση χρώματος</string>
 </resources>

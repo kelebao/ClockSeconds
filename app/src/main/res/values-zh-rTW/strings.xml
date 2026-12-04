@@ -132,7 +132,7 @@
     <string name="settings_digit_tab_digit">單色</string>
     <string name="settings_gradient_start">起點色</string>
     <string name="settings_gradient_end">終點色</string>
-    <string name="settings_mark_title">時間後綴</string>
+    <string name="settings_mark_title">時間前後綴</string>
     <string name="settings_mark_summary_off">已關閉，點一下選擇</string>
     <string name="settings_mark_summary_weekday">時間後顯示星期幾（如 週六）</string>
     <string name="settings_mark_summary_period">時間後顯示時段（如 上午）</string>
@@ -140,6 +140,17 @@
     <string name="settings_mark_mode_weekday">星期幾</string>
     <string name="settings_mark_mode_period">時段</string>
     <string name="settings_mark_periods">凌晨,早上,上午,中午,下午,晚上,深夜</string>
+    <string name="settings_mark_mode_date">年月日</string>
+    <string name="settings_mark_mode_custom">自訂</string>
+    <string name="settings_mark_position_label">位置</string>
+    <string name="settings_mark_position_before">時間前面</string>
+    <string name="settings_mark_position_after">時間後面</string>
+    <string name="settings_mark_size_label">字級</string>
+    <string name="settings_mark_size_normal">正常</string>
+    <string name="settings_mark_size_small">較小</string>
+    <string name="settings_mark_custom_hint">自訂文字（最多 24 個字元）</string>
+    <string name="settings_mark_custom_empty">自訂文字為空，不會顯示任何內容</string>
+    <string name="settings_mark_summary_format">%1$s · %2$s · %3$s</string>
     <string name="settings_qs_clock_title">通知欄時間顯秒</string>
     <string name="settings_qs_clock_desc">功能跟隨狀態欄時間狀態一樣</string>
     <string name="settings_gradient_deleted">已刪除自訂漸層</string>
@@ -243,4 +254,5 @@
     <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
     <string name="tree_clock_label">秋树时钟</string>
     <string name="tree_clock_desc">晚霞枯树刻度时钟，显示实时日期与旋转刻度。</string>
+    <string name="settings_mark_color_label">顯示顏色</string>
 </resources>

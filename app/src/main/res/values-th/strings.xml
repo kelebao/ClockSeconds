@@ -132,7 +132,7 @@
     <string name="settings_digit_tab_digit">สีเดียว</string>
     <string name="settings_gradient_start">สีเริ่มต้น</string>
     <string name="settings_gradient_end">สีสิ้นสุด</string>
-    <string name="settings_mark_title">คำต่อท้ายเวลา</string>
+    <string name="settings_mark_title">ข้อความก่อน/หลังเวลา</string>
     <string name="settings_mark_summary_off">ปิด — แตะเพื่อเลือก</string>
     <string name="settings_mark_summary_weekday">วันในสัปดาห์หลังเวลา (เช่น ส.)</string>
     <string name="settings_mark_summary_period">ช่วงเวลาของวันหลังเวลา (เช่น เช้า)</string>
@@ -140,6 +140,17 @@
     <string name="settings_mark_mode_weekday">วันในสัปดาห์</string>
     <string name="settings_mark_mode_period">ช่วงเวลาของวัน</string>
     <string name="settings_mark_periods">ดึก,เช้าตรู่,เช้า,เที่ยง,บ่าย,เย็น,ดึกมาก</string>
+    <string name="settings_mark_mode_date">วันที่</string>
+    <string name="settings_mark_mode_custom">กำหนดเอง</string>
+    <string name="settings_mark_position_label">ตำแหน่ง</string>
+    <string name="settings_mark_position_before">ก่อนเวลา</string>
+    <string name="settings_mark_position_after">หลังเวลา</string>
+    <string name="settings_mark_size_label">ขนาดข้อความ</string>
+    <string name="settings_mark_size_normal">ปกติ</string>
+    <string name="settings_mark_size_small">เล็ก</string>
+    <string name="settings_mark_custom_hint">ข้อความกำหนดเอง (ไม่เกิน 24 ตัวอักษร)</string>
+    <string name="settings_mark_custom_empty">ข้อความกำหนดเองว่างเปล่า — จะไม่แสดงอะไร</string>
+    <string name="settings_mark_summary_format">%1$s · %2$s · %3$s</string>
     <string name="settings_qs_clock_title">วินาทีในแผงการแจ้งเตือน</string>
     <string name="settings_qs_clock_desc">เหมือนนาฬิกาแถบสถานะ</string>
     <string name="settings_gradient_deleted">ลบการไล่สีที่กำหนดเองแล้ว</string>
@@ -243,4 +254,5 @@
     <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
     <string name="tree_clock_label">秋树时钟</string>
     <string name="tree_clock_desc">晚霞枯树刻度时钟，显示实时日期与旋转刻度。</string>
+    <string name="settings_mark_color_label">แสดงสี</string>
 </resources>

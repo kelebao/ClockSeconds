@@ -132,7 +132,7 @@
     <string name="settings_digit_tab_digit">لون واحد</string>
     <string name="settings_gradient_start">لون البداية</string>
     <string name="settings_gradient_end">لون النهاية</string>
-    <string name="settings_mark_title">لاحقة الوقت</string>
+    <string name="settings_mark_title">نص قبل/بعد الوقت</string>
     <string name="settings_mark_summary_off">إيقاف — اضغط للاختيار</string>
     <string name="settings_mark_summary_weekday">يوم الأسبوع بعد الوقت (مثل السبت)</string>
     <string name="settings_mark_summary_period">فترة اليوم بعد الوقت (مثل صباحًا)</string>
@@ -140,6 +140,17 @@
     <string name="settings_mark_mode_weekday">يوم الأسبوع</string>
     <string name="settings_mark_mode_period">فترة اليوم</string>
     <string name="settings_mark_periods">ليل,فجر,صباح,ظهر,بعد الظهر,مساء,آخر الليل</string>
+    <string name="settings_mark_mode_date">التاريخ</string>
+    <string name="settings_mark_mode_custom">مخصص</string>
+    <string name="settings_mark_position_label">الموضع</string>
+    <string name="settings_mark_position_before">قبل الوقت</string>
+    <string name="settings_mark_position_after">بعد الوقت</string>
+    <string name="settings_mark_size_label">حجم النص</string>
+    <string name="settings_mark_size_normal">عادي</string>
+    <string name="settings_mark_size_small">صغير</string>
+    <string name="settings_mark_custom_hint">نص مخصص (حتى 24 حرفًا)</string>
+    <string name="settings_mark_custom_empty">النص المخصص فارغ — لن يظهر شيء</string>
+    <string name="settings_mark_summary_format">%1$s · %2$s · %3$s</string>
     <string name="settings_qs_clock_title">ثواني لوحة الإشعارات</string>
     <string name="settings_qs_clock_desc">مثل ساعة شريط الحالة</string>
     <string name="settings_gradient_deleted">تم حذف التدرج المخصص</string>
@@ -243,4 +254,5 @@
     <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
     <string name="tree_clock_label">秋树时钟</string>
     <string name="tree_clock_desc">晚霞枯树刻度时钟，显示实时日期与旋转刻度。</string>
+    <string name="settings_mark_color_label">عرض اللون</string>
 </resources>

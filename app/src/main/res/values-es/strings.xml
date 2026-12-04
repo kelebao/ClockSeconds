@@ -132,7 +132,7 @@ Código fuente de este módulo: MIT © kelebao</string>
     <string name="settings_digit_tab_digit">Un solo color</string>
     <string name="settings_gradient_start">Color inicial</string>
     <string name="settings_gradient_end">Color final</string>
-    <string name="settings_mark_title">Sufijo de la hora</string>
+    <string name="settings_mark_title">Texto antes/después de la hora</string>
     <string name="settings_mark_summary_off">Desactivado: toca para elegir</string>
     <string name="settings_mark_summary_weekday">Día de la semana tras la hora (p. ej. sáb)</string>
     <string name="settings_mark_summary_period">Momento del día tras la hora (p. ej. mañana)</string>
@@ -140,6 +140,17 @@ Código fuente de este módulo: MIT © kelebao</string>
     <string name="settings_mark_mode_weekday">Día de la semana</string>
     <string name="settings_mark_mode_period">Momento del día</string>
     <string name="settings_mark_periods">Madrugada,Mañana temprano,Mañana,Mediodía,Tarde,Noche,Medianoche</string>
+    <string name="settings_mark_mode_date">Fecha</string>
+    <string name="settings_mark_mode_custom">Personalizado</string>
+    <string name="settings_mark_position_label">Posición</string>
+    <string name="settings_mark_position_before">Antes de la hora</string>
+    <string name="settings_mark_position_after">Después de la hora</string>
+    <string name="settings_mark_size_label">Tamaño del texto</string>
+    <string name="settings_mark_size_normal">Normal</string>
+    <string name="settings_mark_size_small">Pequeño</string>
+    <string name="settings_mark_custom_hint">Texto personalizado (máx. 24 caracteres)</string>
+    <string name="settings_mark_custom_empty">El texto personalizado está vacío; no se mostrará nada</string>
+    <string name="settings_mark_summary_format">%1$s · %2$s · %3$s</string>
     <string name="settings_qs_clock_title">Segundos en el panel</string>
     <string name="settings_qs_clock_desc">Igual que el reloj de la barra de estado</string>
     <string name="settings_gradient_deleted">Gradiente personalizado eliminado</string>
@@ -243,4 +254,5 @@ Código fuente de este módulo: MIT © kelebao</string>
     <string name="lime_widget_desc">浅黄绿复古天气时钟，显示实时地点、星期和天气。</string>
     <string name="tree_clock_label">秋树时钟</string>
     <string name="tree_clock_desc">晚霞枯树刻度时钟，显示实时日期与旋转刻度。</string>
+    <string name="settings_mark_color_label">Mostrar color</string>
 </resources>

@@ -229,9 +229,12 @@ public final class ModuleSettingsActivity extends Activity {
     private boolean mCfgGradientOn;
     /** 渐变方向（0 水平 / 1 竖直 / 2 对角，vc281）。 */
     private int mCfgGradientDir;
-    /** 时间后缀（周几 / 时段）：总开关 + 模式（0 周几 / 1 时段）+ 7 档文案缓存。 */
+    /** 时间前后缀（时段 / 周几 / 年月日 / 自定义）：总开关 + 内容 + 位置 + 字号 + 文案缓存。 */
     private boolean mCfgMarkOn;
     private int mCfgMarkMode = ClockSecondsConfig.MARK_MODE_PERIOD;
+    private int mCfgMarkPosition = ClockSecondsConfig.MARK_POSITION_AFTER;
+    private int mCfgMarkSize = ClockSecondsConfig.MARK_SIZE_SMALL;
+    private String mCfgMarkCustom = "";
     private String mCfgMarkPeriods = ClockSecondsConfig.MARK_PERIODS_FALLBACK;
     /** 以代码回填开关状态时置位，避免触发 OnCheckedChangeListener 又写一次盘。 */
     private boolean mMarkSyncing;
@@ -242,7 +245,23 @@ public final class ModuleSettingsActivity extends Activity {
     private TextView mBatteryTestHint;
     private TextView mMarkTabPeriod;
     private TextView mMarkTabWeekday;
+    private TextView mMarkTabDate;
+    private TextView mMarkTabCustom;
     private LinearLayout mMarkTabsView;
+    private LinearLayout mMarkPositionTrack;
+    private LinearLayout mMarkSizeTrack;
+    private TextView mMarkPosBefore;
+    private TextView mMarkPosAfter;
+    private TextView mMarkSizeNormal;
+    private TextView mMarkSizeSmall;
+    private LinearLayout mMarkCustomRow;
+    private EditText mMarkCustomInput;
+    private boolean mMarkCustomSyncing;
+    private Switch mMarkColorSwitch;
+    private boolean mCfgMarkColor;
+    private final android.os.Handler mMarkCustomHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable mMarkCustomCommit;
     /** 「通知栏时间显秒」开关与其配置缓存（默认关闭）。 */
     private Switch mQsClockSwitch;
     private TextView mDesktopWidgetAdd;
@@ -2954,18 +2973,18 @@ public final class ModuleSettingsActivity extends Activity {
     // ==================================================================
 
     /**
-     * 「时间后缀」卡片：默认关闭。标题行右侧开关控制总开关；卡片上直接放
-     * 「时段 | 周几」两段式页签（与单色 / 渐变页签同款），点页签即选中并自动打开，
-     * 不用再进弹窗。后缀显示在时间后面（10:23:45 周六）。
-     *
-     * <p>周几名直接取系统按当前语言给的短名（模块侧 DateFormatSymbols），本应用不需要存；
-     * 7 档时段是自定义措辞，本应用按当前语言把 CSV 推给模块 —— 模块跑在 SystemUI 进程里，
-     * 读不到本应用的资源。</p>
+     * 「时间前后缀」卡片：默认关闭。标题行右侧开关控制总开关；卡片上直接放
+     * 「时段 | 周几 | 年月日 | 自定义」四选一页签（点页签即选中并自动打开），
+     * 以及「时间前面 / 时间后面」「正常 / 较小」两组切换。
      */
     private void buildMarkSection(LinearLayout card) {
         mCfgMarkOn = ClockSecondsConfig.isMarkEnabled(getContentResolver());
         mCfgMarkMode = ClockSecondsConfig.getMarkMode(getContentResolver());
         mCfgMarkPeriods = ClockSecondsConfig.getMarkPeriodsCsv(getContentResolver());
+        mCfgMarkPosition = ClockSecondsConfig.getMarkPosition(getContentResolver());
+        mCfgMarkSize = ClockSecondsConfig.getMarkSize(getContentResolver());
+        mCfgMarkCustom = ClockSecondsConfig.getMarkCustomText(getContentResolver());
+        mCfgMarkColor = ClockSecondsConfig.isMarkColorEnabled(getContentResolver());
 
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -3011,7 +3030,7 @@ public final class ModuleSettingsActivity extends Activity {
         titleRow.addView(mMarkSwitch);
         card.addView(titleRow);
 
-        // 「时段 | 周几」页签行：与数字颜色卡的单色 / 渐变页签同款，直接在卡片上选。
+        // 内容四选一：与数字颜色卡的单色 / 渐变页签同款，直接在卡片上选。
         LinearLayout markTrack = new LinearLayout(this);
         markTrack.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams mtlp = new LinearLayout.LayoutParams(
@@ -3025,18 +3044,162 @@ public final class ModuleSettingsActivity extends Activity {
         markTrack.setPadding(dp(3), dp(3), dp(3), dp(3));
         mMarkTabPeriod = makeTab(getString(R.string.settings_mark_mode_period));
         mMarkTabWeekday = makeTab(getString(R.string.settings_mark_mode_weekday));
-        mMarkTabPeriod.setLayoutParams(new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout.LayoutParams mwlp = new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        mwlp.leftMargin = dp(3);
-        mMarkTabWeekday.setLayoutParams(mwlp);
-        markTrack.addView(mMarkTabPeriod);
-        markTrack.addView(mMarkTabWeekday);
+        mMarkTabDate = makeTab(getString(R.string.settings_mark_mode_date));
+        mMarkTabCustom = makeTab(getString(R.string.settings_mark_mode_custom));
+        TextView[] contentTabs = {mMarkTabPeriod, mMarkTabWeekday, mMarkTabDate, mMarkTabCustom};
+        for (int i = 0; i < contentTabs.length; i++) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) {
+                lp.leftMargin = dp(3);
+            }
+            contentTabs[i].setLayoutParams(lp);
+            markTrack.addView(contentTabs[i]);
+        }
         mMarkTabPeriod.setOnClickListener(v -> selectMarkMode(ClockSecondsConfig.MARK_MODE_PERIOD));
         mMarkTabWeekday.setOnClickListener(v -> selectMarkMode(ClockSecondsConfig.MARK_MODE_WEEKDAY));
+        mMarkTabDate.setOnClickListener(v -> selectMarkMode(ClockSecondsConfig.MARK_MODE_DATE));
+        mMarkTabCustom.setOnClickListener(v -> selectMarkMode(ClockSecondsConfig.MARK_MODE_CUSTOM));
         mMarkTabsView = markTrack;
         card.addView(markTrack);
+
+        // 位置：文字在时间前面 / 后面。
+        addMarkCaption(card, getString(R.string.settings_mark_position_label));
+        mMarkPositionTrack = makeMarkToggleTrack();
+        mMarkPosBefore = makeTab(getString(R.string.settings_mark_position_before));
+        mMarkPosAfter = makeTab(getString(R.string.settings_mark_position_after));
+        addMarkToggleTab(mMarkPositionTrack, mMarkPosBefore, 0);
+        addMarkToggleTab(mMarkPositionTrack, mMarkPosAfter, 3);
+        mMarkPosBefore.setOnClickListener(
+                v -> selectMarkPosition(ClockSecondsConfig.MARK_POSITION_BEFORE));
+        mMarkPosAfter.setOnClickListener(
+                v -> selectMarkPosition(ClockSecondsConfig.MARK_POSITION_AFTER));
+        card.addView(mMarkPositionTrack);
+
+        // 字号：正常（与时间同大） / 较小（旧版 0.62 倍）。
+        addMarkCaption(card, getString(R.string.settings_mark_size_label));
+        mMarkSizeTrack = makeMarkToggleTrack();
+        mMarkSizeNormal = makeTab(getString(R.string.settings_mark_size_normal));
+        mMarkSizeSmall = makeTab(getString(R.string.settings_mark_size_small));
+        addMarkToggleTab(mMarkSizeTrack, mMarkSizeNormal, 0);
+        addMarkToggleTab(mMarkSizeTrack, mMarkSizeSmall, 3);
+        mMarkSizeNormal.setOnClickListener(
+                v -> selectMarkSize(ClockSecondsConfig.MARK_SIZE_NORMAL));
+        mMarkSizeSmall.setOnClickListener(
+                v -> selectMarkSize(ClockSecondsConfig.MARK_SIZE_SMALL));
+        card.addView(mMarkSizeTrack);
+
+        // 显示颜色：默认关闭；开启后渐变时间整排一起渐变，单色时间取时间颜色。
+        LinearLayout colorRow = new LinearLayout(this);
+        colorRow.setOrientation(LinearLayout.HORIZONTAL);
+        colorRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams colorLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        colorLp.topMargin = dp(10);
+        colorRow.setLayoutParams(colorLp);
+        TextView colorTitle = new TextView(this);
+        colorTitle.setText(R.string.settings_mark_color_label);
+        colorTitle.setTextSize(13f);
+        colorTitle.setTextColor(text());
+        colorRow.addView(colorTitle);
+        View colorSpacer = new View(this);
+        colorSpacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+        colorRow.addView(colorSpacer);
+        mMarkColorSwitch = new Switch(this);
+        mMarkColorSwitch.setChecked(mCfgMarkColor);
+        styleSwitch(mMarkColorSwitch);
+        mMarkColorSwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (mMarkSyncing) {
+                return;
+            }
+            mCfgMarkColor = checked;
+            applyMarkConfig();
+        });
+        colorRow.addView(mMarkColorSwitch);
+        card.addView(colorRow);
+
+        // 自定义文字（仅选中「自定义」时显示）：输入即生效，失焦/收起输入法时提交。
+        mMarkCustomRow = new LinearLayout(this);
+        mMarkCustomRow.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams crlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        crlp.topMargin = dp(8);
+        mMarkCustomRow.setLayoutParams(crlp);
+        mMarkCustomInput = new EditText(this);
+        mMarkCustomInput.setTextSize(13f);
+        mMarkCustomInput.setTextColor(text());
+        mMarkCustomInput.setHintTextColor(text2());
+        mMarkCustomInput.setHint(R.string.settings_mark_custom_hint);
+        mMarkCustomInput.setSingleLine(true);
+        mMarkCustomInput.setFilters(new android.text.InputFilter[]{
+                new android.text.InputFilter.LengthFilter(ClockSecondsConfig.MARK_CUSTOM_MAX)});
+        mMarkCustomInput.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable inputBg = new GradientDrawable();
+        inputBg.setCornerRadius(dp(10));
+        inputBg.setColor(night ? 0xFF2A2340 : 0xFFF7F4FF);
+        inputBg.setStroke(dp(1), night ? 0x33FFFFFF : 0x1A5B3FD6);
+        mMarkCustomInput.setBackground(inputBg);
+        mMarkCustomSyncing = true;
+        mMarkCustomInput.setText(mCfgMarkCustom);
+        mMarkCustomSyncing = false;
+        mMarkCustomInput.setCursorVisible(false);
+        mMarkCustomInput.setOnFocusChangeListener((v, hasFocus) -> {
+            mMarkCustomInput.setCursorVisible(hasFocus);
+            if (!hasFocus) {
+                commitMarkCustom();
+                hideMarkKeyboard();
+            }
+        });
+        mMarkCustomInput.setImeOptions(
+                android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        mMarkCustomInput.setOnEditorActionListener((v, actionId, event) -> {
+            commitMarkCustom();
+            mMarkCustomInput.clearFocus();
+            mMarkCustomInput.setCursorVisible(false);
+            hideMarkKeyboard();
+            return true;
+        });
+        mMarkCustomInput.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (mMarkCustomSyncing) {
+                    return;
+                }
+                mCfgMarkCustom = ClockSecondsConfig.normalizeMarkCustomText(
+                        s == null ? "" : s.toString());
+                updateMarkSummary();
+                scheduleMarkCustomCommit();
+            }
+            @Override public void afterTextChanged(android.text.Editable s) {
+            }
+        });
+        mMarkCustomRow.addView(mMarkCustomInput);
+        card.addView(mMarkCustomRow);
+
+        // 输入法收起（返回键 / 点空白）后 EditText 仍可能持有焦点，光标会继续闪。
+        // 监听根布局高度差：键盘从“显示”变“隐藏”时主动清焦点并隐藏光标。
+        try {
+            final View root = findViewById(android.R.id.content);
+            final int imeThreshold = dp(150);
+            final boolean[] imeShown = {false};
+            root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+                try {
+                    android.graphics.Rect visible = new android.graphics.Rect();
+                    root.getWindowVisibleDisplayFrame(visible);
+                    int hidden = root.getRootView().getHeight() - visible.bottom;
+                    boolean shown = hidden > imeThreshold;
+                    if (imeShown[0] && !shown && mMarkCustomInput != null
+                            && mMarkCustomInput.hasFocus()) {
+                        mMarkCustomInput.clearFocus();
+                        mMarkCustomInput.setCursorVisible(false);
+                    }
+                    imeShown[0] = shown;
+                } catch (Throwable ignored) {
+                }
+            });
+        } catch (Throwable ignored) {
+        }
 
         mMarkSummary = new TextView(this);
         mMarkSummary.setTextSize(11f);
@@ -3047,8 +3210,120 @@ public final class ModuleSettingsActivity extends Activity {
         syncMarkCard();
     }
 
-    /** 页签即开关：点「时段 / 周几」就等于要用后缀，选中并顺手打开总开关（重复点不重复写盘）。 */
+    /** 小标题：位置 / 字号。 */
+    private void addMarkCaption(LinearLayout card, String label) {
+        TextView caption = new TextView(this);
+        caption.setText(label);
+        caption.setTextSize(11f);
+        caption.setTextColor(text2());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(10);
+        caption.setLayoutParams(lp);
+        card.addView(caption);
+    }
+
+    /** 位置 / 字号共用的圆角浅底两段式轨道。 */
+    private LinearLayout makeMarkToggleTrack() {
+        LinearLayout track = new LinearLayout(this);
+        track.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(5);
+        track.setLayoutParams(lp);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(999));
+        bg.setColor(night ? 0xFF2A2340 : 0xFFF1EDFB);
+        track.setBackground(bg);
+        track.setPadding(dp(3), dp(3), dp(3), dp(3));
+        return track;
+    }
+
+    private void addMarkToggleTab(LinearLayout track, TextView tab, int leftMarginDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.leftMargin = dp(leftMarginDp);
+        tab.setLayoutParams(lp);
+        track.addView(tab);
+    }
+
+    /** 读取输入框并清洗（输入过程中只更新缓存，不写盘）。 */
+    private String readMarkCustomInput() {
+        if (mMarkCustomInput == null) {
+            return mCfgMarkCustom == null ? "" : mCfgMarkCustom;
+        }
+        return ClockSecondsConfig.normalizeMarkCustomText(
+                mMarkCustomInput.getText().toString());
+    }
+
+    /** 输入中防抖提交：停止输入约 150ms 后立即生效，状态栏不再等失焦。 */
+    private void scheduleMarkCustomCommit() {
+        if (mMarkCustomCommit != null) {
+            mMarkCustomHandler.removeCallbacks(mMarkCustomCommit);
+        }
+        mMarkCustomCommit = () -> {
+            mMarkCustomCommit = null;
+            if (mCfgMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM) {
+                applyMarkConfig();
+            }
+        };
+        mMarkCustomHandler.postDelayed(mMarkCustomCommit, 150);
+    }
+
+    /** 收起输入法，避免退出后光标还在闪。 */
+    private void hideMarkKeyboard() {
+        try {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager)
+                            getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null && mMarkCustomInput != null) {
+                imm.hideSoftInputFromWindow(mMarkCustomInput.getWindowToken(), 0);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 输入框失焦：文字变化才提交，避免无谓 Secure 写入与时钟重绘。 */
+    private void commitMarkCustom() {
+        if (mMarkCustomCommit != null) {
+            mMarkCustomHandler.removeCallbacks(mMarkCustomCommit);
+            mMarkCustomCommit = null;
+        }
+        String text = readMarkCustomInput();
+        if (text.equals(mCfgMarkCustom)) {
+            return;
+        }
+        mCfgMarkCustom = text;
+        applyMarkConfig();
+    }
+
+    /** 位置切换；点任意一项即视为要用前后缀并顺手打开总开关。 */
+    private void selectMarkPosition(int position) {
+        mCfgMarkCustom = readMarkCustomInput();
+        if (mCfgMarkPosition == position && mCfgMarkOn) {
+            syncMarkCard();
+            return;
+        }
+        mCfgMarkPosition = position;
+        mCfgMarkOn = true;
+        applyMarkConfig();
+    }
+
+    /** 字号切换。 */
+    private void selectMarkSize(int size) {
+        mCfgMarkCustom = readMarkCustomInput();
+        if (mCfgMarkSize == size && mCfgMarkOn) {
+            syncMarkCard();
+            return;
+        }
+        mCfgMarkSize = size;
+        mCfgMarkOn = true;
+        applyMarkConfig();
+    }
+
+    /** 页签即开关：点内容选项就等于要用前后缀，选中并顺手打开总开关（重复点不重复写盘）。 */
     private void selectMarkMode(int mode) {
+        mCfgMarkCustom = readMarkCustomInput();
         if (mCfgMarkMode == mode && mCfgMarkOn) {
             syncMarkCard();
             return;
@@ -3058,24 +3333,38 @@ public final class ModuleSettingsActivity extends Activity {
         applyMarkConfig();
     }
 
-    /** 把后缀的开关 / 模式 / 7 档文案推给模块（模块拿不到本应用的资源）。 */
+    /** 把前后缀的开关 / 内容 / 位置 / 字号 / 文案推给模块（模块拿不到本应用的资源）。 */
     private void applyMarkConfig() {
         final String periods = markPeriodsCsv();
+        final String custom = readMarkCustomInput();
+        mCfgMarkCustom = custom;
         Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_MARK)
                 .putExtra(ClockSecondsConfig.EXTRA_ENABLED, mCfgMarkOn ? 1 : 0)
                 .putExtra(ClockSecondsConfig.EXTRA_MODE, mCfgMarkMode)
+                .putExtra(ClockSecondsConfig.EXTRA_MARK_POSITION, mCfgMarkPosition)
+                .putExtra(ClockSecondsConfig.EXTRA_MARK_SIZE, mCfgMarkSize)
+                .putExtra(ClockSecondsConfig.EXTRA_MARK_COLOR, mCfgMarkColor ? 1 : 0)
+                .putExtra(ClockSecondsConfig.EXTRA_MARK_TEXT, custom)
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_PERIODS, periods);
         applyConfig(ClockSecondsConfig.MARK_ENABLED_KEY, mCfgMarkOn ? 1 : 0, intent, ok -> {
             if (!ok) {
                 toastWriteFailed();
             }
-            // 模式与文案不是整数键：有 WRITE_SECURE_SETTINGS 时直写（失败无所谓，
+            // 其余键不是整数总开关：有 WRITE_SECURE_SETTINGS 时直写（失败无所谓，
             // 模块已经按广播 extras 生效；下次开界面由模块自己回写）。
             try {
                 Settings.Secure.putInt(getContentResolver(),
                         ClockSecondsConfig.MARK_MODE_KEY, mCfgMarkMode);
+                Settings.Secure.putInt(getContentResolver(),
+                        ClockSecondsConfig.MARK_POSITION_KEY, mCfgMarkPosition);
+                Settings.Secure.putInt(getContentResolver(),
+                        ClockSecondsConfig.MARK_SIZE_KEY, mCfgMarkSize);
+                Settings.Secure.putInt(getContentResolver(),
+                        ClockSecondsConfig.MARK_COLOR_KEY, mCfgMarkColor ? 1 : 0);
                 Settings.Secure.putString(getContentResolver(),
                         ClockSecondsConfig.MARK_PERIODS_KEY, periods);
+                Settings.Secure.putString(getContentResolver(),
+                        ClockSecondsConfig.MARK_CUSTOM_KEY, custom);
             } catch (Throwable ignored) {
             }
             syncMarkCard();
@@ -3087,7 +3376,7 @@ public final class ModuleSettingsActivity extends Activity {
         return getString(R.string.settings_mark_periods).trim();
     }
 
-    /** 刷新「时间后缀」卡片：开关状态 + 摘要文案，并让预览立刻跟着变。 */
+    /** 刷新「时间前后缀」卡片：开关、四选一、位置、字号、自定义输入与摘要，并让预览立刻跟着变。 */
     private void syncMarkCard() {
         if (mMarkSwitch != null) {
             mMarkSyncing = true;
@@ -3095,19 +3384,86 @@ public final class ModuleSettingsActivity extends Activity {
             mMarkSyncing = false;
         }
         if (mMarkTabsView != null) {
-            // 开关关着时整条页签压暗，但仍保留选中态供记忆；点页签即重新打开。
-            mMarkTabsView.setAlpha(mCfgMarkOn ? 1f : 0.45f);
+            // 开关关着时整组控件压暗，但仍保留选中态供记忆；点任意选项即重新打开。
+            float alpha = mCfgMarkOn ? 1f : 0.45f;
+            mMarkTabsView.setAlpha(alpha);
+            if (mMarkPositionTrack != null) {
+                mMarkPositionTrack.setAlpha(alpha);
+            }
+            if (mMarkSizeTrack != null) {
+                mMarkSizeTrack.setAlpha(alpha);
+            }
+            if (mMarkColorSwitch != null) {
+                mMarkSyncing = true;
+                mMarkColorSwitch.setChecked(mCfgMarkColor);
+                mMarkSyncing = false;
+                mMarkColorSwitch.setAlpha(alpha);
+            }
             styleTab(mMarkTabPeriod, mCfgMarkMode == ClockSecondsConfig.MARK_MODE_PERIOD);
             styleTab(mMarkTabWeekday, mCfgMarkMode == ClockSecondsConfig.MARK_MODE_WEEKDAY);
+            styleTab(mMarkTabDate, mCfgMarkMode == ClockSecondsConfig.MARK_MODE_DATE);
+            styleTab(mMarkTabCustom, mCfgMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM);
+            styleTab(mMarkPosBefore, mCfgMarkPosition == ClockSecondsConfig.MARK_POSITION_BEFORE);
+            styleTab(mMarkPosAfter, mCfgMarkPosition == ClockSecondsConfig.MARK_POSITION_AFTER);
+            styleTab(mMarkSizeNormal, mCfgMarkSize == ClockSecondsConfig.MARK_SIZE_NORMAL);
+            styleTab(mMarkSizeSmall, mCfgMarkSize == ClockSecondsConfig.MARK_SIZE_SMALL);
         }
-        if (mMarkSummary != null) {
-            mMarkSummary.setText(!mCfgMarkOn
-                    ? getString(R.string.settings_mark_summary_off)
-                    : getString(mCfgMarkMode == ClockSecondsConfig.MARK_MODE_WEEKDAY
-                            ? R.string.settings_mark_summary_weekday
-                            : R.string.settings_mark_summary_period));
+        if (mMarkCustomRow != null) {
+            boolean show = mCfgMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM;
+            mMarkCustomRow.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (!show && mMarkCustomInput != null && mMarkCustomInput.hasFocus()) {
+                mMarkCustomInput.clearFocus();
+                mMarkCustomInput.setCursorVisible(false);
+                hideMarkKeyboard();
+            }
+            if (show && mMarkCustomInput != null && !mMarkCustomInput.hasFocus()
+                    && !readMarkCustomInput().equals(mCfgMarkCustom)) {
+                mMarkCustomSyncing = true;
+                mMarkCustomInput.setText(mCfgMarkCustom);
+                mMarkCustomSyncing = false;
+            }
         }
+        updateMarkSummary();
         updatePreview();
+    }
+
+    /** 摘要：内容 · 位置 · 字号；自定义为空时明确提示不会显示。 */
+    private void updateMarkSummary() {
+        if (mMarkSummary == null) {
+            return;
+        }
+        if (!mCfgMarkOn) {
+            mMarkSummary.setText(R.string.settings_mark_summary_off);
+            return;
+        }
+        if (mCfgMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM
+                && (mCfgMarkCustom == null || mCfgMarkCustom.isEmpty())) {
+            mMarkSummary.setText(R.string.settings_mark_custom_empty);
+            return;
+        }
+        int modeRes;
+        switch (mCfgMarkMode) {
+            case ClockSecondsConfig.MARK_MODE_WEEKDAY:
+                modeRes = R.string.settings_mark_mode_weekday;
+                break;
+            case ClockSecondsConfig.MARK_MODE_DATE:
+                modeRes = R.string.settings_mark_mode_date;
+                break;
+            case ClockSecondsConfig.MARK_MODE_CUSTOM:
+                modeRes = R.string.settings_mark_mode_custom;
+                break;
+            default:
+                modeRes = R.string.settings_mark_mode_period;
+                break;
+        }
+        mMarkSummary.setText(getString(R.string.settings_mark_summary_format,
+                getString(modeRes),
+                getString(mCfgMarkPosition == ClockSecondsConfig.MARK_POSITION_BEFORE
+                        ? R.string.settings_mark_position_before
+                        : R.string.settings_mark_position_after),
+                getString(mCfgMarkSize == ClockSecondsConfig.MARK_SIZE_NORMAL
+                        ? R.string.settings_mark_size_normal
+                        : R.string.settings_mark_size_small)));
     }
 
         // 数字颜色：预览卡展开取色 / 六位分别上色
