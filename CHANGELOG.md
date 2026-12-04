@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc583] 1.6.3-clock-font-scale
+
+### 修复
+- 修复五个桌面组件的时间文字偏大（约大 18%）、与状态栏和其它组件字号不一致：根因是 vc582 的 `WidgetTextClock.apply` 接收 sp 语义的字号却用 `COMPLEX_UNIT_PX` 写入，同时调用方把设计像素先乘了 density，等于绕开了系统的字体缩放。努比亚 NX741J 的 `fontScale=0.85`、`density=3.25`，因此文字按 100% 字号渲染、比设计稿大 17.8%。
+- `WidgetTextClock.apply` 改用 `COMPLEX_UNIT_SP`，字号由系统按当前字体缩放系数换算；新增 `WidgetTextClock.pxToSp()` 纯函数，供原本以设计像素计算的绿意天气时钟与秋树时钟换算后传入。桌面数字时钟、天气时钟、海岸票直接改传 sp 语义值。
+- 不改变任何行为：时间仍由桌面 TextClock 自走、颜色与对比度校正逻辑不变、省电策略不变。
+- 单测：WidgetWideSlotTest 新增 2 项护栏（density=1 时 px→sp 恒等、非法密度回退；NX741J 实测 3.25 密度的换算值）。
+- 验证：四包 vc583/1.6.3-clock-font-scale 正式签名 2850e82a… 门禁全绿（四变体单测、i18n 232 键）；dist/vc583 四个版本化 APK 与构建产物逐字节一致。只本地提交，不推送、不 tag、不发 Release。
+
 ## [vc582] 1.6.2-launcher-clock
 
 ### 优化

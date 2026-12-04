@@ -129,6 +129,23 @@ public class WidgetWideSlotTest {
         assertEquals("h:mm:ss a", WidgetTextClock.FORMAT_12);
     }
 
+    /** vc583: px→sp 换算，density=1 时恒等；非法密度回退 1x。 */
+    @Test
+    public void pxToSp_isIdentityAtDensityOne() {
+        assertEquals(32f, WidgetTextClock.pxToSp(32f, 1f), 0.001f);
+        assertEquals(104f, WidgetTextClock.pxToSp(104f, 1f), 0.001f);
+        assertEquals(32f, WidgetTextClock.pxToSp(32f, 0f), 0.001f);
+        assertEquals(32f, WidgetTextClock.pxToSp(32f, -1f), 0.001f);
+        assertEquals(32f, WidgetTextClock.pxToSp(32f, Float.NaN), 0.001f);
+    }
+
+    /** vc583: NX741J 实测 density=3.25；换算后交给系统按 fontScale=0.85 缩放。 */
+    @Test
+    public void pxToSp_dividesByRealDensity() {
+        assertEquals(104f / 3.25f, WidgetTextClock.pxToSp(104f, 3.25f), 0.001f);
+        assertEquals(26f, WidgetTextClock.pxToSp(26f * 3.25f, 3.25f), 0.001f);
+    }
+
     /** vc579 左内衬：8dp × 密度；异常密度回退 1x；永不为负。 */
     @Test
     public void leftInsetPx_scalesWithDensityAndNeverNegative() {

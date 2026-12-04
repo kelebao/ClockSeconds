@@ -278,7 +278,7 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
         String hms = forcedHms == null
                 ? new SimpleDateFormat("HH:mm:ss", Locale.US).format(d) : forcedHms;
-        WidgetTextClock.apply(v, R.id.coast_clock, 104f * sy * density,
+        WidgetTextClock.apply(v, R.id.coast_clock, 104f * sy,
                 WidgetTextClock.solidColor(context, 0xFFF7E7B5));
         place(v, R.id.coast_clock, 37f * sx, 70f * sy, density);
 

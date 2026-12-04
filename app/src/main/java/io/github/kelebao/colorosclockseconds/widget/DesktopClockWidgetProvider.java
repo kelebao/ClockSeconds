@@ -538,8 +538,7 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         float digitSp = digitTextSize(scale) * boost;
         Look look = buildLook(context);
         WidgetBox box = widgetBox(scale);
-        WidgetTextClock.apply(views, R.id.widget_text_clock,
-                digitSp * context.getResources().getDisplayMetrics().density,
+        WidgetTextClock.apply(views, R.id.widget_text_clock, digitSp,
                 WidgetTextClock.solidColor(context, 0xFF1B1B2A));
         for (int i = 0; i < DIGIT_FLIPS.length; i++) views.setViewVisibility(DIGIT_FLIPS[i], View.GONE);
         views.setViewVisibility(R.id.widget_colon1, View.GONE);

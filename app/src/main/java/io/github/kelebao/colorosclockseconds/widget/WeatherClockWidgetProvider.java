@@ -569,8 +569,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         views.setViewPadding(R.id.widget_weather_content, base, base, base, base);
         views.setImageViewBitmap(R.id.widget_weather_card,
                 cardBitmap(context, widthDp, heightDp));
-        // vc582: 时间改由桌面 TextClock 自走；字号仍沿用槽位缩放口径。
-        WidgetTextClock.apply(views, R.id.widget_weather_time, 26f * scale * density * vBoost,
+        // vc583: 时间仍由桌面 TextClock 自走；字号按 sp 传入，由系统应用 fontScale。
+        WidgetTextClock.apply(views, R.id.widget_weather_time, 26f * scale * vBoost,
                 WidgetTextClock.solidColor(context, CARD_REF_COLOR));
         return scale;
     }

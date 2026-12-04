@@ -201,11 +201,13 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         views.setViewPadding(R.id.tree_hour,
                 Math.round(px + (48f + HOUR_GAP_X) * s),
                 Math.round(py + DIAL_CY * s - hourSize * 0.62f), 0, 0);
-        WidgetTextClock.apply(views, R.id.tree_hour, hourSize, WHITE);
+        WidgetTextClock.apply(views, R.id.tree_hour,
+                WidgetTextClock.pxToSp(hourSize, density), WHITE);
         views.setViewPadding(R.id.tree_minute,
                 Math.round(px + (readX - 70f) * s),
                 Math.round(py + DIAL_CY * s - minuteSize * 0.62f), 0, 0);
-        WidgetTextClock.apply(views, R.id.tree_minute, minuteSize, WHITE);
+        WidgetTextClock.apply(views, R.id.tree_minute,
+                WidgetTextClock.pxToSp(minuteSize, density), WHITE);
         int side = Math.max(24, Math.round(OUTER_R * 2f * s));
         Bitmap[] hands = secondHandFrames(side);
         for (int i = 0; i < 60; i++) {

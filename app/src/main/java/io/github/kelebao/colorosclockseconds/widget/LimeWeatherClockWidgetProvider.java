@@ -519,7 +519,8 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         float size = WidgetTextClock.fitSize(context, 420f, "00:00:00", 1740f * s);
         views.setViewPadding(R.id.lime_time,
                 f[2] + Math.round(140f * kx * s), f[3] + Math.round(300f * s), 0, 0);
-        WidgetTextClock.apply(views, R.id.lime_time, size * s, DARK);
+        WidgetTextClock.apply(views, R.id.lime_time,
+                WidgetTextClock.pxToSp(size * s, density), DARK);
     }
 
     /** 每次交付前从缓存复制：静态层命中缓存，仅时间文字重画（与海岸票同机制）。 */

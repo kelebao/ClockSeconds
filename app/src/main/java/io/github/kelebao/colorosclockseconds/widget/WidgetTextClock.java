@@ -14,12 +14,19 @@ public final class WidgetTextClock {
     public static final String FORMAT_24 = "HH:mm:ss";
     public static final String FORMAT_12 = "h:mm:ss a";
 
-    public static void apply(RemoteViews views, int id, float sizePx, int color) {
+    /** vc583: sizeSp 必须是 sp；px 场景请先走 {@link #pxToSp(float, float)}。 */
+    public static void apply(RemoteViews views, int id, float sizeSp, int color) {
         if (views == null) return;
         views.setCharSequence(id, "setFormat24Hour", FORMAT_24);
         views.setCharSequence(id, "setFormat12Hour", FORMAT_12);
         views.setTextColor(id, color);
-        views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_PX, Math.max(6f, sizePx));
+        views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, Math.max(6f, sizeSp));
+    }
+
+    /** vc583: 设计像素转 sp，fontScale=1 时尺寸不变，0.85 时自然缩到 85%。 */
+    public static float pxToSp(float px, float density) {
+        float d = density > 0f && Float.isFinite(density) ? density : 1f;
+        return px / d;
     }
 
     /** 取整串时间的一种纯色：单色配置取主色，渐变取中点，再按卡片底色做对比度校正。 */
