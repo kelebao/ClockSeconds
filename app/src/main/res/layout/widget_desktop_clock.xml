@@ -37,7 +37,21 @@
         android:gravity="center"
         android:orientation="horizontal">
 
+        <TextClock
+            android:id="@+id/widget_text_clock"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:format12Hour="h:mm:ss a"
+            android:format24Hour="HH:mm:ss"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:singleLine="true"
+            android:textColor="#FFFFFF"
+            android:textSize="32sp"
+            android:textStyle="bold" />
+
         <ViewFlipper
+            android:visibility="gone"
             android:id="@+id/widget_h0_flip"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
@@ -49,6 +63,7 @@
             <ImageView android:id="@+id/widget_h0_b" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
         </ViewFlipper>
         <ViewFlipper
+            android:visibility="gone"
             android:id="@+id/widget_h1_flip"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
@@ -60,9 +75,10 @@
             <ImageView android:id="@+id/widget_h1_b" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
         </ViewFlipper>
 
-        <ImageView android:id="@+id/widget_colon1" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+        <ImageView android:visibility="gone" android:id="@+id/widget_colon1" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
 
         <ViewFlipper
+            android:visibility="gone"
             android:id="@+id/widget_m0_flip"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
@@ -74,6 +90,7 @@
             <ImageView android:id="@+id/widget_m0_b" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
         </ViewFlipper>
         <ViewFlipper
+            android:visibility="gone"
             android:id="@+id/widget_m1_flip"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
@@ -85,9 +102,10 @@
             <ImageView android:id="@+id/widget_m1_b" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
         </ViewFlipper>
 
-        <ImageView android:id="@+id/widget_colon2" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
+        <ImageView android:visibility="gone" android:id="@+id/widget_colon2" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
 
         <ViewFlipper
+            android:visibility="gone"
             android:id="@+id/widget_s0_flip"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
@@ -99,6 +117,7 @@
             <ImageView android:id="@+id/widget_s0_b" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="center" android:contentDescription="@null" />
         </ViewFlipper>
         <ViewFlipper
+            android:visibility="gone"
             android:id="@+id/widget_s1_flip"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"

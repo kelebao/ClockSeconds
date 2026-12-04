@@ -278,43 +278,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
      * 所以天气组件也改成同一条路径，保证与状态栏同秒。
      */
     public static void refreshTime(Context context) {
-        if (context == null) return;
-        long now = System.currentTimeMillis();
-        // 前台服务和 1 秒闹钟可能同时触发；同一秒内只提交一次，避免双倍绘制耗电。
-        if (now - sLastFullRefreshAt < 700L) return;
-        AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        if (manager == null) return;
-        int[] all = ids(context);
-        if (all.length == 0) return;
-        float density = context.getResources().getDisplayMetrics().density;
-        DesktopClockWidgetProvider.Look look = DesktopClockWidgetProvider.buildLook(context);
-        String hms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(now));
-        Map<String, Bitmap> timeBitmaps = new HashMap<>();
-        for (int id : all) {
-            try {
-                int[] size = sizeDp(manager, id, null);
-                wlog("SIC-WIDGET-SIZE fast id=" + id + " dp=" + size[0] + "x" + size[1]);
-                float scale = WidgetScaling.uniform(size[0], size[1], DESIGN_W, DESIGN_H);
-                float vBoost = verticalBoost(size[0], size[1]);
-                // vc578: fast tick 与完整 buildViews 同一套扁格子字号系数。
-                float wideF = WidgetWideSlot.spreadTextFactor(
-                        WidgetWideSlot.wideFactor(size[0], size[1], DESIGN_W, DESIGN_H));
-                String key = "v578|" + size[0] + "x" + size[1] + "|b" + Math.round(vBoost * 100f)
-                        + "|w" + Math.round(wideF * 100f);
-                Bitmap timeBitmap = timeBitmaps.get(key);
-                if (timeBitmap == null) {
-                    int innerWpx = Math.max(120,
-                            WidgetScaling.px((DESIGN_W - 34f) * scale, density));
-                    float timeSize = 26f * scale * density * vBoost * wideF;
-                    timeBitmap = textBitmap(context, hms, timeSize, look, innerWpx);
-                    timeBitmaps.put(key, timeBitmap);
-                }
-                putViews(manager, id, buildViews(context, size[0], size[1], timeBitmap), "fast");
-            } catch (Throwable ignored) {
-                // 单个组件渲染失败不能拖垮其余组件；下一次 tick 或定时刷新会重试。
-            }
-        }
-        sLastFullRefreshAt = now;
+        // vc582: 时间由桌面 TextClock 自走，不再每秒重绘位图。
+        return;
     }
 
     // ---------------- 闹钟：15 分钟看门狗 + 天气 RTC 60 分钟 ----------------
@@ -351,23 +316,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
     }
 
     private static void scheduleFastTick(Context context) {
-        if (!screenOn(context)) {
-            cancelFastTick(context);
-            return;
-        }
-        if (ids(context).length == 0) return;
-        AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (alarms == null) return;
-        long at = System.currentTimeMillis() + 1000L;
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarms.canScheduleExactAlarms()) {
-                alarms.set(AlarmManager.RTC, at, fastTickPending(context));
-            } else {
-                alarms.setExact(AlarmManager.RTC, at, fastTickPending(context));
-            }
-        } catch (SecurityException ignored) {
-            alarms.set(AlarmManager.RTC, at, fastTickPending(context));
-        }
+        // vc582: 桌面 TextClock 自走秒，不再申请 1 秒 AlarmManager 唤醒。
+        cancelFastTick(context);
     }
 
     private static void cancelFastTick(Context context) {
@@ -619,6 +569,9 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         views.setViewPadding(R.id.widget_weather_content, base, base, base, base);
         views.setImageViewBitmap(R.id.widget_weather_card,
                 cardBitmap(context, widthDp, heightDp));
+        // vc582: 时间改由桌面 TextClock 自走；字号仍沿用槽位缩放口径。
+        WidgetTextClock.apply(views, R.id.widget_weather_time, 26f * scale * density * vBoost,
+                WidgetTextClock.solidColor(context, CARD_REF_COLOR));
         return scale;
     }
 
@@ -739,7 +692,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         Bitmap timeBmp = timeBitmapOverride != null ? timeBitmapOverride
                 : textBitmap(context, hms, timeSize, look, innerWpx);
         logBit("time", timeBmp);
-        views.setImageViewBitmap(R.id.widget_weather_time, timeBmp);
+        // vc582: widget_weather_time 已是 TextClock，时间由桌面自走。
         views.setTextViewText(R.id.widget_weather_weekday, weekday);
         if (lunar == null || lunar.isEmpty()) {
             views.setTextViewText(R.id.widget_weather_lunar, "");

@@ -33,7 +33,7 @@ public class WidgetLayoutCompatibilityTest {
     private static final Set<String> ALLOWED = new HashSet<>(Arrays.asList(
             "FrameLayout", "LinearLayout", "RelativeLayout", "GridLayout", "TableLayout",
             "TableRow", "TextView", "ImageView", "ImageButton", "Button", "ProgressBar",
-            "AnalogClock", "Chronometer", "ViewFlipper", "ListView", "GridView", "StackView",
+            "AnalogClock", "Chronometer", "TextClock", "ViewFlipper", "ListView", "GridView", "StackView",
             "AdapterViewFlipper", "Space"));
 
     private static final String LAYOUT_DIR = "src/main/res/layout";

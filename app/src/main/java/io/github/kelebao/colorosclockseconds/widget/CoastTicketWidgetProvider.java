@@ -192,23 +192,8 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
     /** 秒级路径：只重画时间位图，其余位图走缓存；服务与闹钟同秒去重。 */
     public static void refreshTime(Context context) {
-        if (context == null) return;
-        long now = System.currentTimeMillis();
-        if (now - sLastFastRefreshAt < 700L) return;
-        AppWidgetManager m = AppWidgetManager.getInstance(context);
-        if (m == null) return;
-        int[] all = ids(context);
-        if (all.length == 0) return;
-        String hms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(now));
-        for (int id : all) {
-            try {
-                int[] wh = sizeDp(m, id);
-                m.updateAppWidget(id, buildViews(context, wh[0], wh[1], hms));
-            } catch (Throwable ignored) {
-                // 单个组件失败不影响其余组件；下一次 tick 会重试。
-            }
-        }
-        sLastFastRefreshAt = now;
+        // vc582: 时间由桌面 TextClock 自走，不再每秒重绘位图。
+        return;
     }
 
     public static boolean hasWidgets(Context context) {
@@ -293,9 +278,8 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
 
         String hms = forcedHms == null
                 ? new SimpleDateFormat("HH:mm:ss", Locale.US).format(d) : forcedHms;
-        Bitmap clock = clockBitmap(context, hms, 104f * sy * density, look, density);
-        v.setImageViewBitmap(R.id.coast_clock, clock);
-        v.setContentDescription(R.id.coast_clock, hms);
+        WidgetTextClock.apply(v, R.id.coast_clock, 104f * sy * density,
+                WidgetTextClock.solidColor(context, 0xFFF7E7B5));
         place(v, R.id.coast_clock, 37f * sx, 70f * sy, density);
 
         String[] placeNames = PlaceNames.fromCache(
@@ -1090,21 +1074,8 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
     }
 
     private static void scheduleFastTick(Context context) {
-        if (!screenOn(context)) { cancelFastTick(context); return; }
-        if (ids(context).length == 0) return;
-        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (am == null) return;
-        long now = System.currentTimeMillis();
-        long at = now + ClockSecondsConfig.delayToNextSecond(now);
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
-                am.set(AlarmManager.RTC, at, fastTickPending(context));
-            } else {
-                am.setExact(AlarmManager.RTC, at, fastTickPending(context));
-            }
-        } catch (Throwable ignored) {
-            try { am.set(AlarmManager.RTC, at, fastTickPending(context)); } catch (Throwable ignored2) {}
-        }
+        // vc582: 桌面 TextClock 自走秒，不再申请 1 秒 AlarmManager 唤醒。
+        cancelFastTick(context);
     }
 
     private static void cancelFastTick(Context context) {

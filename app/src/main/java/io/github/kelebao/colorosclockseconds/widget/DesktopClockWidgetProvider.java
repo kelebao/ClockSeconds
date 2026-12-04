@@ -171,26 +171,9 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    /** 用 AlarmManager 直接唤醒本接收器刷新组件，避免后台启动前台服务被 ROM 限制。 */
+    /** vc582: 桌面 TextClock 自走秒，不再申请 1 秒 AlarmManager 唤醒。 */
     private static void scheduleTick(Context context) {
-        if (!screenOn(context)) {
-            cancelTick(context);
-            scheduleWatchdog(context);
-            return;
-        }
-        AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (alarms == null) return;
-        long now = System.currentTimeMillis();
-        long triggerAt = now + ClockSecondsConfig.delayToNextSecond(now);
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarms.canScheduleExactAlarms()) {
-                alarms.set(AlarmManager.RTC, triggerAt, tickPending(context));
-            } else {
-                alarms.setExact(AlarmManager.RTC, triggerAt, tickPending(context));
-            }
-        } catch (SecurityException ignored) {
-            alarms.set(AlarmManager.RTC, triggerAt, tickPending(context));
-        }
+        cancelTick(context);
     }
 
     private static void cancelTick(Context context) {
@@ -315,25 +298,8 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
 
     /** 由秒刷新服务调用，只更新时间和日期，不重复触发服务调度。 */
     static void refreshTime(Context context) {
-        if (!isEnabled(context)) return;
-        ComponentName cn = new ComponentName(context, DesktopClockWidgetProvider.class);
-        AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        if (manager == null) return;
-        int[] ids = manager.getAppWidgetIds(cn);
-        for (int id : ids) updateOne(context, manager, id);
-        // vc423: heartbeat is diagnostics-only (test build). Formal build skips the per-second
-        // SharedPreferences write entirely — R8 also strips this block.
-        if (io.github.kelebao.colorosclockseconds.BuildConfig.ENABLE_DIAGNOSTICS && ids.length > 0) {
-            SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            long now = System.currentTimeMillis();
-            // vc427: 这里只记“最后一次 tick 时间”，累计次数由服务 beatHeart 维护，
-            // 避免服务被杀后 refreshTime 的旧计数把“服务早已停”伪装成“还在增长”。
-            sp.edit()
-                    .putLong(KEY_LAST_TICK_AT, now)
-                    .putString(KEY_LAST_TICK_HMS,
-                            new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(now)))
-                    .apply();
-        }
+        // vc582: 时间由桌面 TextClock 自走，不再每秒重绘位图。
+        return;
     }
 
     private static void updateOne(Context context, AppWidgetManager manager, int id) {
@@ -572,43 +538,14 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         float digitSp = digitTextSize(scale) * boost;
         Look look = buildLook(context);
         WidgetBox box = widgetBox(scale);
-        Glyphs glyphs = getGlyphs(context, hms, digitSp, look, box);
+        WidgetTextClock.apply(views, R.id.widget_text_clock,
+                digitSp * context.getResources().getDisplayMetrics().density,
+                WidgetTextClock.solidColor(context, 0xFF1B1B2A));
+        for (int i = 0; i < DIGIT_FLIPS.length; i++) views.setViewVisibility(DIGIT_FLIPS[i], View.GONE);
+        views.setViewVisibility(R.id.widget_colon1, View.GONE);
+        views.setViewVisibility(R.id.widget_colon2, View.GONE);
 
-        SharedPreferences state = context.getSharedPreferences("clock_seconds_widget_" + id, Context.MODE_PRIVATE);
-        String last = state.getString(KEY_LAST_HMS, null);
-        String idxs = state.getString(KEY_FLIP_IDXS, "000000");
-        if (idxs == null || idxs.length() != DIGIT_FLIPS.length) idxs = "000000";
-        StringBuilder nextIdxs = new StringBuilder(idxs);
-        if (last == null || last.length() != 6) {
-            for (int i = 0; i < DIGIT_FLIPS.length; i++) {
-                views.setImageViewBitmap(DIGIT_CHILDREN[i][0], glyphs.digits[i]);
-                views.setImageViewBitmap(DIGIT_CHILDREN[i][1], glyphs.digits[i]);
-                views.setDisplayedChild(DIGIT_FLIPS[i], 0);
-                nextIdxs.setCharAt(i, '0');
-            }
-        } else {
-            for (int i = 0; i < DIGIT_FLIPS.length; i++) {
-                int own = idxs.charAt(i) == '1' ? 1 : 0;
-                boolean changed = hms.charAt(i) != last.charAt(i);
-                if (changed) {
-                    int next = 1 - own;
-                    // 当前显示的子 View 保留上一帧的旧字形，翻转动画自然从旧数字滚到新数字；
-                    // 只给隐藏的子 View 装新字形，其余位完全不碰 setDisplayedChild。
-                    views.setImageViewBitmap(DIGIT_CHILDREN[i][next], glyphs.digits[i]);
-                    views.setDisplayedChild(DIGIT_FLIPS[i], next);
-                    own = next;
-                } else {
-                    // 未变化的位：两个子 View 都刷新为当前字形（配置改色时立即生效），但不翻页。
-                    views.setImageViewBitmap(DIGIT_CHILDREN[i][0], glyphs.digits[i]);
-                    views.setImageViewBitmap(DIGIT_CHILDREN[i][1], glyphs.digits[i]);
-                }
-                nextIdxs.setCharAt(i, (char) ('0' + own));
-            }
-        }
-        for (int c = 0; c < 2; c++) {
-            views.setImageViewBitmap(c == 0 ? R.id.widget_colon1 : R.id.widget_colon2, glyphs.colons[c]);
-        }
-        state.edit().putString(KEY_LAST_HMS, hms).putString(KEY_FLIP_IDXS, nextIdxs.toString()).apply();
+        // vc582: 旧翻牌逐位位图路径停用；TextClock 自己走秒，App 只更新日期。
         String dateText = new SimpleDateFormat("M月d日 EEEE", Locale.getDefault()).format(new Date(now));
         views.setImageViewBitmap(R.id.widget_date,
                 getDateBitmap(context, dateText, look, box.availablePx, scale));

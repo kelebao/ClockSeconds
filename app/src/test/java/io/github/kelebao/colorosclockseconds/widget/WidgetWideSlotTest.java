@@ -122,6 +122,13 @@ public class WidgetWideSlotTest {
         assertTrue(WidgetScaling.correctedHeight(1000, 100) > 100);
     }
 
+    /** vc582: TextClock 时间格式锁定 24/12 小时口径。 */
+    @Test
+    public void launcherClock_formatsStable() {
+        assertEquals("HH:mm:ss", WidgetTextClock.FORMAT_24);
+        assertEquals("h:mm:ss a", WidgetTextClock.FORMAT_12);
+    }
+
     /** vc579 左内衬：8dp × 密度；异常密度回退 1x；永不为负。 */
     @Test
     public void leftInsetPx_scalesWithDensityAndNeverNegative() {

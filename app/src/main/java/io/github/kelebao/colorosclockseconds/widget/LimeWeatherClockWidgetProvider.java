@@ -169,28 +169,8 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
 
     /** 秒级路径：静态层走缓存，仅复制并重画时间文字；同秒去重。 */
     public static void refreshTime(Context context) {
-        if (context == null) return;
-        long now = System.currentTimeMillis();
-        if (now - sLastFastRefreshAt < 700L) return;
-        AppWidgetManager m = AppWidgetManager.getInstance(context);
-        if (m == null) return;
-        int[] all = ids(context);
-        if (all.length == 0) return;
-        String hms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(now));
-        for (int id : all) {
-            try {
-                int[] size = sizeDp(m, id, null);
-                float density = Math.max(1f, context.getResources().getDisplayMetrics().density);
-                int w = Math.max(16, Math.round(size[0] * density));
-                int h = Math.max(16, Math.round(size[1] * density));
-                RemoteViews views = buildViews(context, w, h);
-                views.setImageViewBitmap(R.id.lime_art, render(context, w, h, hms));
-                m.updateAppWidget(id, views);
-            } catch (Throwable ignored) {
-                // 单个组件失败不影响其余组件；下一次 tick 会重试。
-            }
-        }
-        sLastFastRefreshAt = now;
+        // vc582: 时间由桌面 TextClock 自走，不再每秒重绘位图。
+        return;
     }
 
     private static void updateOne(Context context, AppWidgetManager manager, int id, Bundle options) {
@@ -201,6 +181,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         int h = Math.max(16, Math.round(size[1] * density));
         RemoteViews views = buildViews(context, w, h);
         views.setImageViewBitmap(R.id.lime_art, render(context, w, h, null));
+        applyTextClock(context, views, w, h);
         manager.updateAppWidget(id, views);
     }
 
@@ -210,6 +191,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         int h = Math.max(16, Math.round(heightDp * density));
         RemoteViews views = buildViews(context, w, h);
         views.setImageViewBitmap(R.id.lime_art, render(context, w, h, null));
+        applyTextClock(context, views, w, h);
         return views;
     }
 
@@ -283,21 +265,8 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
     }
 
     private static void scheduleFastTick(Context context) {
-        if (!screenOn(context)) { cancelFastTick(context); return; }
-        if (ids(context).length == 0) return;
-        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (am == null) return;
-        long now = System.currentTimeMillis();
-        long at = now + io.github.kelebao.colorosclockseconds.ClockSecondsConfig.delayToNextSecond(now);
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
-                am.set(AlarmManager.RTC, at, fastTickPending(context));
-            } else {
-                am.setExact(AlarmManager.RTC, at, fastTickPending(context));
-            }
-        } catch (Throwable ignored) {
-            try { am.set(AlarmManager.RTC, at, fastTickPending(context)); } catch (Throwable ignored2) {}
-        }
+        // vc582: 桌面 TextClock 自走秒，不再申请 1 秒 AlarmManager 唤醒。
+        cancelFastTick(context);
     }
 
     private static void cancelFastTick(Context context) {
@@ -540,6 +509,19 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         return out;
     }
 
+    /** vc582: 时间交给桌面 TextClock；静态层不再画时间。 */
+    private static void applyTextClock(Context context, RemoteViews views, int w, int h) {
+        float density = Math.max(1f, context.getResources().getDisplayMetrics().density);
+        int[] f = frame(w, h);
+        float s = WidgetScaling.uniform(w, h, W, H);
+        float kx = WidgetWideSlot.isWideSlot(w, h, W, H)
+                ? WidgetWideSlot.spreadFactor(WidgetWideSlot.wideFactor(w, h, W, H)) : 1f;
+        float size = WidgetTextClock.fitSize(context, 420f, "00:00:00", 1740f * s);
+        views.setViewPadding(R.id.lime_time,
+                f[2] + Math.round(140f * kx * s), f[3] + Math.round(300f * s), 0, 0);
+        WidgetTextClock.apply(views, R.id.lime_time, size * s, DARK);
+    }
+
     /** 每次交付前从缓存复制：静态层命中缓存，仅时间文字重画（与海岸票同机制）。 */
     private static Bitmap render(Context context, int w, int h, String forcedHms) {
         JSONObject cache = WeatherFetcher.cache(context);
@@ -555,18 +537,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         c.save();
         c.translate(f[2], f[3]);
         c.scale(s, s);
-        Date now = new Date();
-        String hms = forcedHms == null
-                ? new SimpleDateFormat("HH:mm:ss", Locale.US).format(now) : forcedHms;
-        // v517: 用固定基准 "00:00:00" 等比缩小字号；不再只压横向。
-        // 同时抵消 sx/sy 不一致造成的纵向拉伸，保证字形宽高比例自然且位置稳定。
-        TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        tp.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        tp.setTextSize(420);
-        float timeWidth = tp.measureText("00:00:00"); // vc560: 基准宽度随字体实测，见下
-        float timeScale = WidgetTextFit.shrinkFactor(timeWidth, 1740f, WidgetTextFit.MIN_FACTOR);
-        float timeSize = 420f * timeScale;
-        text(c, hms, 140 * kx, 500, timeSize, DARK, true, Paint.Align.LEFT);
+        // vc582: 时间由 TextClock 绘制，静态层不再画时间。
         c.restore();
         out.setHasAlpha(true);
         return out;

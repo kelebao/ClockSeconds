@@ -73,13 +73,8 @@ public class DesktopClockWidgetService extends Service {
                 return;
             }
             beatHeart();
-            if (simpleActive) DesktopClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
-            if (weatherActive) WeatherClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
-            if (coastActive) CoastTicketWidgetProvider.refreshTime(DesktopClockWidgetService.this);
-            if (limeActive) LimeWeatherClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
-            if (treeActive) AutumnTreeClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
-            handler.postDelayed(this,
-                    ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis()));
+            // vc582: 时间层交给桌面 TextClock/秒针动画，服务不再每秒推位图；只做低频存活与数据兜底。
+            handler.postDelayed(this, 60_000L);
         }
     };
 
@@ -125,8 +120,7 @@ public class DesktopClockWidgetService extends Service {
         } catch (Throwable ignored) {
         }
         beatHeart();
-        handler.postDelayed(ticker,
-                ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis()));
+        handler.postDelayed(ticker, 60_000L);
     }
 
     @Override

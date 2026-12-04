@@ -3,7 +3,9 @@
     android:id="@+id/lime_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/lime_widget_bg">
+    android:background="@drawable/lime_widget_bg"
+    android:clipChildren="false"
+    android:clipToPadding="false">
 
     <ImageView
         android:id="@+id/lime_art"
@@ -11,4 +13,17 @@
         android:layout_height="match_parent"
         android:scaleType="fitXY"
         android:contentDescription="@null" />
+
+    <TextClock
+        android:id="@+id/lime_time"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:format12Hour="h:mm:ss a"
+        android:format24Hour="HH:mm:ss"
+        android:includeFontPadding="false"
+        android:singleLine="true"
+        android:textColor="#263526"
+        android:textSize="32sp"
+        android:textStyle="bold" />
 </FrameLayout>

@@ -150,28 +150,9 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    /** 秒级路径：静态背景命中缓存，只重画刻度圈与数字时间；同秒去重。 */
+    /** vc582: 时间由桌面 TextClock 自走，不再每秒重绘。 */
     public static void refreshTime(Context context) {
-        if (context == null) return;
-        long now = System.currentTimeMillis();
-        if (now - sLastFastRefreshAt < 700L) return;
-        AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        if (manager == null) return;
-        int[] all = ids(context);
-        if (all.length == 0) return;
-        for (int id : all) {
-            try {
-                int[] size = sizeDp(manager, id, null);
-                float density = Math.max(1f, context.getResources().getDisplayMetrics().density);
-                int w = Math.max(16, Math.round(size[0] * density));
-                int h = Math.max(16, Math.round(size[1] * density));
-                RemoteViews views = buildViews(context, w, h);
-                views.setImageViewBitmap(R.id.tree_art, render(context, w, h, now));
-                manager.updateAppWidget(id, views);
-            } catch (Throwable ignored) {
-            }
-        }
-        sLastFastRefreshAt = now;
+        return;
     }
 
     public static RemoteViews buildPreviewViews(Context context, int widthDp, int heightDp) {
@@ -180,6 +161,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         int h = Math.max(16, Math.round(heightDp * density));
         RemoteViews views = buildViews(context, w, h);
         views.setImageViewBitmap(R.id.tree_art, render(context, w, h, System.currentTimeMillis()));
+        applyLauncherTime(context, views, w, h, System.currentTimeMillis());
         return views;
     }
 
@@ -192,6 +174,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         int h = Math.max(16, Math.round(size[1] * density));
         RemoteViews views = buildViews(context, w, h);
         views.setImageViewBitmap(R.id.tree_art, render(context, w, h, System.currentTimeMillis()));
+        applyLauncherTime(context, views, w, h, System.currentTimeMillis());
         manager.updateAppWidget(id, views);
     }
 
@@ -204,6 +187,67 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         int py = WidgetScaling.centerOffsetPx(h, H, s, 1f);
         return new int[]{cw, ch, px, py};
     }
+
+    /** vc582: 分钟盘每分钟一圈，秒针用桌面自带 60 帧动画；数字时间交给 TextClock。 */
+    private static void applyLauncherTime(Context context, RemoteViews views, int w, int h, long now) {
+        float density = Math.max(1f, context.getResources().getDisplayMetrics().density);
+        int[] f = frame(w, h);
+        float s = WidgetScaling.uniform(w, h, W, H);
+        float px = f[2], py = f[3];
+        if (WidgetWideSlot.isWideSlot(w, h, W, H)) px = WidgetWideSlot.leftInsetPx(density);
+        float hourSize = WidgetTextClock.fitSize(context, 240f, "00", 700f) * s;
+        float minuteSize = WidgetTextClock.fitSize(context, 140f, "00", 300f) * s;
+        int readX = Math.round(DIAL_CX + INNER_R * (float) Math.cos(Math.toRadians(DIAL_INNER_READ_ANGLE)));
+        views.setViewPadding(R.id.tree_hour,
+                Math.round(px + (48f + HOUR_GAP_X) * s),
+                Math.round(py + DIAL_CY * s - hourSize * 0.62f), 0, 0);
+        WidgetTextClock.apply(views, R.id.tree_hour, hourSize, WHITE);
+        views.setViewPadding(R.id.tree_minute,
+                Math.round(px + (readX - 70f) * s),
+                Math.round(py + DIAL_CY * s - minuteSize * 0.62f), 0, 0);
+        WidgetTextClock.apply(views, R.id.tree_minute, minuteSize, WHITE);
+        int side = Math.max(24, Math.round(OUTER_R * 2f * s));
+        Bitmap[] hands = secondHandFrames(side);
+        for (int i = 0; i < 60; i++) {
+            views.setImageViewBitmap(secondHandId(i, context), Bitmap.createBitmap(hands[i]));
+        }
+        views.setViewPadding(R.id.tree_second_flip,
+                Math.round(px + (DIAL_CX - OUTER_R) * s),
+                Math.round(py + (DIAL_CY - OUTER_R) * s), 0, 0);
+        views.setInt(R.id.tree_second_flip, "setFlipInterval", 1000);
+        views.setBoolean(R.id.tree_second_flip, "startFlipping", true);
+        views.setDisplayedChild(R.id.tree_second_flip,
+                Integer.parseInt(new java.text.SimpleDateFormat("ss", Locale.US).format(new Date(now))));
+    }
+
+    private static int secondHandId(int second, Context context) {
+        return context.getResources().getIdentifier("tree_sec_" + second, "id", context.getPackageName());
+    }
+
+    private static Bitmap[] secondHandFrames(int side) {
+        synchronized (AutumnTreeClockWidgetProvider.class) {
+            if (sSecondHandSide == side && sSecondHandFrames != null) return sSecondHandFrames;
+            Bitmap[] out = new Bitmap[60];
+            Paint p = paint(READ_GOLD);
+            p.setStrokeWidth(Math.max(2f, side / 90f));
+            p.setStrokeCap(Paint.Cap.ROUND);
+            for (int i = 0; i < 60; i++) {
+                Bitmap b = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(b);
+                float cx = side / 2f, cy = side / 2f;
+                double a = Math.toRadians(90f - i * 6f);
+                c.drawLine(cx, cy, cx + (float) Math.cos(a) * side * 0.42f,
+                        cy - (float) Math.sin(a) * side * 0.42f, p);
+                out[i] = b;
+            }
+            sSecondHandSide = side;
+            sSecondHandFrames = out;
+            return out;
+        }
+    }
+
+    private static int sSecondHandSide = -1;
+    private static Bitmap[] sSecondHandFrames;
 
     private static RemoteViews buildViews(Context context, int w, int h) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_autumn_tree_clock);
@@ -251,7 +295,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         applyDesignTransform(c, cw, ch);
         c.translate(-CLOCK_BLOCK_LEFT_X, 0f);
         drawRotatingDial(c, now);
-        drawDigitalTime(c, cal);
+        // vc582: 数字由 TextClock 叠加，静态画布不再画时间。
         c.restore();
         c.restore();
         out.setHasAlpha(true);
@@ -385,7 +429,8 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
      * v534: 刻度盘恢复原坐标 112/646；直线径向刻线沿同心圆排布，分钟读窗对准内圈当前分钟。
      */
     private static void drawRotatingDial(Canvas c, long now) {
-        drawRing(c, AnalogClockAngles.secondScale(now), DIAL_CX, DIAL_CY, OUTER_R,
+        // vc582: 外环改为分钟一圈；秒针由 ViewFlipper 60 帧自走，不再每秒重绘位图。
+        drawRing(c, AnalogClockAngles.minuteScale(now), DIAL_CX, DIAL_CY, OUTER_R,
                 DIAL_OUTER_READ_ANGLE, 0xB3FFFFFF, 0xB3FFFFFF, 48, 12, 28, false, false);
         drawRing(c, AnalogClockAngles.minuteScale(now), DIAL_CX, DIAL_CY, INNER_R,
                 DIAL_INNER_READ_ANGLE, WHITE, WHITE, 52, 14, 32, true, true);
@@ -546,22 +591,8 @@ c.drawText(weekday, 1520, 850, day);
     }
 
     private static void scheduleFastTick(Context context) {
-        if (!screenOn(context)) { cancelFastTick(context); return; }
-        if (ids(context).length == 0) return;
-        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (am == null) return;
-        long now = System.currentTimeMillis();
-        long at = now + io.github.kelebao.colorosclockseconds.ClockSecondsConfig.delayToNextSecond(now);
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-                    && !am.canScheduleExactAlarms()) {
-                am.set(AlarmManager.RTC, at, fastTickPending(context));
-            } else {
-                am.setExact(AlarmManager.RTC, at, fastTickPending(context));
-            }
-        } catch (Throwable ignored) {
-            try { am.set(AlarmManager.RTC, at, fastTickPending(context)); } catch (Throwable ignored2) {}
-        }
+        // vc582: 桌面 TextClock 自走秒，不再申请 1 秒 AlarmManager 唤醒。
+        cancelFastTick(context);
     }
 
     private static void cancelFastTick(Context context) {
