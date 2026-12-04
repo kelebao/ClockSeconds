@@ -615,8 +615,50 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
         sWideTextFactor = WidgetWideSlot.spreadTextFactor(
                 WidgetWideSlot.wideFactor(widthDp, heightDp, DESIGN_W, DESIGN_H));
         int base = WidgetScaling.px(DESIGN_ROOT_PAD_DP * Math.max(1f, Math.min(scale, 1.2f)), density);
-        views.setViewPadding(R.id.widget_weather_root, base, base, base, base);
+        // vc579: 卡片铺满整个槽位（子 ImageView），内衬改由内容层承担。
+        views.setViewPadding(R.id.widget_weather_content, base, base, base, base);
+        views.setImageViewBitmap(R.id.widget_weather_card,
+                cardBitmap(context, widthDp, heightDp));
         return scale;
+    }
+
+    /** vc579: 卡片位图缓存（尺寸 + 密度为键）。 */
+    private static Bitmap sCardBitmap;
+    private static String sCardKey;
+
+    /** vc579: 深紫渐变圆角卡片——原来靠布局根节点 background，努比亚桌面不绘制，改画成位图。 */
+    private static Bitmap cardBitmap(Context context, int widthDp, int heightDp) {
+        float density = Math.max(1f, context.getResources().getDisplayMetrics().density);
+        int w = Math.max(16, Math.round(widthDp * density));
+        int h = Math.max(16, Math.round(heightDp * density));
+        String key = "vc579|" + w + "x" + h;
+        synchronized (WeatherClockWidgetProvider.class) {
+            if (!key.equals(sCardKey) || sCardBitmap == null) {
+                sCardBitmap = buildCardBitmap(w, h, density);
+                sCardKey = key;
+            }
+            // RemoteViews 由 launcher 异步解析，别把缓存实例直接交出去。
+            return Bitmap.createBitmap(sCardBitmap);
+        }
+    }
+
+    private static Bitmap buildCardBitmap(int w, int h, float density) {
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        float radius = 22f * density;
+        RectF box = new RectF(0f, 0f, w, h);
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setShader(new LinearGradient(0f, 0f, w, h,
+                new int[]{0xFF241D63, 0xFF3B2A91, 0xFF6D3FBE},
+                new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+        c.drawRoundRect(box, radius, radius, fill);
+        Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeWidth(Math.max(1f, density));
+        stroke.setColor(0x38FFFFFF);
+        float inset = stroke.getStrokeWidth() / 2f;
+        c.drawRoundRect(new RectF(inset, inset, w - inset, h - inset), radius, radius, stroke);
+        return out;
     }
 
     /** vc570: 本轮 buildViews 的纵向放大系数，1 表示槽位较扁维持原排版。 */

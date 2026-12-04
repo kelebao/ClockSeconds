@@ -48,4 +48,17 @@ public final class WidgetWideSlot {
         float f = 1f + (wideFactor - THRESHOLD) * 1.6f;
         return Math.max(1f, Math.min(1.3f, f));
     }
+
+    /** vc579: 扁格子重排时左侧内容的最小内衬（dp）。 */
+    public static final float LEFT_INSET_DP = 8f;
+
+    /**
+     * vc579: 扁格子重排的左内衬像素值。
+     * vc578 直接贴左缘，用户反馈「14」与刻度盘像被切掉；留 8dp 即可视作安全边距。
+     * 密度异常时按 1x 处理，保证返回非负。纯函数。
+     */
+    public static int leftInsetPx(float density) {
+        float d = density > 0f && !Float.isNaN(density) ? density : 1f;
+        return Math.max(0, Math.round(LEFT_INSET_DP * d));
+    }
 }

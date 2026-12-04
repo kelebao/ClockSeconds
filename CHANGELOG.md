@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc579] 1.5.9-card-bg-inset-fix
+
+### 修复
+- 天气时钟紫卡丢失（努比亚 NebulaAIOS 桌面）：卡片背景原先挂在布局根节点 `android:background`，该桌面不绘制 RemoteViews 根节点背景，导致深紫渐变卡片整块不显示、文字直接压在亮壁纸上（NX741J 截图取样卡片区全是壁纸青色，同 APK 在 PHK110 上为 41,32,110 / 55,40,137 的紫色渐变）。现改为根 FrameLayout 内第一个子 ImageView 承载卡片位图（22dp 圆角 + #241D63→#3B2A91→#6D3FBE 渐变 + 1dp 高光描边），内容内衬移到内容层；与桌面/绿意/秋树/海岸票同一条已验证的位图渲染路径。
+- 秋树时钟扁格子不再贴左缘：vc578 用 px=0 重排后「14」与刻度盘距卡片左缘仅约 4.7dp，视觉上像被切掉；现加 8dp 左内衬（WidgetWideSlot.leftInsetPx），日期右锚定不变。
+- 桌面数字时钟玻璃卡按真实槽位像素绘制：原来按「设计宽×scale」出图再被 centerCrop 放大裁切，圆角被裁掉、卡片比内容更宽（NX741J 上 300×108dp 的卡被拉到 349×108dp）；现在卡片按槽位 1:1 生成。
+- 单测：WidgetWideSlotTest 增至 9 项（新增 leftInsetPx 密度换≤/异常密度回退/永不为负）。
+- 验证：四包 vc579/1.5.9-card-bg-inset-fix 正式签名 2850e82a… 门禁全绿（四变体单测、i18n 232 键）；dist/vc579 四包版本化归档并逐字节核对；PHK110 装机确认正常槽位零回归。只本地提交，不推送、不 tag、不发 Release。
+
 ## [vc578] 1.5.8-wide-slot-reflow
 
 ### 优化

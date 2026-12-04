@@ -2,13 +2,27 @@
 <!-- vc435：04「状态栏渐变联动 · 虚线版」天气时钟组件。
      时间/日期/日号由 Provider 用 GradientTextSpan 渲染成位图（与状态栏同一套渐变），
      因此这里没有 ViewFlipper，也不做整行动画——Nubia 机型实测翻页动画会把整行顶飞。 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_weather_root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/widget_weather_card_bg"
-    android:orientation="horizontal"
-    android:padding="12dp">
+    android:layout_height="match_parent">
+
+    <!-- vc579：卡片背景改由子 ImageView 位图承载。根节点 background 在努比亚 NebulaAIOS
+         桌面不会被绘制（同 APK 在 ColorOS 正常），导致紫卡整块消失、文字压在壁纸上。
+         其余四个组件都用子 ImageView 位图，这条路径已验证可渲染。 -->
+    <ImageView
+        android:id="@+id/widget_weather_card"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:id="@+id/widget_weather_content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:padding="12dp">
 
     <LinearLayout
         android:layout_width="0dp"
@@ -248,4 +262,5 @@
             android:textStyle="bold"
             android:visibility="gone" />
     </FrameLayout>
-</LinearLayout>
+    </LinearLayout>
+</FrameLayout>

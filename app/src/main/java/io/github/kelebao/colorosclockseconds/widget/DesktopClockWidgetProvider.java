@@ -345,8 +345,9 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
         boolean enabled = isEnabled(context);
         int[] size = widgetSizeDp(manager, id, options);
         float scale = applyCanvas(context, views, size[0], size[1]);
-        applyGlassBackground(context, views,
-                Math.round(DESIGN_W * scale), Math.round(DESIGN_H * scale));
+        // vc579: 玻璃卡按真实槽位像素绘制——原按设计宽×scale 出图再被 centerCrop 放大裁切，
+        // 圆角被裁掉且横向被拉宽，跨机型看起来「卡片比内容宽」。
+        applyGlassBackground(context, views, size[0], size[1]);
         views.setViewVisibility(R.id.widget_time_row, enabled ? View.VISIBLE : View.GONE);
         views.setViewVisibility(R.id.widget_date, enabled ? View.VISIBLE : View.GONE);
         views.setViewVisibility(R.id.widget_off_hint, enabled ? View.GONE : View.VISIBLE);
@@ -542,8 +543,8 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
     public static RemoteViews buildPreviewViews(Context context, int widthDp, int heightDp) {
         RemoteViews views = buildBaseViews(context);
         float scale = applyCanvas(context, views, widthDp, heightDp);
-        applyGlassBackground(context, views,
-                Math.round(DESIGN_W * scale), Math.round(DESIGN_H * scale));
+        // vc579: 预览同源——玻璃卡按预览槽位像素绘制。
+        applyGlassBackground(context, views, widthDp, heightDp);
         views.setViewVisibility(R.id.widget_time_row, View.VISIBLE);
         views.setViewVisibility(R.id.widget_date, View.VISIBLE);
         views.setViewVisibility(R.id.widget_off_hint, View.GONE);

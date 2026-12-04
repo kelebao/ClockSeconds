@@ -93,4 +93,14 @@ public class WidgetWideSlotTest {
         assertTrue("NX741J 处应接近 1.3: " + atNubia, atNubia > 1.25f && atNubia <= 1.3f);
         assertEquals(1.3f, WidgetWideSlot.spreadTextFactor(2.5f), 0.001f);
     }
+
+    /** vc579 左内衬：8dp × 密度；异常密度回退 1x；永不为负。 */
+    @Test
+    public void leftInsetPx_scalesWithDensityAndNeverNegative() {
+        assertEquals(26, WidgetWideSlot.leftInsetPx(3.25f));
+        assertEquals(8, WidgetWideSlot.leftInsetPx(1f));
+        assertEquals(8, WidgetWideSlot.leftInsetPx(0f));
+        assertEquals(8, WidgetWideSlot.leftInsetPx(Float.NaN));
+        assertTrue(WidgetWideSlot.leftInsetPx(-2f) >= 0);
+    }
 }

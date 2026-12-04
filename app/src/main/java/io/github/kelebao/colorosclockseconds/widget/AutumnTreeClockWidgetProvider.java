@@ -224,9 +224,10 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         String weekday = weekday(cal.get(Calendar.DAY_OF_WEEK));
         int[] f = frame(w, h);
         int cw = f[0], ch = f[1], px = f[2], py = f[3];
-        // vc578: 扁格子重排——表盘/时间贴左缘（px=0），日期/星期贴右缘。
+        // vc578: 扁格子重排——表盘/时间靠左、日期/星期贴右缘。
+        // vc579: 不再贴左缘（用户反馈「14」与刻度盘像被切掉），保留 8dp 左内衬。
         boolean wide = WidgetWideSlot.isWideSlot(w, h, W, H);
-        if (wide) px = 0;
+        if (wide) px = WidgetWideSlot.leftInsetPx(density);
         // 日期层右移量：把「设计内容右缘 2440*s」推到「槽位右缘 - 右边距(120*s)」。
         float dateShiftPx = wide
                 ? Math.max(0f, w - (float) px - 2440f * (cw / (float) W) - 120f * (cw / (float) W))
