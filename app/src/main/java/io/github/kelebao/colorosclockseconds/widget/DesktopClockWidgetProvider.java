@@ -518,7 +518,41 @@ public class DesktopClockWidgetProvider extends AppWidgetProvider {
                 .edit().clear().apply();
         applyTime(context, views, PREVIEW_WIDGET_ID, scale,
                 WidgetScaling.verticalBoost(widthDp, heightDp, DESIGN_W, DESIGN_H));
+        // vc586: 预览是一次性离屏绘制，TextClock / 普通 TextView 在没有窗口可 attach 时都只画背景、
+        // 不排版字形（实测 text 有值、宽高正常、颜色正常，位图上就是没有字形）；
+        // 离屏 RemoteViews 里只有 ImageView 的位图能正常显示，所以预览把当前时间画成文字位图，
+        // 由同位置的 ImageView 承载。桌面仍走 TextClock 自走，不受影响。
+        float previewBoost = WidgetScaling.verticalBoost(widthDp, heightDp, DESIGN_W, DESIGN_H);
+        float previewDigitSp = digitTextSize(scale) * previewBoost;
+        int previewColor = WidgetTextClock.solidColor(context, 0xFF1B1B2A);
+        String previewHms = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
+        views.setViewVisibility(R.id.widget_text_clock, View.GONE);
+        try {
+            Bitmap previewBmp = buildPreviewTimeBitmap(context, previewHms, previewDigitSp, previewColor);
+            if (previewBmp != null) {
+                views.setViewVisibility(R.id.widget_preview_time, View.VISIBLE);
+                views.setImageViewBitmap(R.id.widget_preview_time, previewBmp);
+            }
+        } catch (Throwable ignored) {}
         return views;
+    }
+
+    /** vc586: 把当前时间画成位图，供设置页预览使用（位图是离屏 RemoteViews 里唯一能渲染的文字载体）。 */
+    private static Bitmap buildPreviewTimeBitmap(Context context, String text, float sp, int color) {
+        if (text == null || text.isEmpty()) return null;
+        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        float scaledDensity = context == null ? 0f
+                : context.getResources().getDisplayMetrics().scaledDensity;
+        if (scaledDensity <= 0f) scaledDensity = 1f;
+        paint.setTextSize(Math.max(8f, sp * scaledDensity));
+        paint.setColor(color);
+        android.graphics.Paint.FontMetrics fm = paint.getFontMetrics();
+        int w = Math.max(1, (int) Math.ceil(paint.measureText(text)));
+        int h = Math.max(1, (int) Math.ceil(fm.descent - fm.ascent));
+        Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        new android.graphics.Canvas(bmp).drawText(text, 0f, -fm.ascent, paint);
+        return bmp;
     }
 
     /**

@@ -516,7 +516,9 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         float s = WidgetScaling.uniform(w, h, W, H);
         float kx = WidgetWideSlot.isWideSlot(w, h, W, H)
                 ? WidgetWideSlot.spreadFactor(WidgetWideSlot.wideFactor(w, h, W, H)) : 1f;
-        float size = WidgetTextClock.fitSize(context, 420f, "00:00:00", 1740f * s);
+        // vc586: fitSize 在 420 设计字号下实测字宽，约束宽度必须同样是设计坐标（1740f），
+        // 不能再乘 s——否则缩小系数被多除一次缩放比，时间字号会被压到 MIN_FACTOR 下限。
+        float size = WidgetTextClock.fitSize(context, 420f, "00:00:00", 1740f);
         views.setViewPadding(R.id.lime_time,
                 f[2] + Math.round(140f * kx * s), f[3] + Math.round(300f * s), 0, 0);
         WidgetTextClock.applyPx(views, R.id.lime_time, size * s, DARK);

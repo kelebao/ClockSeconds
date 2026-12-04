@@ -50,6 +50,16 @@
             android:textSize="32sp"
             android:textStyle="bold" />
 
+        <!-- vc586: 只有设置页预览用。离屏 RemoteViews 里 TextClock/TextView 都不排版字形（只画背景），
+             但 ImageView 的位图能正常显示，所以预览用这张“时间文字位图”承载当前时间；
+             桌面始终 GONE，走上面的 TextClock。 -->
+        <ImageView
+            android:id="@+id/widget_preview_time"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="center"
+            android:visibility="gone" />
+
         <ViewFlipper
             android:visibility="gone"
             android:id="@+id/widget_h0_flip"

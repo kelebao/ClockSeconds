@@ -1,5 +1,12 @@
 # 更新日志（Changelog）
 
+## [vc586] 1.6.6-preview-time-lime-size
+
+### 修复（vc585 反馈）
+- 组件预览页第一张「桌面数字时钟」只显示日期、不显示时间：离屏 RemoteViews 里 TextClock 和普通 TextView 都没有窗口可 attach，实测 text 有值、宽高正常、颜色正常，但位图上就是没有字形（只剩背景）。现在预览把当前时间用 Canvas 画成一张文字位图，由同位置的 ImageView（新增 widget_preview_time）承载；桌面路径完全不变，仍由 TextClock 自走。
+- 绿意天气时钟的大时间字号比原版明显变小：LimeWeatherClockWidgetProvider.applyTextClock() 调 WidgetTextClock.fitSize(context, 420f, "00:00:00", 1740f * s)，字号测量发生在 420 设计字号下，宽度约束却用了已经乘过缩放比的槽位像素，缩小系数被多除一次缩放比后被压到 MIN_FACTOR（0.55）下限。现在宽度约束同样用设计坐标 1740f，缩小系数回到 1.0。
+- 验证：PHK110 真机预览页第一张卡显示 22:55:31（此前只有「12月4日 星期五」）；绿意大时间墨迹高度 144px ≈ 420 设计字号 × 0.43 卡宽比例 × 0.8 完整字高（旧口径被压到 0.55 系数时约 79px，字号恢复约 82%）；位置行墨迹 0.060 卡宽比，与用户原版 0.064 基本一致。
+
 ## [vc585] 1.6.5-dial-rotation
 
 ### 修复（续 vc584 反馈）
