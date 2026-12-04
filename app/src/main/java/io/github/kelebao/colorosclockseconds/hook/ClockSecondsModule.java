@@ -7485,6 +7485,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (!any) {
                 return;
             }
+            // vc590: ColorOS 的电池本体/充电闪电位图自带半透明填充，直接铺整排渐变再过 DST_IN，
+            // 电池整块会像蒙了一层白，比旁边不透明的 WiFi/信号浅。这里只把电池类图标的非透明
+            // 像素 alpha 拉满（电量数字仍是 alpha=0 的镂空），外形、位置和整排渐变都不变。
+            if (isBatteryIcon(v)) {
+                for (int i = 0; i < w * h; i++) {
+                    int p = pix[i];
+                    int a = (p >>> 24) & 0xff;
+                    if (a == 0) continue;
+                    int na = a >= 8 ? 0xff : Math.min(0xff, a * 32);
+                    pix[i] = (na << 24) | (p & 0x00ffffff);
+                }
+                icon.setPixels(pix, 0, w, 0, 0, w, h);
+            }
             Bitmap tinted = scratch[1];
             tinted.eraseColor(0);
             Canvas tc = new Canvas(tinted);
@@ -7508,12 +7521,18 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
                 icon.setPixels(pix, 0, w, 0, 0, w, h);
             }
-            // vc589: 每个图标用单色绘制。旧做法把整排渐变 shader 铺进每个图标内部，
-            // 红→蓝/绿过渡的中间色在细线图标上就是用户看到的「变浅/发粉」。
-            // 仍保留按位置从整排渐变取到的 mappedColor，因此整排颜色层次不变，图标内部不再渐变。
-            android.graphics.Paint solid = SIC_SOLID_PAINT.get();
-            solid.setColorFilter(new PorterDuffColorFilter(mappedColor, PorterDuff.Mode.SRC_IN));
-            tc.drawBitmap(icon, 0f, 0f, solid);
+            // vc590: 恢复整排渐变绘制（撤销 vc589 的每图标纯色）。每个图标仍铺同一条整排
+            // 渐变 shader，再用图标 alpha 做 DST_IN 遮罩；电池半透明问题已在上面单独拉满 alpha。
+            if (sh != null) {
+                android.graphics.Paint fill = SIC_FILL_PAINT.get();
+                fill.setShader(sh);
+                tc.drawRect(0f, 0f, (float) w, (float) h, fill);
+                tc.drawBitmap(icon, 0f, 0f, SIC_MASK_PAINT.get());
+            } else {
+                android.graphics.Paint solid = SIC_SOLID_PAINT.get();
+                solid.setColorFilter(new PorterDuffColorFilter(mappedColor, PorterDuff.Mode.SRC_IN));
+                tc.drawBitmap(icon, 0f, 0f, solid);
+            }
             canvas.drawBitmap(tinted, 0f, 0f, null);
             // G20: hue histogram of the finally composed bitmap — proves the on-canvas
             // battery colour from module internals instead of inferring from mapped colour.
@@ -8426,9 +8445,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         final float gradPeriod = period;
         final int band = rowRight - rowLeft;
         final int height = Math.max(1, rowBottom - rowTop);
-        // vc589: 图标行色标去浅化——时钟渐变的红→绿中间色饱和度低，细线图标落在上面发粉/发浅；
-        // 半透明白色标更会让图标整体变浅。只调整图标行的色标，不改时钟文字。
-        stops = vividStatusIconStops(stops);
         STATUS_ICON_GRAD_STOPS = stops;
         // 单色绕回只按 x 方向从秒数色过渡到首位色，不用时间渐变的方向设置。
         STATUS_ICON_GRAD_DIR = sGradientOn ? sGradientDir : ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL;
@@ -8487,7 +8503,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     float t = (centerX - rowLeft) / (float) band;
                     color = lerpColor(start, end, Math.max(0f, Math.min(1f, t)));
                 }
-                color = vividStatusIconColor(visibleStatusIconColor(color));
+                color = visibleStatusIconColor(color);
                 // G20: include the on-canvas hue class in the signature. A battery whose
                 // last real draw was the red half of the wave must invalidate even when
                 // the geometry and mapped colour are identical to the pre-shade frame.
@@ -9071,42 +9087,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             bl = Math.min(255, Math.round(bl * k));
         }
         return Color.argb(a, r, g, bl);
-    }
-
-    /** vc589: 单个颜色去浅化：饱和度下限 0.70、亮度上限 0.95、强制不透明。 */
-    private static int vividStatusIconColor(int color) {
-        float[] hsv = new float[3];
-        Color.colorToHSV(color, hsv);
-        float s = Math.max(hsv[1], 0.70f);
-        float v = Math.min(Math.max(hsv[2], 0.55f), 0.95f);
-        return Color.HSVToColor(0xFF, new float[]{hsv[0], s, v});
-    }
-
-    /** vc589: 图标行色标去浅化：饱和度下限 0.70、亮度上限 0.95、强制不透明；
-     *  近白/灰色标改用整条渐变里饱和度最高的色相，避免图标落在白端发浅。 */
-    private static int[] vividStatusIconStops(int[] stops) {
-        if (stops == null || stops.length == 0) return stops;
-        float[] hsv = new float[3];
-        float baseHue = 0f, bestSat = -1f;
-        for (int c : stops) {
-            Color.colorToHSV(c, hsv);
-            if (hsv[1] > bestSat) { bestSat = hsv[1]; baseHue = hsv[0]; }
-        }
-        int[] out = new int[stops.length];
-        float[] v3 = new float[3];
-        for (int i = 0; i < stops.length; i++) {
-            Color.colorToHSV(stops[i], hsv);
-            float h = hsv[0], s = hsv[1], v = hsv[2];
-            if (s < 0.18f) {
-                h = baseHue; s = 0.70f; v = Math.min(v, 0.92f);
-            } else {
-                s = Math.max(s, 0.70f);
-                v = Math.min(Math.max(v, 0.55f), 0.95f);
-            }
-            v3[0] = h; v3[1] = s; v3[2] = v;
-            out[i] = Color.HSVToColor(0xFF, v3);
-        }
-        return out;
     }
 
     private static boolean tintStatusIcon(View v, int color) {
