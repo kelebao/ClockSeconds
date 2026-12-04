@@ -151,22 +151,23 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    /** vc584: 秒针回到 App 侧按秒刷新（ViewFlipper 的无参 startFlipping 走不通），
-     *  秒针与刻度盘一起画在卡片位图里，所以每次重画整卡位图。 */
+    /** vc585: 外圈秒刻度盘每秒 6°，靠 1 秒 fast tick 逐秒重画卡片位图驱动；
+     *  沿用 vc581 的成熟口径：700ms 去重、按 screenOn/ids 判断、逐实例重画。 */
     public static void refreshTime(Context context) {
         if (context == null) return;
+        long now = System.currentTimeMillis();
+        if (now - sLastFastRefreshAt < 700L) return;
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         if (manager == null) return;
-        for (int id : manager.getAppWidgetIds(new ComponentName(
-                context, AutumnTreeClockWidgetProvider.class))) {
+        int[] all = ids(context);
+        if (all.length == 0) return;
+        for (int id : all) {
             try {
                 int[] size = sizeDp(manager, id, null);
                 float density = Math.max(1f, context.getResources().getDisplayMetrics().density);
                 int w = Math.max(16, Math.round(size[0] * density));
                 int h = Math.max(16, Math.round(size[1] * density));
                 RemoteViews views = buildViews(context, w, h);
-                long now = System.currentTimeMillis();
-                // vc584: 秒针画在卡片位图里，每秒必须重画位图才能走针。
                 views.setImageViewBitmap(R.id.tree_art, render(context, w, h, now));
                 applyLauncherTime(context, views, w, h, now);
                 manager.updateAppWidget(id, views);
@@ -174,6 +175,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
                 // 单次失败不打断其它组件。
             }
         }
+        sLastFastRefreshAt = now;
     }
 
     public static RemoteViews buildPreviewViews(Context context, int widthDp, int heightDp) {
@@ -424,28 +426,15 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
      * v534: 刻度盘恢复原坐标 112/646；直线径向刻线沿同心圆排布，分钟读窗对准内圈当前分钟。
      */
     private static void drawRotatingDial(Canvas c, long now) {
-        // vc584: 秒针与刻度盘画在同一张 Canvas 上，坐标天然一致；
-        // 由 1 秒 fast tick 逐秒重绘卡片位图（对应省电规范「1 秒 fast tick 用于刻度圈旋转」）。
-        drawRing(c, AnalogClockAngles.minuteScale(now), DIAL_CX, DIAL_CY, OUTER_R,
+        // vc585: 恢复 vc581 原设计——外圈秒刻度盘按秒角转（每秒 6°、60 秒一圈），
+        // 内圈分钟盘按分钟角转。vc582 曾把外圈也改成分钟角，导致外圈 12 分钟才转一圈、
+        // 肉眼看起来像静止。内圈数字读窗仍由 TextClock 叠加显示当前分钟。
+        drawRing(c, AnalogClockAngles.secondScale(now), DIAL_CX, DIAL_CY, OUTER_R,
                 DIAL_OUTER_READ_ANGLE, 0xB3FFFFFF, 0xB3FFFFFF, 48, 12, 28, false, false);
         drawRing(c, AnalogClockAngles.minuteScale(now), DIAL_CX, DIAL_CY, INNER_R,
                 DIAL_INNER_READ_ANGLE, WHITE, WHITE, 52, 14, 32, true, true);
         Paint dot = paint(READ_GOLD);
         c.drawCircle(DIAL_CX + INNER_R, DIAL_CY, 7f, dot);
-        drawSecondHand(c, now);
-    }
-
-    /** vc584: 秒针从表盘圆心出发，顺时针 6°/秒；与刻度盘同一坐标系。 */
-    private static void drawSecondHand(Canvas c, long now) {
-        Paint p = paint(READ_GOLD);
-        p.setStrokeWidth(14f);
-        p.setStrokeCap(Paint.Cap.ROUND);
-        float angle = AnalogClockAngles.second(now);
-        double a = Math.toRadians(-90f + angle);
-        float len = OUTER_R * 0.42f;
-        c.drawLine(DIAL_CX, DIAL_CY,
-                DIAL_CX + (float) Math.cos(a) * len,
-                DIAL_CY + (float) Math.sin(a) * len, p);
     }
 
 private static void drawRing(Canvas c, float rotation, int cx, int cy, int radius, float readAngle,
@@ -601,15 +590,23 @@ c.drawText(weekday, 1520, 850, day);
     }
 
     private static void scheduleFastTick(Context context) {
-        // vc584: 秒针回到 App 侧，需要 1 秒闹钟驱动秒针走动。
-        cancelFastTick(context);
+        // vc585: 外圈秒刻度盘需要 1 秒 tick 驱动，沿用 vc581 的成熟实现：
+        // 有精确闹钟权限用 setExact，无权限降级 set(RTC)，并做 screenOn/ids 判断。
+        if (!screenOn(context)) { cancelFastTick(context); return; }
+        if (ids(context).length == 0) return;
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
         long now = System.currentTimeMillis();
-        long at = now - (now % 1000L) + 1000L;
+        long at = now + io.github.kelebao.colorosclockseconds.ClockSecondsConfig.delayToNextSecond(now);
         try {
-            am.set(AlarmManager.RTC, at, fastTickPending(context));
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                    && !am.canScheduleExactAlarms()) {
+                am.set(AlarmManager.RTC, at, fastTickPending(context));
+            } else {
+                am.setExact(AlarmManager.RTC, at, fastTickPending(context));
+            }
         } catch (Throwable ignored) {
+            try { am.set(AlarmManager.RTC, at, fastTickPending(context)); } catch (Throwable ignored2) {}
         }
     }
 

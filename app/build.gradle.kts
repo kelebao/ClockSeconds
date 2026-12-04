@@ -27,8 +27,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 584
-        versionName = "1.6.4-clock-regression"
+        versionCode = 585
+        versionName = "1.6.5-dial-rotation"
     }
 
     signingConfigs {

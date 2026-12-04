@@ -1,5 +1,13 @@
 # 更新日志（Changelog）
 
+## [vc585] 1.6.5-dial-rotation
+
+### 修复（续 vc584 反馈）
+- 去掉秋树时钟多出来的金色秒针：秒针是 vc584 引入的、原设计（vc581）并没有，用户明确反馈「我没这个要求」。现在删除秒针，秒针相关绘制与独立视图全部移除。
+- 修复秋树外圈刻度盘不旋转：vc582 为省电把公共服务 ticker 从每秒降成 60 秒，秋树卡片位图不再逐秒重画，外圈秒刻度盘（vc582 起还错用了分钟角）看起来完全静止。现在外圈恢复 vc581 原设计的秒角（每秒 6°、60 秒一圈）、内圈分钟角；公共服务在「秋树在台且亮屏」时恢复每秒 tick 并调用 `AutumnTreeClockWidgetProvider.refreshTime()` 重画卡片位图，其余组件仍由桌面 TextClock 自走、维持 60 秒低频。
+- 补齐 vc584 遗漏的 1 秒驱动：`refreshTime()` 恢复 vc581 成熟口径（700ms 去重、screenOn/ids 判断）；`scheduleFastTick()` 恢复 setExact（无精确闹钟权限时降级 set(RTC)）作为兜底。
+- 验证：PHK110 真机确认 `dumpsys appwidget` 里秋树 id=29 的 RemoteViews 句柄**每秒变化**（5 次采样 5 个不同句柄），公共服务 isForeground=true，说明卡片位图在逐秒重绘、外圈刻度盘在转；秒针已消失。四包 vc585/1.6.5-dial-rotation 门禁全绿（正式签名 2850e82a…、i18n 232 键、四变体单测）。只本地提交，不推送、不 tag、不发 Release。
+
 ## [vc584] 1.6.4-clock-regression
 
 ### 修复

@@ -73,8 +73,15 @@ public class DesktopClockWidgetService extends Service {
                 return;
             }
             beatHeart();
-            // vc582: 时间层交给桌面 TextClock/秒针动画，服务不再每秒推位图；只做低频存活与数据兜底。
-            handler.postDelayed(this, 60_000L);
+            // vc585: 秋树外圈秒刻度盘需要每秒重画位图才能转，恢复 vc581 口径——
+            // 秋树在台且亮屏时每秒刷新一次；其余组件时间层由桌面 TextClock 自走，维持 60 秒低频。
+            if (treeActive) {
+                AutumnTreeClockWidgetProvider.refreshTime(DesktopClockWidgetService.this);
+                long now = System.currentTimeMillis();
+                handler.postDelayed(this, 1000L - (now % 1000L));
+            } else {
+                handler.postDelayed(this, 60_000L);
+            }
         }
     };
 
