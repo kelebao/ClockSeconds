@@ -14,75 +14,10 @@
         android:scaleType="fitXY"
         android:contentDescription="@null" />
 
-    <ViewFlipper
-        android:id="@+id/tree_second_flip"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|start"
-        android:animateFirstView="false"
-        android:clipChildren="false"
-        android:flipInterval="1000">
-            <ImageView android:id="@+id/tree_sec_0" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_1" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_2" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_3" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_4" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_5" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_6" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_7" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_8" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_9" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_10" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_11" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_12" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_13" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_14" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_15" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_16" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_17" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_18" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_19" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_20" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_21" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_22" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_23" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_24" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_25" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_26" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_27" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_28" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_29" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_30" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_31" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_32" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_33" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_34" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_35" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_36" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_37" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_38" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_39" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_40" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_41" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_42" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_43" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_44" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_45" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_46" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_47" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_48" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_49" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_50" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_51" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_52" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_53" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_54" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_55" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_56" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_57" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_58" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-            <ImageView android:id="@+id/tree_sec_59" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@null" />
-    </ViewFlipper>
+    <!-- vc584: 秒针与刻度盘画在同一张卡片位图里（同一坐标系），不再用独立视图。
+         原先的 ViewFlipper 秒针自走走不通：ViewFlipper.startFlipping() 是无参方法，
+         RemoteViews.setBoolean 会去找 startFlipping(boolean) 并抛 ActionException，
+         导致整卡 inflate 失败、秋树组件在桌面整块消失。 -->
 
     <TextClock
         android:id="@+id/tree_hour"

@@ -1,5 +1,18 @@
 # 更新日志（Changelog）
 
+## [vc584] 1.6.4-clock-regression
+
+### 修复
+- 修复秋树时钟组件在桌面整块消失（回归自 vc582）：根因是秒针用 `ViewFlipper` 自走，`RemoteViews.setBoolean(id, "startFlipping", true)` 会去找 `startFlipping(boolean)`，而 `ViewFlipper.startFlipping()` 是无参方法，桌面 inflate 时抛 `RemoteViews$ActionException: view: android.widget.ViewFlipper doesn't have method: startFlipping(boolean)`，整卡渲染失败（实机日志 `AppWidgetHostView: Error inflating RemoteViews`）。现在秒针改为单张 ImageView，由 App 的 1 秒闹钟驱动刷新，并保留失败降级（无秒针也要把卡渲染出来）。
+- 修复绿意天气时钟的时间字号被系统字体缩放二次缩小：vc583 把全部组件的 TextClock 字号改成 sp，但绿意与秋树的字号是按槽位像素算出的设计字号，再被系统 fontScale 缩一次就偏小。现在 `WidgetTextClock.apply()`（排印字号，sp）与 `applyPx()`（设计像素字号，px）分开：桌面数字/天气/海岸票用 sp 跟随系统字体，绿意/秋树用 px 保持设计比例。
+- 修复桌面数字时钟的秒数被截断成省略号：`widget_text_clock` 改为 `match_parent` 整行宽，避免在窄槽位里按 wrap_content 被裁掉尾数。
+- 修复秋树时钟的小时与分钟数字重叠成一团：`WidgetTextClock` 默认把时间格式设成完整的 `HH:mm:ss`，会覆盖秋树布局里声明的 `HH`/`mm`，导致小时位显示成「20:39:23」、分钟位显示成「39:23」。现在 `WidgetTextClock` 支持按调用方指定格式，秋树小时用 `HH`、分钟用 `mm`。
+- 修复秋树时钟的数字与刻度盘错位：刻度盘在位图里先 `translate(-CLOCK_BLOCK_LEFT_X)` 再绘制，圆心实际落在设计坐标 `DIAL_CX - CLOCK_BLOCK_LEFT_X`；而 `TextClock` 是独立视图不吃这个位移，现在两者使用同一基准。
+- 修复秋树秒针不可见：秒针原先是独立视图（`ImageView`/`ViewFlipper`），与位图里的刻度盘不在同一坐标系，怎么摆都对不齐。现在秒针直接画进卡片位图，和刻度盘共用同一套坐标，顺时针 6°/秒；1 秒 fast tick 逐秒重画卡片位图驱动走针，与省电规范「1 秒 fast tick 用于刻度圈旋转」的约定一致。
+- 秋树每次更新的 RemoteViews 负载从 60 张秒针帧降到 1 张，交付更稳。
+- 单测：移除 vc583 的 px→sp 换算护栏（该换算已不再使用），WidgetWideSlotTest 保留 12 项。
+- 验证：四包 vc584/1.6.4-clock-regression 正式签名 2850e82a… 门禁全绿（四变体单测、i18n 232 键）；dist/vc584 四个版本化 APK 与构建产物逐字节一致。只本地提交，不推送、不 tag、不发 Release。
+
 ## [vc583] 1.6.3-clock-font-scale
 
 ### 修复

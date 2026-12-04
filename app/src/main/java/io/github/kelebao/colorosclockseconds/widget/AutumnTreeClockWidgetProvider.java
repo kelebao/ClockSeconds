@@ -19,6 +19,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.util.Log;
 import android.widget.RemoteViews;
 
 import java.util.Calendar;
@@ -150,9 +151,29 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    /** vc582: 时间由桌面 TextClock 自走，不再每秒重绘。 */
+    /** vc584: 秒针回到 App 侧按秒刷新（ViewFlipper 的无参 startFlipping 走不通），
+     *  秒针与刻度盘一起画在卡片位图里，所以每次重画整卡位图。 */
     public static void refreshTime(Context context) {
-        return;
+        if (context == null) return;
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        if (manager == null) return;
+        for (int id : manager.getAppWidgetIds(new ComponentName(
+                context, AutumnTreeClockWidgetProvider.class))) {
+            try {
+                int[] size = sizeDp(manager, id, null);
+                float density = Math.max(1f, context.getResources().getDisplayMetrics().density);
+                int w = Math.max(16, Math.round(size[0] * density));
+                int h = Math.max(16, Math.round(size[1] * density));
+                RemoteViews views = buildViews(context, w, h);
+                long now = System.currentTimeMillis();
+                // vc584: 秒针画在卡片位图里，每秒必须重画位图才能走针。
+                views.setImageViewBitmap(R.id.tree_art, render(context, w, h, now));
+                applyLauncherTime(context, views, w, h, now);
+                manager.updateAppWidget(id, views);
+            } catch (Throwable ignored) {
+                // 单次失败不打断其它组件。
+            }
+        }
     }
 
     public static RemoteViews buildPreviewViews(Context context, int widthDp, int heightDp) {
@@ -173,9 +194,18 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         int w = Math.max(16, Math.round(size[0] * density));
         int h = Math.max(16, Math.round(size[1] * density));
         RemoteViews views = buildViews(context, w, h);
-        views.setImageViewBitmap(R.id.tree_art, render(context, w, h, System.currentTimeMillis()));
-        applyLauncherTime(context, views, w, h, System.currentTimeMillis());
-        manager.updateAppWidget(id, views);
+        long now = System.currentTimeMillis();
+        views.setImageViewBitmap(R.id.tree_art, render(context, w, h, now));
+        applyLauncherTime(context, views, w, h, now);
+        try {
+            manager.updateAppWidget(id, views);
+        } catch (Throwable t) {
+            Log.e("SIC-WIDGET", "autumn update failed id=" + id + ", retry once", t);
+            RemoteViews fallback = buildViews(context, w, h);
+            fallback.setImageViewBitmap(R.id.tree_art, render(context, w, h, now));
+            applyLauncherTime(context, fallback, w, h, now);
+            manager.updateAppWidget(id, fallback);
+        }
     }
 
     /** 统一画布：设计稿等比缩放后居中；剩余空间由位图边缘像素延伸填满（vc561），不留深紫黑边。 */
@@ -188,7 +218,7 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         return new int[]{cw, ch, px, py};
     }
 
-    /** vc582: 分钟盘每分钟一圈，秒针用桌面自带 60 帧动画；数字时间交给 TextClock。 */
+    /** vc584: 分钟盘每分钟一圈；秒针画进卡片位图；数字时间交给 TextClock。 */
     private static void applyLauncherTime(Context context, RemoteViews views, int w, int h, long now) {
         float density = Math.max(1f, context.getResources().getDisplayMetrics().density);
         int[] f = frame(w, h);
@@ -198,58 +228,21 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
         float hourSize = WidgetTextClock.fitSize(context, 240f, "00", 700f) * s;
         float minuteSize = WidgetTextClock.fitSize(context, 140f, "00", 300f) * s;
         int readX = Math.round(DIAL_CX + INNER_R * (float) Math.cos(Math.toRadians(DIAL_INNER_READ_ANGLE)));
+        // vc584: 位图里的刻度盘先 translate(-CLOCK_BLOCK_LEFT_X) 再画，圆心实际在
+        // 设计坐标 (DIAL_CX - CLOCK_BLOCK_LEFT_X)。TextClock 是独立视图不吃这个位移，
+        // 这里必须用同一基准，否则数字与表盘错位。
         views.setViewPadding(R.id.tree_hour,
-                Math.round(px + (48f + HOUR_GAP_X) * s),
+                Math.round(px + (48f + HOUR_GAP_X - CLOCK_BLOCK_LEFT_X) * s),
                 Math.round(py + DIAL_CY * s - hourSize * 0.62f), 0, 0);
-        WidgetTextClock.apply(views, R.id.tree_hour,
-                WidgetTextClock.pxToSp(hourSize, density), WHITE);
+        // vc584: WidgetTextClock 默认格式是完整 HH:mm:ss，会覆盖布局里的 HH/mm，
+        // 导致小时位显示成「20:39:23」、分钟位显示成「39:23」并互相重叠。
+        WidgetTextClock.applyPx(views, R.id.tree_hour, hourSize, WHITE, "HH", "hh");
         views.setViewPadding(R.id.tree_minute,
-                Math.round(px + (readX - 70f) * s),
+                Math.round(px + (readX - 70f - CLOCK_BLOCK_LEFT_X) * s),
                 Math.round(py + DIAL_CY * s - minuteSize * 0.62f), 0, 0);
-        WidgetTextClock.apply(views, R.id.tree_minute,
-                WidgetTextClock.pxToSp(minuteSize, density), WHITE);
-        int side = Math.max(24, Math.round(OUTER_R * 2f * s));
-        Bitmap[] hands = secondHandFrames(side);
-        for (int i = 0; i < 60; i++) {
-            views.setImageViewBitmap(secondHandId(i, context), Bitmap.createBitmap(hands[i]));
-        }
-        views.setViewPadding(R.id.tree_second_flip,
-                Math.round(px + (DIAL_CX - OUTER_R) * s),
-                Math.round(py + (DIAL_CY - OUTER_R) * s), 0, 0);
-        views.setInt(R.id.tree_second_flip, "setFlipInterval", 1000);
-        views.setBoolean(R.id.tree_second_flip, "startFlipping", true);
-        views.setDisplayedChild(R.id.tree_second_flip,
-                Integer.parseInt(new java.text.SimpleDateFormat("ss", Locale.US).format(new Date(now))));
+        WidgetTextClock.applyPx(views, R.id.tree_minute, minuteSize, WHITE, "mm", "mm");
+        // vc584: 秒针已画进卡片位图（与刻度盘同一坐标系），这里不再单独下发秒针视图。
     }
-
-    private static int secondHandId(int second, Context context) {
-        return context.getResources().getIdentifier("tree_sec_" + second, "id", context.getPackageName());
-    }
-
-    private static Bitmap[] secondHandFrames(int side) {
-        synchronized (AutumnTreeClockWidgetProvider.class) {
-            if (sSecondHandSide == side && sSecondHandFrames != null) return sSecondHandFrames;
-            Bitmap[] out = new Bitmap[60];
-            Paint p = paint(READ_GOLD);
-            p.setStrokeWidth(Math.max(2f, side / 90f));
-            p.setStrokeCap(Paint.Cap.ROUND);
-            for (int i = 0; i < 60; i++) {
-                Bitmap b = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
-                Canvas c = new Canvas(b);
-                float cx = side / 2f, cy = side / 2f;
-                double a = Math.toRadians(90f - i * 6f);
-                c.drawLine(cx, cy, cx + (float) Math.cos(a) * side * 0.42f,
-                        cy - (float) Math.sin(a) * side * 0.42f, p);
-                out[i] = b;
-            }
-            sSecondHandSide = side;
-            sSecondHandFrames = out;
-            return out;
-        }
-    }
-
-    private static int sSecondHandSide = -1;
-    private static Bitmap[] sSecondHandFrames;
 
     private static RemoteViews buildViews(Context context, int w, int h) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_autumn_tree_clock);
@@ -431,13 +424,28 @@ public final class AutumnTreeClockWidgetProvider extends AppWidgetProvider {
      * v534: 刻度盘恢复原坐标 112/646；直线径向刻线沿同心圆排布，分钟读窗对准内圈当前分钟。
      */
     private static void drawRotatingDial(Canvas c, long now) {
-        // vc582: 外环改为分钟一圈；秒针由 ViewFlipper 60 帧自走，不再每秒重绘位图。
+        // vc584: 秒针与刻度盘画在同一张 Canvas 上，坐标天然一致；
+        // 由 1 秒 fast tick 逐秒重绘卡片位图（对应省电规范「1 秒 fast tick 用于刻度圈旋转」）。
         drawRing(c, AnalogClockAngles.minuteScale(now), DIAL_CX, DIAL_CY, OUTER_R,
                 DIAL_OUTER_READ_ANGLE, 0xB3FFFFFF, 0xB3FFFFFF, 48, 12, 28, false, false);
         drawRing(c, AnalogClockAngles.minuteScale(now), DIAL_CX, DIAL_CY, INNER_R,
                 DIAL_INNER_READ_ANGLE, WHITE, WHITE, 52, 14, 32, true, true);
         Paint dot = paint(READ_GOLD);
         c.drawCircle(DIAL_CX + INNER_R, DIAL_CY, 7f, dot);
+        drawSecondHand(c, now);
+    }
+
+    /** vc584: 秒针从表盘圆心出发，顺时针 6°/秒；与刻度盘同一坐标系。 */
+    private static void drawSecondHand(Canvas c, long now) {
+        Paint p = paint(READ_GOLD);
+        p.setStrokeWidth(14f);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        float angle = AnalogClockAngles.second(now);
+        double a = Math.toRadians(-90f + angle);
+        float len = OUTER_R * 0.42f;
+        c.drawLine(DIAL_CX, DIAL_CY,
+                DIAL_CX + (float) Math.cos(a) * len,
+                DIAL_CY + (float) Math.sin(a) * len, p);
     }
 
 private static void drawRing(Canvas c, float rotation, int cx, int cy, int radius, float readAngle,
@@ -593,8 +601,16 @@ c.drawText(weekday, 1520, 850, day);
     }
 
     private static void scheduleFastTick(Context context) {
-        // vc582: 桌面 TextClock 自走秒，不再申请 1 秒 AlarmManager 唤醒。
+        // vc584: 秒针回到 App 侧，需要 1 秒闹钟驱动秒针走动。
         cancelFastTick(context);
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        long now = System.currentTimeMillis();
+        long at = now - (now % 1000L) + 1000L;
+        try {
+            am.set(AlarmManager.RTC, at, fastTickPending(context));
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void cancelFastTick(Context context) {

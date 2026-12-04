@@ -39,7 +39,7 @@
 
         <TextClock
             android:id="@+id/widget_text_clock"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:format12Hour="h:mm:ss a"
             android:format24Hour="HH:mm:ss"
