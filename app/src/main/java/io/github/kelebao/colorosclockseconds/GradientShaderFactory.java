@@ -273,10 +273,9 @@ public final class GradientShaderFactory {
                 }
             };
 
-    /** 波浪切割位图：上半 c0→两色混合中点，下半 c1→两色混合中点，正弦波浪分界。
-     *  vc591: 原实现两半各自 towardWhite(...,0.55) 会在横向右端把颜色洗白，
-     *  用户反馈「从左到右逐渐变浅」。改为共同过渡到两色混合中点：仍有横向渐变
-     *  和波浪分界，但不再向白色变浅；共享工厂一处修改，预览/状态栏/组件全部生效。 */
+    /** 波浪切割位图：上半纯 c0、下半纯 c1，正弦波浪分界。
+     *  vc592: 用户明确要求波浪切割不要横向渐变——两半都改为纯色，只在波浪线处分界；
+     *  不再有横向渐变、towardWhite 或混合中点。共享工厂一处修改，预览/状态栏/组件全部生效。 */
     private static Bitmap waveBitmap(int c0, int c1, int w, int h) {
         final String key = c0 + "|" + c1 + "|" + w + "x" + h;
         synchronized (sWaveCache) {
@@ -312,12 +311,10 @@ public final class GradientShaderFactory {
             bottom.lineTo(x, waveY(x, h, amp, wl));
         }
         bottom.close();
-        final int mid = mix(c0, c1, 0.5f);
-        p.setShader(new LinearGradient(0, 0, w, 0, c0, mid,
-                Shader.TileMode.CLAMP));
+        p.setShader(null);
+        p.setColor(c0);
         cv.drawPath(top, p);
-        p.setShader(new LinearGradient(0, 0, w, 0, c1, mid,
-                Shader.TileMode.CLAMP));
+        p.setColor(c1);
         cv.drawPath(bottom, p);
         synchronized (sWaveCache) {
             sWaveCache.put(key, b);

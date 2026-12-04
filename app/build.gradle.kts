@@ -27,8 +27,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 591
-        versionName = "1.6.11-wave-no-fade"
+        versionCode = 592
+        versionName = "1.6.12-wave-flat-halves"
     }
 
     signingConfigs {
