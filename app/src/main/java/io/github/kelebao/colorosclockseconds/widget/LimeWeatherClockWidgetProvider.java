@@ -518,12 +518,12 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
                 ? WidgetWideSlot.spreadFactor(WidgetWideSlot.wideFactor(w, h, W, H)) : 1f;
         // vc586: fitSize 在 420 设计字号下实测字宽，约束宽度必须同样是设计坐标（1740f），
         // 不能再乘 s——否则缩小系数被多除一次缩放比，时间字号会被压到 MIN_FACTOR 下限。
-        float size = WidgetTextClock.fitSize(context, 420f, "00:00:00", 1740f);
+        float size = WidgetTextClock.fitSize(context, 456f, "00:00:00", 1800f);
 
-        // vc587: 独立视觉评审发现字号恢复后数字底部压住时段云朵；把时间行整体上移
-        // （设计 y=300→150），保持 420 设计字号不变：数字墨迹顶约 y=150、底约 y=486，
-        // 地点行墨迹底约 y=190 后仅留短空档；时段圆圈上沿 y=592，留出约 106 设计间距，
-        // 时钟顶/底占卡高约 21%/46%，与原版的约 20%/46% 版式一致。
+        // vc587/vc588: 独立视觉评审发现字号恢复后数字底部压住时段云朵；把时间行整体上移
+        // （设计 y=300→150）。vc588 再按原版层级比把字号从 420 提到 456 设计字号，
+        // 宽度上限同步放宽到 1800；时间/地点行高度比由 3.41 提到约 3.7（原版 3.71）。
+        // 数字墨迹底约 y=520，距时段圆圈上沿 y=592 仍有约 72 设计间距。
         views.setViewPadding(R.id.lime_time,
                 f[2] + Math.round(140f * kx * s), f[3] + Math.round(150f * s), 0, 0);
         WidgetTextClock.applyPx(views, R.id.lime_time, size * s, DARK);
