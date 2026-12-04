@@ -1,5 +1,13 @@
 # 更新日志（Changelog）
 
+## [vc581] 1.6.1-diagnostic-raw
+
+### 改进
+- 运行诊断的设备参数采集从「只取 4 个固定键」升级为「保留原始数据交叉验证」：每个组件 dump 全部 AppWidget options 键值（排序输出、超长截断），新增 OPTION_APPWIDGET_SIZES（API 31+ launcher 上报的完整尺寸列表）、AppWidgetProviderInfo 的 minWidth/minHeight/resizeMode/targetCellWidth/Height，用于核对 349×108 上报与截图 333×184 的差异来源。
+- 设备信息补读 xdpi/ydpi/scaledDensity、fontScale、getCurrentWindowMetrics 当前窗口像素、厂商/型号/设备/SDK、默认桌面包名与版本；新增 filterSlotLines 纯函数与 2 项单测（只挑槽位键、空输入安全）。
+- 背景：vc580 的槽位高度校正基于「截图反推 333×184dp」与「诊断上报 349×108dp」的差异；vc581 用于让用户在同一台机器上直接读到官方 SIZES 与原始 options，验证或推翻该推断，再决定 vc580 是否保留。
+- 验证：四包 vc581/1.6.1-diagnostic-raw 正式签名 2850e82a… 门禁全绿（四变体单测、i18n 232 键）；dist/vc581 四包逐字节一致。只本地提交，不推送、不 tag、不发 Release。
+
 ## [vc580] 1.6.0-slot-height-correct
 
 ### 修复

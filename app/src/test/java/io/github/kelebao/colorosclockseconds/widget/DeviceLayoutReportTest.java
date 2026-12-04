@@ -52,6 +52,25 @@ public class DeviceLayoutReportTest {
         assertEquals(405f, autumnH, 2f);
     }
 
+    /** vc581: 从原始 dump 中只挑槽位相关键（纯字符串，便于单测）。 */
+    @Test
+    public void filterSlotLines_picksOnlySlotKeys() {
+        String dump = "appWidgetMinWidth=349\nappWidgetMinHeight=108\n"
+                + "somePrivateKey=xyz\nappWidgetSizes=349.0x108.0\n";
+        String out = DeviceLayoutReport.filterSlotLines(dump);
+        assertTrue(out.contains("appWidgetMinWidth=349"));
+        assertTrue(out.contains("appWidgetMinHeight=108"));
+        assertTrue(out.contains("appWidgetSizes=349.0x108.0"));
+        assertTrue("非槽位键不应出现", !out.contains("somePrivateKey"));
+    }
+
+    /** vc581: 退化输入不崩溃。 */
+    @Test
+    public void filterSlotLines_handlesEmptyAndNull() {
+        assertEquals("", DeviceLayoutReport.filterSlotLines(null));
+        assertEquals("", DeviceLayoutReport.filterSlotLines(""));
+    }
+
     /** 缩放后宽度不得超过槽位宽度。 */
     @Test
     public void drawnWidthNeverExceedsSlot() {
