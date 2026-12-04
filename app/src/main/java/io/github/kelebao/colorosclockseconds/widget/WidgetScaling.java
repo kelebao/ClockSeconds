@@ -30,6 +30,24 @@ public final class WidgetScaling {
         return Math.max(1f, Math.min(1.2f, scaleH / Math.max(scaleW, 0.01f)));
     }
 
+    /**
+     * vc580: 上报槽位高度校正。努比亚 NebulaAIOS 报的是可拉伸范围
+     * (min 349×108 / max 651×201)，provider 取 min 高度 108 画位图，launcher 却按
+     * 实际约 184dp 渲染，fitXY 纵向拉伸约 1.7 倍导致“偏宽/变形”。
+     * 当上报宽高比超过 2.5（PHK110 的 2.10 不触发）时用目标比例 1.9 反推高度；
+     * 只增不减，保护正常槽位零变化。纯函数。
+     */
+    public static final float CORRECT_TRIGGER_ASPECT = 2.5f;
+    public static final float CORRECT_TARGET_ASPECT = 1.9f;
+
+    public static int correctedHeight(int widthDp, int heightDp) {
+        if (widthDp <= 0 || heightDp <= 0) return heightDp;
+        float aspect = widthDp / (float) heightDp;
+        if (aspect <= CORRECT_TRIGGER_ASPECT) return heightDp;
+        int corrected = Math.round(widthDp / CORRECT_TARGET_ASPECT);
+        return Math.max(heightDp, corrected);
+    }
+
     /** dp -> px，统一走这里避免各组件四舍五入口径不一致。 */
     public static int px(float dp, float density) {
         return Math.round(dp * density);

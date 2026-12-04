@@ -859,7 +859,8 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
             w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, w);
             h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, h);
         }
-        return new int[]{Math.max(240, w), Math.max(110, h)};
+        int cw = Math.max(240, w), ch = Math.max(110, h);
+        return new int[]{cw, WidgetScaling.correctedHeight(cw, ch)};
     }
 
     /** 天气卡片渐变中位色（#241D63→#6D3FBE 的中点），作为对比度校正的基准底。 */

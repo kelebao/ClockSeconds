@@ -509,7 +509,7 @@ c.drawText(weekday, 1520, 850, day);
         int h = minH > 0 ? minH : (maxH > 0 ? maxH : 160);
         if (maxW > 0) w = Math.min(w, maxW);
         if (maxH > 0) h = Math.min(h, maxH);
-        return new int[]{w, h};
+        return new int[]{w, WidgetScaling.correctedHeight(w, h)};
     }
 
     private static int[] ids(Context context) {

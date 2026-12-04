@@ -94,6 +94,34 @@ public class WidgetWideSlotTest {
         assertEquals(1.3f, WidgetWideSlot.spreadTextFactor(2.5f), 0.001f);
     }
 
+    /**
+     * vc580: PHK110 上报 346×165（比例 2.10 ≤ 2.5）五个组件高度全部不变。
+     */
+    @Test
+    public void phk110Height_correctionNeverTouches() {
+        assertEquals(165, WidgetScaling.correctedHeight(346, 165));
+        assertEquals(110, WidgetScaling.correctedHeight(240, 110));
+        assertEquals(165, WidgetScaling.correctedHeight(346, 165)); // 桌面真实槽位
+        assertEquals(Math.round(651f / 1.9f), WidgetScaling.correctedHeight(651, 201)); // 上限宽格同样按目标比例补高
+    }
+
+    /** vc580: NX741J 349×108（比例 3.23）按目标 1.9 反推到 184dp。 */
+    @Test
+    public void nubiaHeight_correctedToRealAspect() {
+        assertEquals(184, WidgetScaling.correctedHeight(349, 108));
+        assertEquals(184, WidgetScaling.correctedHeight(349, 110));
+        assertEquals(Math.round(651f / 1.9f), WidgetScaling.correctedHeight(651, 201));
+    }
+
+    /** vc580: 校正只增不减；非法输入安全回退。 */
+    @Test
+    public void heightCorrection_neverShrinksAndHandlesDegenerate() {
+        assertEquals(108, WidgetScaling.correctedHeight(0, 108));
+        assertEquals(0, WidgetScaling.correctedHeight(349, 0));
+        assertEquals(200, WidgetScaling.correctedHeight(349, 200));
+        assertTrue(WidgetScaling.correctedHeight(1000, 100) > 100);
+    }
+
     /** vc579 左内衬：8dp × 密度；异常密度回退 1x；永不为负。 */
     @Test
     public void leftInsetPx_scalesWithDensityAndNeverNegative() {

@@ -27,8 +27,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 579
-        versionName = "1.5.9-card-bg-inset-fix"
+        versionCode = 580
+        versionName = "1.6.0-slot-height-correct"
     }
 
     signingConfigs {

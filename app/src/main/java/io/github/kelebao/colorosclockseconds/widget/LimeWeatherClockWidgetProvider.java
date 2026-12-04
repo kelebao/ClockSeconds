@@ -240,7 +240,7 @@ public final class LimeWeatherClockWidgetProvider extends AppWidgetProvider {
         int h = minH > 0 ? minH : (maxH > 0 ? maxH : 130);
         if (maxW > 0) w = Math.min(w, maxW);
         if (maxH > 0) h = Math.min(h, maxH);
-        return new int[]{w, h};
+        return new int[]{w, WidgetScaling.correctedHeight(w, h)};
     }
 
     /** 统一画布：设计稿等比缩放后居中，剩余空间由根布局 padding 留白。

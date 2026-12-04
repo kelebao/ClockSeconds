@@ -1,5 +1,13 @@
 # 更新日志（Changelog）
 
+## [vc580] 1.6.0-slot-height-correct
+
+### 修复
+- 修复努比亚 NebulaAIOS（NX741J）桌面组件整体偏宽、文字被拉伸变形：根因是桌面下发的 OPTION_APPWIDGET_MIN_HEIGHT=108dp 只是可拉伸范围的下限（MAX 为 201dp），组件按 108dp 生成卡片位图后由 fitXY 铺进 launcher 实际渲染的约 184dp 卡片，纵向被拉伸约 1.7 倍（绿意/天气卡片实测 333×184dp、比例 1.81，而上报槽位 349×108dp、比例 3.23）。
+- 新增共享纯函数 WidgetScaling.correctedHeight()：上报宽高比 > 2.5 时按目标比例 1.9 反推真实高度（只增不减），五个组件（桌面数字/天气/海岸票/绿意/秋树）在 sizeDp() 统一接入；PHK110 等正常槽位（346×165、比例 2.10 ≤ 2.5）完全不触发，尺寸与渲染零变化。
+- 单测：WidgetWideSlotTest 增至 12 项（新增 PHK110 零变化、NX741J 349×108→349×184、只增不减与退化输入三组护栏）。
+- 验证：四包 vc580/1.6.0-slot-height-correct 正式签名 2850e82a… 门禁全绿（四变体单测、i18n 232 键）；dist/vc580 四个版本化 APK 与构建产物逐字节一致。只本地提交，不推送、不 tag、不发 Release。
+
 ## [vc579] 1.5.9-card-bg-inset-fix
 
 ### 修复

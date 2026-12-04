@@ -245,7 +245,8 @@ public class CoastTicketWidgetProvider extends AppWidgetProvider {
             w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, w);
             h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, h);
         }
-        return new int[]{Math.max(280, w), Math.max(120, h)};
+        int cw = Math.max(280, w), ch = Math.max(120, h);
+        return new int[]{cw, WidgetScaling.correctedHeight(cw, ch)};
     }
 
     private static int[] ids(Context context) {
