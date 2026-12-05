@@ -33,6 +33,13 @@ public final class StatusIconBatteryGlyph {
     /** 字形像素占不透明像素的上限比例；超过说明整颗图标都不透明（无法区分本体与字形）。 */
     public static final float MAX_GLYPH_RATIO = 0.45f;
 
+    /**
+     * vc611: 未充电时电量填充本身可能是白色不透明块，会被「中性白 + 高 alpha」误判成数字。
+     * 数字是几个小连通块，填充是一条横向大块；按连通块尺寸把大块还回本体渐变遮罩。
+     */
+    public static final float GLYPH_MAX_COMPONENT_W = 0.34f;
+    public static final float GLYPH_MAX_COMPONENT_H = 0.50f;
+
     private StatusIconBatteryGlyph() {
     }
 
@@ -86,6 +93,54 @@ public final class StatusIconBatteryGlyph {
                 glyphs++;
             }
         }
+        if (glyphs == 0) return 0;
+        // vc611: 按连通块过滤「假数字」——未充电时白色电量填充是宽扁大块，不能单独画白。
+        boolean[] seen = new boolean[n];
+        int[] stack = new int[n];
+        for (int i = 0; i < n; i++) {
+            if (glyphOut[i] == 0 || seen[i]) continue;
+            int top = 0;
+            stack[top++] = i;
+            seen[i] = true;
+            int[] comp = new int[n];
+            int cc = 0;
+            int minX = w, maxX = 0, minY = h, maxY = 0, cnt = 0;
+            while (top > 0) {
+                int cur = stack[--top];
+                comp[cc++] = cur;
+                int cx = cur % w;
+                int cy = cur / w;
+                if (cx < minX) minX = cx;
+                if (cx > maxX) maxX = cx;
+                if (cy < minY) minY = cy;
+                if (cy > maxY) maxY = cy;
+                cnt++;
+                int[] nb = {cur - 1, cur + 1, cur - w, cur + w};
+                for (int q = 0; q < 4; q++) {
+                    int j = nb[q];
+                    if (j < 0 || j >= n) continue;
+                    if (q == 0 && cx == 0) continue;
+                    if (q == 1 && cx == w - 1) continue;
+                    if (glyphOut[j] == 0 || seen[j]) continue;
+                    seen[j] = true;
+                    stack[top++] = j;
+                }
+            }
+            boolean tooWide = (maxX - minX + 1) > w * GLYPH_MAX_COMPONENT_W;
+            boolean tooTall = (maxY - minY + 1) > h * GLYPH_MAX_COMPONENT_H;
+            if (tooWide || tooTall) {
+                // 整块还回本体：让它跟随整排渐变，而不是被画成系统白色。
+                for (int k = 0; k < cc; k++) {
+                    int j = comp[k];
+                    if (glyphOut[j] != 0) {
+                        pix[j] = glyphOut[j];
+                        glyphOut[j] = 0;
+                    }
+                }
+            }
+        }
+        glyphs = 0;
+        for (int i = 0; i < n; i++) if (glyphOut[i] != 0) glyphs++;
         if (glyphs == 0) return 0;
         if (glyphs > opaque * MAX_GLYPH_RATIO) {
             // 无法区分本体与字形（整颗都不透明），按原样还回去，避免把这颗图标的上色关掉。
