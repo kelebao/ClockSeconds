@@ -1,6 +1,6 @@
 # ClockSeconds Update Notes (v1.3.2 → v1.6.32)
 
-> Version range: stable release v1.3.2 (versionCode 355) through the current vc612 / versionName 1.6.32-battery-fill-gradient.
+> Version range: stable release v1.3.2 (versionCode 355) through the current vc612 / versionName 1.6.32.
 > This document is self-contained: every change, fix and verification record in this range is collected version by version below, so no other file needs to be consulted.
 
 ## Current Build Information
@@ -8,14 +8,14 @@
 | Item | Content |
 | --- | --- |
 | versionCode | 612 |
-| versionName | 1.6.32-battery-fill-gradient |
-| modern API 102 | 1.6.32-battery-fill-gradient-api102 |
+| versionName | 1.6.32 |
+| modern API 102 | 1.6.32-api102 |
 | Release signature SHA-256 | 2850e82a5c4e001eb19e1d4d340bfaca049ebea1abc4f1940c02c8065137b82e |
 | Four-package gate | All four variants share the same versionCode and signature, and pass the i18n consistency check |
-| Deliverable (modern debug) | ClockSeconds-vc612-1.6.32-battery-fill-gradient-test-api102.apk |
-| Deliverable (modern release) | ClockSeconds-vc612-1.6.32-battery-fill-gradient-api102.apk |
-| Deliverable (legacy debug) | ClockSeconds-vc612-1.6.32-battery-fill-gradient-test-legacy.apk |
-| Deliverable (legacy release) | ClockSeconds-vc612-1.6.32-battery-fill-gradient-legacy.apk |
+| Deliverable (modern debug) | ClockSeconds-vc612-1.6.32-test-api102.apk |
+| Deliverable (modern release) | ClockSeconds-vc612-1.6.32-api102.apk |
+| Deliverable (legacy debug) | ClockSeconds-vc612-1.6.32-test-legacy.apk |
+| Deliverable (legacy release) | ClockSeconds-vc612-1.6.32-legacy.apk |
 
 ## Highlights in This Round (user-facing version)
 
@@ -31,7 +31,7 @@
 
 | Version | Theme |
 | --- | --- |
-| vc612 | [vc612] 1.6.32-battery-fill-gradient |
+| vc612 | [vc612] 1.6.32 |
 | vc610 | [vc610] 1.6.30-theme-color-sync |
 | vc609 | [vc609] 1.6.29-unlock-force-mark |
 | vc608 | [vc608] 1.6.28-unlock-diag |
@@ -100,7 +100,7 @@
 
 # Changelog
 
-## [vc612] 1.6.32-battery-fill-gradient
+## [vc612] 1.6.32
 
 ### Fixes
 
@@ -110,7 +110,7 @@
 ### Verification
 
 - New/extended StatusIconBatteryGlyphTest: a wide white fill (including cases split into several segments by dark digits) enters the gradient mask, while small white digits continue to be drawn separately; the unit test passes.
-- All four packages pass the gate with versionCode=612 / 1.6.32-battery-fill-gradient and the release signature, i18n passes; archived in dist/vc612.
+- All four packages pass the gate with versionCode=612 / 1.6.32 and the release signature, i18n passes; archived in dist/vc612.
 - PHK110 physical device: the stock 610 build reproduces the white bar/black digits; the 610 baseline plus the connected-component filter alone is still white; after the full-row coverage fix on the 610 baseline and a SystemUI restart, the fill is a red gradient, the empty slot is light pink, and the white digits remain. Both the debug and the release package were re-checked.
 - Pushed to main; no tag, no GitHub Release, the Xposed-Modules-Repo module repository was not updated.
 

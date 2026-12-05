@@ -28,7 +28,7 @@ android {
         minSdk = 29
         targetSdk = 35
         versionCode = 612
-        versionName = "1.6.32-battery-fill-gradient"
+        versionName = "1.6.32"
     }
 
     signingConfigs {
