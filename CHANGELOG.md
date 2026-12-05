@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## [vc609] 1.6.29-unlock-force-mark
+
+### 修复
+- **解锁后回补被角色守卫挡掉**：vc608 诊断显示 unlockBefore/unlockAfter 都是 18:44（纯时间），说明回补跑了但没写入——解锁瞬间视图尚未被分类为 writable，applyRedToBaseText 提前返回。现在解锁/亮屏后会按 350ms / 1200ms / 2500ms 重试，普通回补后文本未变时再走一次「仅状态栏时钟 + 文本像时钟」的强制重建（幂等，相同不写）。
+- unlockWrote 改为「文本确实变了」才为 true，不再把“尝试过”当成“写入成功”。
+
+### 验证
+- 四包 versionCode=609 / 1.6.29-unlock-force-mark 正式签名门禁全绿，i18n 通过；dist/vc609 归档。
+- 待对方用户装机后锁屏解锁一次并导出诊断确认 unlockAfter 带日期。
+
 ## [vc608] 1.6.28-unlock-diag
 
 ### 新增

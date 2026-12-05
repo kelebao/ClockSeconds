@@ -6883,9 +6883,60 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      */
     @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
     /** vc607: 解锁/亮屏后延迟补一次前后缀（等 SystemUI 完成文本重建与布局）。 */
+    /**
+     * vc609: 解锁瞬间视图常常还没被角色分类器判为 writable（unlockBefore/After 都是纯时间），
+     * 普通回补会被角色守卫挡掉。这里只对「确实是状态栏时钟 + 文本像时钟 + 前后缀开启」的视图
+     * 直接重建一次文本；幂等（相同就不写）。
+     */
+    private static boolean forceMarkOnUnlock(TextView view) {
+        try {
+            if (view == null || !sMarkOn || !isClockEnabled(view) || !isStatusBarClock(view)) {
+                return false;
+            }
+            CharSequence base = BASE_TEXT.get(view);
+            if (base == null || !looksLikeClockText(base)) {
+                base = view.getText();
+            }
+            if (!looksLikeClockText(base)) {
+                return false;
+            }
+            int[] ts = new int[1];
+            int[] te = new int[1];
+            boolean[] dc = new boolean[1];
+            int[] ms = new int[1];
+            int[] me = new int[1];
+            int[] gs = new int[1];
+            SpannableStringBuilder sb = buildClockText(view, base, secondsOn(), ts, te, dc, ms, me, gs);
+            applySuffixGap(view, sb, gs[0], ms[0]);
+            APPLYING_STYLE.set(true);
+            try {
+                applyDigitColors(sb, view, ts[0], te[0]);
+                if (!dc[0]) {
+                    styleMark(sb, view, ms[0], me[0]);
+                }
+            } finally {
+                APPLYING_STYLE.set(false);
+            }
+            if (TextUtils.equals(view.getText(), sb)) {
+                return false;
+            }
+            WRITING_CLOCK.set(true);
+            try {
+                view.setText(sb);
+            } finally {
+                WRITING_CLOCK.set(false);
+            }
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private static void reapplyMarkAfterUnlock() {
         try {
-            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+            final long[] delays = new long[]{350L, 1200L, 2500L};
+            for (final long delay : delays) {
+                new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
                 @Override
                 public void run() {
                     try {
@@ -6915,7 +6966,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                             boolean bar = isStatusBarClock(v);
                             boolean enabled = isClockEnabled(v);
                             String before = v.getText() == null ? "" : v.getText().toString();
-                            if (!recorded && bar) {
+                            boolean first = !recorded && bar;
+                            if (first) {
                                 recorded = true;
                                 sUnlockAt = System.currentTimeMillis();
                                 sUnlockBefore = before;
@@ -6936,10 +6988,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 refreshClock(v);
                             } else {
                                 applyRedToBaseText(v);
+                                String mid = v.getText() == null ? "" : v.getText().toString();
+                                if (mid.trim().equals(before.trim())) {
+                                    forceMarkOnUnlock(v);
+                                }
                             }
-                            if (recorded && v == sClockView) {
-                                sUnlockWrote = true;
-                                sUnlockAfter = v.getText() == null ? "" : v.getText().toString();
+                            if (first) {
+                                String after = v.getText() == null ? "" : v.getText().toString();
+                                sUnlockAfter = after;
+                                if (!after.trim().equals(before.trim())) {
+                                    sUnlockWrote = true;
+                                }
                             }
                             if (BuildConfig.DEBUG) {
                                 XposedBridge.log(LOG_PREFIX + "UNLOCK-AFTER: text=[" + v.getText()
@@ -6950,7 +7009,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         // 补写失败不影响时钟显示
                     }
                 }
-            }, 400L);
+                }, delay);
+            }
         } catch (Throwable ignored) {
             // 注册失败保持系统原样
         }
