@@ -166,6 +166,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile int sMarkMode = ClockSecondsConfig.MARK_MODE_PERIOD;
     private static volatile int sMarkLayout = ClockSecondsConfig.MARK_LAYOUT_CLASSIC;
     private static volatile int sMarkPosition = ClockSecondsConfig.MARK_POSITION_AFTER;
+    /** vc598: 最近一次真正应用到状态栏的前后缀字号（运行诊断里核对「有没有生效」）。 */
+    private static volatile int sMarkDiagPercent = -1;
+    private static volatile int sMarkDiagClockPx = -1;
+    private static volatile int sMarkDiagMarkPx = -1;
+    private static volatile boolean sMarkDiagFit;
+    private static volatile long sMarkDiagAt;
+
     /** vc596: 附加文字字号百分比（100 = 与状态栏时间同大）。 */
     private static volatile int sMarkPercent = ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT;
     private static volatile String sMarkCustom = "";
@@ -1140,6 +1147,63 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      * vc360：把 TextView 当前文本上的颜色 span 状态整理成诊断 JSON。
      * stage="status" 表示状态栏；stage="qs" 表示通知栏/下拉面板。
      */
+    /**
+     * vc598：前后缀字号体检。
+     *
+     * <p>判断「滑动滑块后到底有没有生效」：把 Secure 里的设置值、模块当前使用的百分比、
+     * 时间实际字号、真正写进 Span 的字号放在一起比。</p>
+     *
+     * <ul>
+     *   <li>{@code off}：前后缀开关关着，字号本来就不会显示；</li>
+     *   <li>{@code no_mark}：还没画过带附加文字的时间（内容为空或时钟没重绘）；</li>
+     *   <li>{@code stale}：模块仍在用旧百分比 → 广播/写盘没到；</li>
+     *   <li>{@code mismatch}：百分比一致但实际字号对不上 → 时钟没按新字号重绘；</li>
+     *   <li>{@code ok_fit}：生效，但被状态栏槽位压缩过（时间字号不变）；</li>
+     *   <li>{@code ok}：生效。</li>
+     * </ul>
+     */
+    private static org.json.JSONObject markCheckJson(android.content.ContentResolver cr) {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            int settingsPercent = ClockSecondsConfig.getMarkSizePercent(cr);
+            int loaded = sMarkDiagPercent;
+            int clockPx = sMarkDiagClockPx;
+            int applied = sMarkDiagMarkPx;
+            long at = sMarkDiagAt;
+            int expected = clockPx > 0
+                    ? Math.round(clockPx * settingsPercent / 100f) : -1;
+            String state;
+            if (!sMarkOn) {
+                state = "off";
+            } else if (loaded < 0 || applied < 0 || clockPx <= 0) {
+                state = "no_mark";
+            } else if (loaded != settingsPercent) {
+                state = "stale";
+            } else if (expected > 0 && !sMarkDiagFit && Math.abs(applied - expected) > 1) {
+                state = "mismatch";
+            } else if (sMarkDiagFit) {
+                state = "ok_fit";
+            } else {
+                state = "ok";
+            }
+            o.put("state", state);
+            o.put("on", sMarkOn);
+            o.put("mode", sMarkMode);
+            o.put("position", sMarkPosition);
+            o.put("settingsPercent", settingsPercent);
+            o.put("loadedPercent", loaded);
+            o.put("clockPx", clockPx);
+            o.put("appliedPx", applied);
+            o.put("expectedPx", expected);
+            o.put("fit", sMarkDiagFit);
+            o.put("at", at);
+            o.put("ageMs", at <= 0 ? -1 : System.currentTimeMillis() - at);
+        } catch (Throwable ignored) {
+            // 诊断字段异常不影响其它体检项
+        }
+        return o;
+    }
+
     private static org.json.JSONObject colorStateJson(TextView view, ContentResolver cr, String stage) {
         org.json.JSONObject o = new org.json.JSONObject();
         try {
@@ -2385,6 +2449,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // vc360：状态栏颜色体检改为通用颜色状态分析，同时给通知栏复用。
             org.json.JSONObject cc = colorStateJson(sClockView != null ? sClockView : best, cr, "status");
             root.put("colorCheck", cc);
+
+            // vc598：前后缀字号体检——把「设置值 / 模块已用值 / 实际应用 px」摆在一起，
+            // 滑块没生效时能一眼看出卡在哪一环。
+            root.put("markCheck", markCheckJson(cr));
 
             // vc360：通知栏（下拉面板）时间掉色专项体检。面板收起后 View 可能被回收，
             // 所以同时收集「当前还活着的 QS 时钟」和「最近一次上色时的快照」。
@@ -4647,8 +4715,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         float timePx = view.getTextSize();
         if (timePx > 0f) {
             float markPx = Math.max(1f, timePx * scale);
+            int applied = Math.round(markPx);
+            // vc598: 记下真正写进 Span 的字号，运行诊断据此判断滑块是否生效。
+            sMarkDiagPercent = sMarkPercent;
+            sMarkDiagClockPx = Math.round(timePx);
+            sMarkDiagMarkPx = applied;
+            sMarkDiagFit = scale + 0.001f < sMarkPercent / 100f;
+            sMarkDiagAt = System.currentTimeMillis();
             sb.setSpan(new android.text.style.AbsoluteSizeSpan(
-                    Math.round(markPx), false), markStart, end,
+                    applied, false), markStart, end,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         if (sMarkColor) {

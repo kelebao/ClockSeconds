@@ -270,6 +270,8 @@ public final class ModuleSettingsActivity extends Activity {
     /** 拖动中实时生效：两次提交的最小间隔（约 16 次/秒，够跟手又不至于刷爆广播）。 */
     private static final long MARK_SIZE_APPLY_THROTTLE_MS = 60L;
     private long mMarkSizeLastApply;
+    /** 正在拖动滑块：这期间不回写滑块进度，避免手指与 setProgress 互相拉扯（vc598）。 */
+    private boolean mMarkSizeTracking;
     /** 「通知栏时间显秒」开关与其配置缓存（默认关闭）。 */
     private Switch mQsClockSwitch;
     private TextView mDesktopWidgetAdd;
@@ -3126,10 +3128,12 @@ public final class ModuleSettingsActivity extends Activity {
 
             @Override
             public void onStartTrackingTouch(SeekBar bar) {
+                mMarkSizeTracking = true;
             }
 
             @Override
             public void onStopTrackingTouch(SeekBar bar) {
+                mMarkSizeTracking = false;
                 if (mMarkSizeCommit != null) {
                     mMarkSizeHandler.removeCallbacks(mMarkSizeCommit);
                     mMarkSizeCommit = null;
@@ -3483,6 +3487,13 @@ public final class ModuleSettingsActivity extends Activity {
 
     /** 刷新「时间前后缀」卡片：开关、四选一、位置、字号、自定义输入与摘要，并让预览立刻跟着变。 */
     private void syncMarkCard() {
+        if (mMarkSizeTracking) {
+            // vc598: 拖动中只刷新摘要。原来每次都 setProgress(mCfgMarkPercent)，而 mCfgMarkPercent
+            // 是「上一次已提交」的值，滞后于手指 → 拇指被拉回、手指再拖动，来回拉扯像卡死，
+            // 最终值也可能不是手指停下的位置。
+            updateMarkSummary();
+            return;
+        }
         if (mMarkSwitch != null) {
             mMarkSyncing = true;
             mMarkSwitch.setChecked(mCfgMarkOn);
@@ -6003,6 +6014,56 @@ public final class ModuleSettingsActivity extends Activity {
                 }
             }
             sb.append("\n");
+
+            // vc598：前后缀字号体检——滑块改了字号到底有没有生效，这里一眼看出来。
+            JSONObject mc = d.optJSONObject("markCheck");
+            if (mc != null) {
+                sb.append("【时间前后缀字号】\n");
+                int setP = mc.optInt("settingsPercent", -1);
+                int loadedP = mc.optInt("loadedPercent", -1);
+                int clockPx = mc.optInt("clockPx", -1);
+                int appliedPx = mc.optInt("appliedPx", -1);
+                int expectedPx = mc.optInt("expectedPx", -1);
+                boolean fit = mc.optBoolean("fit", false);
+                long ageMs = mc.optLong("ageMs", -1);
+                String state = mc.optString("state", "");
+                sb.append("滑块设置：").append(setP < 0 ? "未知" : setP + "%").append("\n");
+                if (loadedP >= 0) {
+                    sb.append("模块已用：").append(loadedP).append("%\n");
+                }
+                if (clockPx > 0) {
+                    sb.append("状态栏时间字号：").append(clockPx).append("px")
+                            .append(expectedPx > 0 ? "（按设置应为 " + expectedPx + "px）" : "")
+                            .append("\n");
+                }
+                if (appliedPx > 0) {
+                    sb.append("实际应用字号：").append(appliedPx).append("px");
+                    if (ageMs >= 0) {
+                        sb.append("（").append(ageMs / 1000).append(" 秒前）");
+                    }
+                    sb.append("\n");
+                }
+                if (fit) {
+                    sb.append("槽位压缩：是（长文字被压缩到剩余槽位，时间字号不变）\n");
+                }
+                String verdict;
+                if ("off".equals(state)) {
+                    verdict = "前后缀总开关是关闭的，字号本来就不会显示 ✓（打开「时间前后缀」再看）";
+                } else if ("no_mark".equals(state)) {
+                    verdict = "还没画出附加文字：确认「时间前后缀」已打开、内容不为空（自定义为空时不会显示）";
+                } else if ("stale".equals(state)) {
+                    verdict = "没生效 ✗ 模块仍在用 " + loadedP + "%（设置是 " + setP
+                            + "%）——广播/写盘没到：重启 SystemUI，或关掉再打开一次「时间前后缀」";
+                } else if ("mismatch".equals(state)) {
+                    verdict = "没生效 ✗ 应为 " + expectedPx + "px，实际 " + appliedPx
+                            + "px——时钟没按新字号重绘：重启 SystemUI 后再看";
+                } else if ("ok_fit".equals(state)) {
+                    verdict = "已生效 ✓（附加文字被槽位压缩到 " + appliedPx + "px）";
+                } else {
+                    verdict = "已生效 ✓";
+                }
+                sb.append("结论：").append(verdict).append("\n\n");
+            }
 
             // 颜色体检：直接判断小时颜色是否还在（ColorOS 17 掉色可一眼看出，无需抓日志）
             JSONObject cc = d.optJSONObject("colorCheck");
