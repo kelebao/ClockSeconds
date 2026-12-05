@@ -1,5 +1,18 @@
 # 更新日志（Changelog）
 
+## [vc604] 1.6.24-mark-adaptive-color
+
+### 修复
+- **时间没上色、前后缀也没上色时，前后缀默认色与时间不一致、不随背景自适应**：旧逻辑在字号小于 100% 时给前后缀套 70% 黑色淡化，和时间不是同一套颜色。现在关闭「前后缀颜色」就完全跟随系统文字色，由系统按背景自适应黑白；开启时仍按用户颜色。
+
+### 诊断增强
+- 运行诊断的 markCheck 新增 colorOn / hourColorOn / gradientOn / adaptiveColor / viewTextColor / markColor / followsSystem 字段。
+- 设置页【时间前后缀字号】新增「前后缀颜色（跟随系统/自定义、背景自适应开关）」和「系统文字色 / 前后缀实际色」两行，一眼能看出是否同色。
+
+### 验证
+- PHK110 真机：mark_color=0、时间渐变关闭、白底时，时间与两行日期同为黑色；诊断回读 viewTextColor 与 markColor 完全一致、followsSystem=true。
+- 四包 versionCode=604 / 1.6.24-mark-adaptive-color 正式签名门禁全绿。
+
 ## [vc603] 1.6.23-date-gradient
 
 ### 修复

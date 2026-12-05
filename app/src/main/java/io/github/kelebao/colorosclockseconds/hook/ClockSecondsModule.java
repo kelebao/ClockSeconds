@@ -1208,6 +1208,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             } catch (Throwable ignored) {
             }
             o.put("wrapClock", wrap);
+            o.put("colorOn", sMarkColor);
+            o.put("hourColorOn", sHourColorOn);
+            o.put("gradientOn", sGradientOn);
+            o.put("adaptiveColor", sAdaptiveColor);
+            int sysColor = sClockView == null ? -1 : sClockView.getCurrentTextColor();
+            o.put("viewTextColor", sysColor);
+            o.put("markColor", (sMarkColor && sClockView != null)
+                    ? markSolidColor(sClockView) : sysColor);
+            o.put("followsSystem", !sMarkColor);
         } catch (Throwable ignored) {
             // 诊断字段异常不影响其它体检项
         }
@@ -4845,11 +4854,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             labelW *= 0.55f;
         }
         float scale = markScaleForWidth(view, sb, labelW);
-        boolean dim = sMarkPercent < ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT;
-        int stackedColor = stackedDate
-                ? (sMarkColor ? markSolidColor(view)
-                        : (dim ? ((view.getCurrentTextColor() & 0x00FFFFFF) | 0xB3000000) : 0))
-                : 0;
+        // vc604: 关闭前后缀颜色时不再用 70% 黑色淡化，完全跟随系统文字色，
+        // 系统按背景自适应黑白，前后缀必须和时间同一套颜色。
+        int stackedColor = stackedDate && sMarkColor ? markSolidColor(view) : 0;
         int stackedGradStart = 0;
         int stackedGradEnd = 0;
         if (stackedDate && sMarkColor && sGradientOn) {
@@ -4879,11 +4886,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             if (sMarkColor) {
                 applyMarkColor(sb, view, a, b);
-            } else if (dim) {
-                int sys = view.getCurrentTextColor();
-                int dimColor = (sys & 0x00FFFFFF) | 0xB3000000;
-                sb.setSpan(new ForegroundColorSpan(dimColor), a, b,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
         }
     }

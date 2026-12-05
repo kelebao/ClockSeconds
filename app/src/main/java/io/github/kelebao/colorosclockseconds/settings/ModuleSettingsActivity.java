@@ -6130,6 +6130,17 @@ public final class ModuleSettingsActivity extends Activity {
                             : (mcPos == ClockSecondsConfig.MARK_POSITION_BOTH ? "前后都有" : "时间后面"))
                             .append("\n");
                 }
+                boolean mcColorOn = mc.optBoolean("colorOn", false);
+                int mcSysColor = mc.optInt("viewTextColor", -1);
+                int mcMarkColor = mc.optInt("markColor", -1);
+                boolean mcAdaptive = mc.optBoolean("adaptiveColor", false);
+                sb.append("前后缀颜色：").append(mcColorOn ? "自定义" : "跟随系统")
+                        .append("（背景自适应").append(mcAdaptive ? "开" : "关").append("）")
+                        .append("\n");
+                sb.append("系统文字色：").append(mcSysColor < 0 ? "未知"
+                        : String.format(java.util.Locale.US, "#%08X", mcSysColor))
+                        .append("，前后缀实际色：").append(mcMarkColor < 0 ? "未知"
+                        : String.format(java.util.Locale.US, "#%08X", mcMarkColor)).append("\n");
                 sb.append("滑块设置：").append(setP < 0 ? "未知" : setP + "%").append("\n");
                 if (loadedP >= 0) {
                     sb.append("模块已用：").append(loadedP).append("%\n");
