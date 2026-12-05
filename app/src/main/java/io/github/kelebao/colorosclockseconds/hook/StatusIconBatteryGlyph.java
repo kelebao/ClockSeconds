@@ -173,8 +173,9 @@ public final class StatusIconBatteryGlyph {
             boolean tooTall = boxH > Math.max(w, h) * GLYPH_MAX_COMPONENT_H;
             boolean tooLarge = cnt > n * GLYPH_MAX_COMPONENT_AREA;
             float solidity = (float) cnt / (float) (boxW * boxH);
-            boolean solidHole = boxW >= 6 && boxH >= 10
+            boolean solidBlob = boxW >= 4 && boxH >= 6
                     && solidity >= GLYPH_SOLID_HOLE_DENSITY;
+            boolean solidHole = solidBlob;
             if (tooWide || tooTall || tooLarge || solidHole) {
                 // 整块还回本体：让它跟随整排渐变，而不是被画成系统白色。
                 for (int k = 0; k < cc; k++) {

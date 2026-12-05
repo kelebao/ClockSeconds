@@ -647,6 +647,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
                 try {
                     TextView view = (TextView) param.thisObject;
+                    if (isBatteryTextLike(view)) {
+                        view.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+                    }
                     // vc361：onDraw 时视图已 attach，跨 ROM 探针在这里兜底登记最可靠。
                     if (BuildConfig.ENABLE_DIAGNOSTICS) {
                         rememberQsTimeProbe(view);
@@ -7826,6 +7829,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** vc412: battery icon paints its percentage inside the body. Flat SRC_IN tinting
      *  replaces body and digits with one color, so the number disappears. Keep the
      *  original luminance and multiply the row gradient over it instead. */
+    private static boolean isBatteryTextLike(View v) {
+        try {
+            String rn = statusIconResName(v).toLowerCase(java.util.Locale.ROOT);
+            if (rn.contains("battery") || rn.contains("percent")) return true;
+        } catch (Throwable ignored) { }
+        try {
+            CharSequence cd = v.getContentDescription();
+            if (cd != null) {
+                String d = cd.toString().toLowerCase(java.util.Locale.ROOT);
+                if (d.contains("battery") || d.contains("电量")) return true;
+            }
+        } catch (Throwable ignored) { }
+        return false;
+    }
+
     private static boolean isBatteryIcon(View v) {
         if (v == null) return false;
         try {
@@ -8083,6 +8101,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // 只给图标本体上色；否则白字被铺成渐变后与本体同色，数字就看不见了。
             boolean battIcon = isBatteryIcon(v);
             if (battIcon && v instanceof TextView) {
+                if (v.getBackground() != null) v.setBackground(null);
                 return;
             }
             int[] stops = STATUS_ICON_GRAD_STOPS;
@@ -8128,21 +8147,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // 电池整块会像蒙了一层白，比旁边不透明的 WiFi/信号浅。这里只把电池类图标的非透明
             // 像素 alpha 拉满，外形、位置和整排渐变都不变。
             if (battIcon) {
-                // vc594: 电量数字单独成层（保留系统原色白），本体只留非字形像素做渐变遮罩。
-                if (!isChargeBoltIconView(v)) {
-                    int[] glyphPix = STATUS_ICON_GLYPH_PIXELS.get();
-                    if (glyphPix == null || glyphPix.length < w * h) {
-                        glyphPix = new int[w * h];
-                        STATUS_ICON_GLYPH_PIXELS.set(glyphPix);
-                    }
-                    int glyphCount = StatusIconBatteryGlyph.split(pix, w, h, glyphPix);
-                    if (glyphCount > 0) {
-                        Bitmap gl = scratch[2];
-                        gl.eraseColor(0);
-                        gl.setPixels(glyphPix, 0, w, 0, 0, w, h);
-                        glyphLayer = gl;
-                    }
-                }
                 for (int i = 0; i < w * h; i++) {
                     int p = pix[i];
                     int a = (p >>> 24) & 0xff;

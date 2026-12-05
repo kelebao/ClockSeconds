@@ -200,6 +200,14 @@ public class StatusIconBatteryGlyphTest {
         for (int y = 20; y < 40; y++) {
             for (int x = 48; x < 58; x++) pix[y * w + x] = 0xFFFFFFFF;
             for (int x = 62; x < 72; x++) pix[y * w + x] = 0xFFFFFFFF;
+            pix[y * w + 47] = 0xFF101010;
+            pix[y * w + 58] = 0xFF101010;
+            pix[y * w + 61] = 0xFF101010;
+            pix[y * w + 72] = 0xFF101010;
+        }
+        for (int x = 47; x <= 72; x++) {
+            pix[19 * w + x] = 0xFF101010;
+            pix[40 * w + x] = 0xFF101010;
         }
         int[] glyph = new int[w * h];
         int n = StatusIconBatteryGlyph.split(pix, w, h, glyph);
