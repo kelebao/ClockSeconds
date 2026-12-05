@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc606] 1.6.26-unlock-mark-reapply
+
+### 修复
+- **锁屏解锁后前后缀不显示，触摸屏幕才出现**：关闭显秒时，状态栏时钟的 onDraw 只补颜色、不补前后缀；解锁后 SystemUI 重建时钟文本但不再 setText，前后缀会一直缺席到触摸触发 refreshClock。现在状态栏 onDraw 在不开显秒、前后缀开启时走一次幂等的 applyRedToBaseText（文字一致就零 setText），解锁后首帧即补回前后缀。
+
+### 验证
+- 四包 versionCode=606 / 1.6.26-unlock-mark-reapply 正式签名门禁全绿，i18n 通过。
+- 真机锁屏/解锁复核需用户手动操作确认（锁屏测试只观察，不自动解锁）。
+
 ## [vc605] 1.6.25-leading-date-parse
 
 ### 修复

@@ -651,6 +651,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         // 绘制前再校准一次，覆盖「锁屏退出动画中系统已准备好但仍是分钟值」的那一帧。
                         if (secondsOn()) {
                             refreshClock(view);
+                        } else if (sMarkOn && isClockEnabled(view)) {
+                            // vc606: 解锁后 SystemUI 重建时钟文本但不再 setText；不显秒时
+                            // onDraw 只补颜色，前后缀要等触摸触发 refreshClock 才出现。
+                            // 这里用幂等回补（文字一致零 setText），解锁首帧即补回前后缀。
+                            applyRedToBaseText(view);
                         }
                     } else if (sQsClockOn && !isDateLikeText(view.getText()) && isQsClock(view)) {
                         // 下拉面板时钟：面板展开时系统不一定会再 setText（文本没变），
