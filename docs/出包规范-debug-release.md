@@ -13,7 +13,11 @@
 | release / 正式精简 | API102 / modern | `io.github.kelebao.colorosclockseconds.modern` | versionName 不带 `-test.clockprobe` | 全部关闭 |
 | release / 正式精简 | legacy | `io.github.kelebao.colorosclockseconds` | versionName 不带 `-test.clockprobe` | 全部关闭 |
 
-交付文件名必须同时带 versionCode 和 versionName（2026-12-03 用户明确要求；禁止再用 `app-modern-debug.apk` 这类没有版本号的通用文件名）。统一格式 `ClockSeconds-vc<versionCode>-<versionName>-test-<flavor>.apk`（debug）与 `ClockSeconds-vc<versionCode>-<versionName>-<flavor>.apk`（release），交付目录为 `dist/vc<versionCode>/`。
+交付文件名必须同时带 versionCode 和 versionName（2026-12-03 用户明确要求；禁止再用 `app-modern-debug.apk` 这类没有版本号的通用文件名）。
+
+> 从 vc612 / 1.6.32 起，versionName 只允许纯数字点分版本（例如 `1.6.32`），不再带描述后缀；tag、Release 正文、附件与模块仓库同步规则见同为自包含的 docs/发布规范.md。
+
+统一格式 `ClockSeconds-vc<versionCode>-<versionName>-test-<flavor>.apk`（debug）与 `ClockSeconds-vc<versionCode>-<versionName>-<flavor>.apk`（release），交付目录为 `dist/vc<versionCode>/`。
 
 以 vc574 / 1.5.4-boost-cap-1.2 为例，四个交付包必须是：
 
