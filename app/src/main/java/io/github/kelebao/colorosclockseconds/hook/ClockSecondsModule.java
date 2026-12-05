@@ -4782,6 +4782,32 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      * <p>「前后都有」时是两段，必须共用同一个缩放（按两段总宽度算槽位余量），
      * 否则前面被压缩、后面不缩，看起来像两套字号。</p>
      */
+    /**
+     * vc602: 两行日期是 ReplacementSpan，GradientTextSpan / ForegroundColorSpan 这类
+     * CharacterStyle 不会进入它自己的 draw()，必须直接给一个实色。
+     */
+    private static int markSolidColor(TextView view) {
+        int sys = view.getCurrentTextColor();
+        int[] colors = digitColors(view);
+        if (colors != null) {
+            for (int c : colors) {
+                if (c != 0 && c != ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
+                    return adaptColorForBackground(c, sys);
+                }
+            }
+        }
+        if (sGradientOn) {
+            int[] raw = new int[]{gradientRawStart(colors, sys, view),
+                    gradientRawEnd(colors, sys, view)};
+            for (int c : raw) {
+                if (c != 0 && c != ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
+                    return adaptColorForBackground(c, sys);
+                }
+            }
+        }
+        return sys;
+    }
+
     private static void styleMarkRanges(SpannableStringBuilder sb, TextView view,
             int[] starts, int[] ends) {
         if (sb == null || view == null || starts == null || ends == null) {
@@ -4820,6 +4846,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         float scale = markScaleForWidth(view, sb, labelW);
         boolean dim = sMarkPercent < ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT;
+        int stackedColor = stackedDate
+                ? (sMarkColor ? markSolidColor(view)
+                        : (dim ? ((view.getCurrentTextColor() & 0x00FFFFFF) | 0xB3000000) : 0))
+                : 0;
         float timePx = view.getTextSize();
         for (int i = 0; i < n; i++) {
             int a = from[i];
@@ -4831,7 +4861,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 int slash = stackedDate ? raw.indexOf('/') : -1;
                 if (slash > 0 && slash + 1 < raw.length()) {
                     sb.setSpan(new StackedDateSpan(raw.substring(0, slash),
-                                    raw.substring(slash + 1), applied),
+                                    raw.substring(slash + 1), applied, stackedColor),
                             a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 } else {
                     sb.setSpan(new android.text.style.AbsoluteSizeSpan(applied, false),

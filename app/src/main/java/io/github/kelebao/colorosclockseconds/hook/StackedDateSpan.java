@@ -15,11 +15,14 @@ final class StackedDateSpan extends ReplacementSpan {
     private final String year;
     private final String monthDay;
     private final int baseSize;
+    /** 0 = 跟随绘制画笔；非 0 = 直接指定颜色（渐变 Span 不会作用到 ReplacementSpan 的绘制）。 */
+    private final int color;
 
-    StackedDateSpan(String year, String monthDay, int baseSize) {
+    StackedDateSpan(String year, String monthDay, int baseSize, int color) {
         this.year = year;
         this.monthDay = monthDay;
         this.baseSize = baseSize;
+        this.color = color;
     }
 
     private float lineSize() {
@@ -40,7 +43,18 @@ final class StackedDateSpan extends ReplacementSpan {
         Paint p = new Paint(paint);
         float size = lineSize();
         p.setTextSize(size);
-        canvas.drawText(year, x, y - size * 0.18f, p);
-        canvas.drawText(monthDay, x, y + size * 0.88f, p);
+        if (color != 0) {
+            // GradientTextSpan 给工作画笔挂了 shader；只 setColor 会被 shader 盖住，
+            // 两行自定义绘制必须先清掉 shader 才能用实色。
+            p.setShader(null);
+            p.setColor(color);
+        }
+        // vc602: 两行整体视觉中心对齐时间数字中心（时间基线 y，字面中心约 y - 0.36*字号）。
+        // 之前按 y 往上只挪了一点点，日期块明显偏低。
+        float timeSize = Math.max(1f, paint.getTextSize());
+        float shift = 0.36f * timeSize - 0.27f * size;
+        float gap = size * 1.05f;
+        canvas.drawText(year, x, y - shift - gap / 2f, p);
+        canvas.drawText(monthDay, x, y - shift + gap / 2f, p);
     }
 }

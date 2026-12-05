@@ -3097,9 +3097,8 @@ public final class ModuleSettingsActivity extends Activity {
                 v -> selectMarkPosition(ClockSecondsConfig.MARK_POSITION_BOTH));
         card.addView(mMarkPositionTrack);
 
-        // 字号：正常（与时间同大） / 较小（旧版 0.62 倍）。
-        addMarkCaption(card, getString(R.string.settings_mark_size_label));
-        // 字号（vc596）：滑块，100% = 与状态栏时间同大（默认位置）。
+        // 字号（vc596/vc602）：滑块上方只有这一行标题，100% = 与状态栏时间同大。
+        // 旧版这里另有一个 addMarkCaption，和下方 sizeRow 的标题重复，已删。
         LinearLayout sizeRow = new LinearLayout(this);
         sizeRow.setOrientation(LinearLayout.HORIZONTAL);
         sizeRow.setGravity(Gravity.CENTER_VERTICAL);
