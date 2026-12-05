@@ -649,6 +649,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     TextView view = (TextView) param.thisObject;
                     if (isBatteryTextLike(view)) {
                         view.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+                        if (view.getCurrentTextColor() != 0xFF101010) {
+                            view.setTextColor(0xFF101010);
+                        }
                     }
                     // vc361：onDraw 时视图已 attach，跨 ROM 探针在这里兜底登记最可靠。
                     if (BuildConfig.ENABLE_DIAGNOSTICS) {
