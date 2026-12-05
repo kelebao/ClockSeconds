@@ -47,7 +47,7 @@ jobs:
           set -euo pipefail
           VC="$(sed -n "s/.*versionCode[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p" app/build.gradle.kts | head -1)"
           VN="$(sed -n 's/.*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)"
-          EXPECTED="${VC}-${VN}"
+          EXPECTED="v${VN}"
           if [[ "$TAG_NAME" != "$EXPECTED" ]]; then
             echo "::error::Tag $TAG_NAME does not match app version $EXPECTED"
             exit 1
