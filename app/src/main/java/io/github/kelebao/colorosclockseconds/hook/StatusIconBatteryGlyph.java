@@ -203,6 +203,31 @@ public final class StatusIconBatteryGlyph {
         return glyphs;
     }
 
+    /**
+     * 充电态专用：只提取「不透明 + 中性白」的像素作为数字层，不做行/连通块过滤。
+     * 充电时填充是绿色或红色，不会与白色数字混淆。
+     */
+    public static int extractWhite(int[] pix, int w, int h, int[] glyphOut) {
+        if (pix == null || glyphOut == null || w <= 0 || h <= 0) return 0;
+        int n = w * h;
+        if (pix.length < n || glyphOut.length < n) return 0;
+        int count = 0;
+        for (int i = 0; i < n; i++) {
+            glyphOut[i] = 0;
+            int p = pix[i];
+            if (((p >>> 24) & 0xff) < GLYPH_MIN_ALPHA) continue;
+            int r = (p >> 16) & 0xff, g = (p >> 8) & 0xff, b = p & 0xff;
+            int mx = Math.max(r, Math.max(g, b));
+            int mn = Math.min(r, Math.min(g, b));
+            if (mx - mn > GLYPH_MAX_CHROMA) continue;
+            if (luma(p) < GLYPH_MIN_LUMA) continue;
+            glyphOut[i] = p;
+            pix[i] = p & 0x00ffffff;
+            count++;
+        }
+        return count;
+    }
+
     /** 空槽填充的实测 alpha 约 69；外框描边约 122；电量填充约 220；电量数字 255。 */
     public static final int BODY_EMPTY_ALPHA = 69;
 

@@ -649,8 +649,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     TextView view = (TextView) param.thisObject;
                     if (isBatteryTextLike(view)) {
                         view.setBackgroundColor(android.graphics.Color.TRANSPARENT);
-                        if (view.getCurrentTextColor() != 0xFF101010) {
-                            view.setTextColor(0xFF101010);
+                        // vc612: 充电时百分比可能在电池外，深色字会淹在黑底里；
+                        // 保持白色，未充电时仍是深色字压在浅色填充上。
+                        int wantedColor = isDeviceCharging() ? 0xFFFFFFFF : 0xFF101010;
+                        if (view.getCurrentTextColor() != wantedColor) {
+                            view.setTextColor(wantedColor);
                         }
                     }
                     // vc361：onDraw 时视图已 attach，跨 ROM 探针在这里兜底登记最可靠。
@@ -7737,6 +7740,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     /** 模块注入 SystemUI 后启动 1s 兜底扫描；只采同一窗口（时钟 root）下的叶子控件。 */
     /** vc411: locate a usable Context during SystemUI startup. */
+    private static boolean isDeviceCharging() {
+        try {
+            android.content.Context c = statusIconContext();
+            if (c == null) return false;
+            android.content.Intent i = c.registerReceiver(null,
+                    new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+            if (i == null) return false;
+            return i.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+                    == android.os.BatteryManager.BATTERY_STATUS_CHARGING;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static android.content.Context statusIconContext() {
         if (sClockView != null) {
             android.content.Context c = sClockView.getContext();
@@ -7844,6 +7861,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 if (d.contains("battery") || d.contains("电量")) return true;
             }
         } catch (Throwable ignored) { }
+        // vc612: 部分 ROM 的充电百分比是独立 TextView，资源名不含 battery/percent。
+        if (v instanceof android.widget.TextView) {
+            CharSequence txt = ((android.widget.TextView) v).getText();
+            if (txt != null) {
+                String s = txt.toString().trim();
+                if (s.endsWith("%") && s.length() <= 4) {
+                    boolean digits = true;
+                    for (int i = 0; i < s.length() - 1; i++) {
+                        if (s.charAt(i) < '0' || s.charAt(i) > '9') { digits = false; break; }
+                    }
+                    if (digits) return true;
+                }
+            }
+        }
         return false;
     }
 
@@ -8150,6 +8181,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // 电池整块会像蒙了一层白，比旁边不透明的 WiFi/信号浅。这里只把电池类图标的非透明
             // 像素 alpha 拉满，外形、位置和整排渐变都不变。
             if (battIcon) {
+                if (isDeviceCharging()) {
+                    int[] glyphPix = STATUS_ICON_GLYPH_PIXELS.get();
+                    if (glyphPix == null || glyphPix.length < w * h) {
+                        glyphPix = new int[w * h];
+                        STATUS_ICON_GLYPH_PIXELS.set(glyphPix);
+                    }
+                    int glyphCount = StatusIconBatteryGlyph.extractWhite(pix, w, h, glyphPix);
+                    if (glyphCount > 0) {
+                        Bitmap gl = scratch[2];
+                        gl.eraseColor(0);
+                        gl.setPixels(glyphPix, 0, w, 0, 0, w, h);
+                        glyphLayer = gl;
+                    }
+                }
                 for (int i = 0; i < w * h; i++) {
                     int p = pix[i];
                     int a = (p >>> 24) & 0xff;

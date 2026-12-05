@@ -233,4 +233,23 @@ public class StatusIconBatteryGlyphTest {
         assertTrue("thin digits must survive", n > 0);
         assertTrue("digit pixel goes to glyph layer", glyph[30 * w + 26] != 0);
     }
+
+    @Test
+    public void chargingWhiteDigitsAreExtracted() {
+        int w = 91, h = 56;
+        int[] pix = new int[w * h];
+        for (int y = 16; y < 44; y++) {
+            for (int x = 10; x < 80; x++) pix[y * w + x] = 0xDC24B232;
+        }
+        for (int y = 20; y < 40; y++) {
+            for (int x = 25; x < 33; x++) pix[y * w + x] = 0xFFFFFFFF;
+            for (int x = 42; x < 50; x++) pix[y * w + x] = 0xFFFFFFFF;
+            for (int x = 60; x < 68; x++) pix[y * w + x] = 0xFFFFFFFF;
+        }
+        int[] glyph = new int[w * h];
+        int n = StatusIconBatteryGlyph.extractWhite(pix, w, h, glyph);
+        assertTrue(n > 0);
+        assertTrue(glyph[30 * w + 27] != 0);
+        assertEquals(0, (pix[30 * w + 27] >>> 24) & 0xff);
+    }
 }
