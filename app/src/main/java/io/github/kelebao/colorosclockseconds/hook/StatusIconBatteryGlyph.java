@@ -50,6 +50,9 @@ public final class StatusIconBatteryGlyph {
      */
     public static final float FILL_ROW_COVERAGE = 0.25f;
 
+    /** Full-charge digit holes are solid white blobs, not thin white strokes. */
+    public static final float GLYPH_SOLID_HOLE_DENSITY = 0.55f;
+
     private StatusIconBatteryGlyph() {
     }
 
@@ -105,15 +108,23 @@ public final class StatusIconBatteryGlyph {
         }
         if (glyphs == 0) return 0;
         // vc611: 先按行覆盖率摘掉填充带（深色数字会把它切成多个小连通块）。
-        int[] rowCount = new int[h];
+        int[] rowRun = new int[h];
         for (int y = 0; y < h; y++) {
+            int run = 0;
+            int maxRun = 0;
             for (int x = 0; x < w; x++) {
-                if (glyphOut[y * w + x] != 0) rowCount[y]++;
+                if (glyphOut[y * w + x] != 0) {
+                    run++;
+                    if (run > maxRun) maxRun = run;
+                } else {
+                    run = 0;
+                }
             }
+            rowRun[y] = maxRun;
         }
         int rowLimit = Math.max(4, (int) (w * FILL_ROW_COVERAGE));
         for (int y = 0; y < h; y++) {
-            if (rowCount[y] < rowLimit) continue;
+            if (rowRun[y] < rowLimit) continue;
             for (int x = 0; x < w; x++) {
                 int i = y * w + x;
                 if (glyphOut[i] == 0) continue;
@@ -156,10 +167,15 @@ public final class StatusIconBatteryGlyph {
                     stack[top++] = j;
                 }
             }
-            boolean tooWide = (maxX - minX + 1) > Math.max(w, h) * GLYPH_MAX_COMPONENT_W;
-            boolean tooTall = (maxY - minY + 1) > Math.max(w, h) * GLYPH_MAX_COMPONENT_H;
+            int boxW = maxX - minX + 1;
+            int boxH = maxY - minY + 1;
+            boolean tooWide = boxW > Math.max(w, h) * GLYPH_MAX_COMPONENT_W;
+            boolean tooTall = boxH > Math.max(w, h) * GLYPH_MAX_COMPONENT_H;
             boolean tooLarge = cnt > n * GLYPH_MAX_COMPONENT_AREA;
-            if (tooWide || tooTall || tooLarge) {
+            float solidity = (float) cnt / (float) (boxW * boxH);
+            boolean solidHole = boxW >= 6 && boxH >= 10
+                    && solidity >= GLYPH_SOLID_HOLE_DENSITY;
+            if (tooWide || tooTall || tooLarge || solidHole) {
                 // 整块还回本体：让它跟随整排渐变，而不是被画成系统白色。
                 for (int k = 0; k < cc; k++) {
                     int j = comp[k];

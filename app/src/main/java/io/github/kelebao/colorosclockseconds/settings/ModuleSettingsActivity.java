@@ -1993,6 +1993,8 @@ public final class ModuleSettingsActivity extends Activity {
         card.addView(dashedDivider());
         buildClockBoldSection(card);
         card.addView(dashedDivider());
+        card.addView(buildModuleIconRow());
+        card.addView(dashedDivider());
         buildDesktopWidgetSection(card);
         card.addView(dashedDivider());
         buildMarkSection(card);
@@ -6734,8 +6736,6 @@ public final class ModuleSettingsActivity extends Activity {
 
         card.addView(valueRow(getString(R.string.settings_about_version,
                 BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), null));
-        card.addView(divider());
-        card.addView(buildModuleIconRow());
         card.addView(divider());
         card.addView(linkRow(R.string.settings_about_github, R.string.settings_about_github_sum,
                 v -> openUrl(REPO_URL)));

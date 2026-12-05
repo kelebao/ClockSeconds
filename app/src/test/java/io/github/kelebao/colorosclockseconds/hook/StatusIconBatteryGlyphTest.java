@@ -173,10 +173,10 @@ public class StatusIconBatteryGlyphTest {
             for (int x = 38; x < 44; x++) pix[y * w + x] = 0xFF101010;
         }
         for (int y = 4; y < 18; y++) {
-            for (int x = 60; x < 68; x++) {
+            for (int x = 60; x < 63; x++) {
                 pix[y * w + x] = 0xFFFFFFFF;
             }
-            for (int x = 72; x < 80; x++) {
+            for (int x = 72; x < 75; x++) {
                 pix[y * w + x] = 0xFFFFFFFF;
             }
         }
@@ -186,7 +186,43 @@ public class StatusIconBatteryGlyphTest {
         assertEquals("white fill must keep alpha for gradient",
                 0xDC, (pix[25 * w + 20] >>> 24) & 0xff);
         assertEquals("white fill must not be drawn as glyph", 0, glyph[25 * w + 20]);
-        assertEquals("digit pixel must leave the mask", 0, (pix[8 * w + 63] >>> 24) & 0xff);
-        assertTrue("digit pixel must go to glyph layer", glyph[8 * w + 63] != 0);
+        assertEquals("digit pixel must leave the mask", 0, (pix[8 * w + 61] >>> 24) & 0xff);
+        assertTrue("digit pixel must go to glyph layer", glyph[8 * w + 61] != 0);
+    }
+
+    @Test
+    public void whiteDigitHolesStayInGradientMask() {
+        int w = 91, h = 56;
+        int[] pix = new int[w * h];
+        for (int y = 16; y < 44; y++) {
+            for (int x = 10; x < 80; x++) pix[y * w + x] = 0xDC24B232;
+        }
+        for (int y = 20; y < 40; y++) {
+            for (int x = 48; x < 58; x++) pix[y * w + x] = 0xFFFFFFFF;
+            for (int x = 62; x < 72; x++) pix[y * w + x] = 0xFFFFFFFF;
+        }
+        int[] glyph = new int[w * h];
+        int n = StatusIconBatteryGlyph.split(pix, w, h, glyph);
+        assertEquals(0, n);
+        assertEquals(0xFF, (pix[30 * w + 52] >>> 24) & 0xff);
+        assertEquals(0, glyph[30 * w + 52]);
+    }
+
+    @Test
+    public void separatedWhiteDigitsSurviveRowCheck() {
+        int w = 91, h = 56;
+        int[] pix = new int[w * h];
+        for (int y = 16; y < 44; y++) {
+            for (int x = 10; x < 80; x++) pix[y * w + x] = 0xDC24B232;
+        }
+        for (int y = 20; y < 40; y++) {
+            for (int x = 25; x < 28; x++) pix[y * w + x] = 0xFFFFFFFF;
+            for (int x = 42; x < 45; x++) pix[y * w + x] = 0xFFFFFFFF;
+            for (int x = 60; x < 63; x++) pix[y * w + x] = 0xFFFFFFFF;
+        }
+        int[] glyph = new int[w * h];
+        int n = StatusIconBatteryGlyph.split(pix, w, h, glyph);
+        assertTrue("thin digits must survive", n > 0);
+        assertTrue("digit pixel goes to glyph layer", glyph[30 * w + 26] != 0);
     }
 }
