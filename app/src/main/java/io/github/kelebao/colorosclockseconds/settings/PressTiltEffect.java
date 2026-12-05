@@ -96,9 +96,10 @@ public class PressTiltEffect {
     public void onTouch(MotionEvent ev) {
         final int a = ev.getActionMasked();
         if (a == MotionEvent.ACTION_DOWN) {
-            // 用户反馈：主页整卡按压变换会让开关命中偏移。开关自己有原生按压反馈，
-            // 触点落在 Switch 上时跳过整卡倾斜/缩放，避免按开关不准。
-            if (isOnSwitch(ev.getRawX(), ev.getRawY())) {
+            // 用户反馈：整卡按压变换会让自带反馈的控件命中偏移。
+            // 开关有原生按压反馈；滑块要能连续拖动改值——触点落在它们上面时
+            // 完全跳过整卡倾斜/缩放（vc597），否则卡片一倾斜拇指就和轨道错位。
+            if (isOnOwnFeedbackControl(ev.getRawX(), ev.getRawY())) {
                 return;
             }
             final Pair<View, GradientDrawable> hit = find(ev.getRawX(), ev.getRawY());
@@ -124,21 +125,21 @@ public class PressTiltEffect {
         }
     }
 
-    /** 触点是否落在任一已注册卡片内的 Switch 上（开关自带按压反馈，不再整卡变换）。 */
-    private boolean isOnSwitch(float rx, float ry) {
+    /** 触点是否落在任一已注册卡片内的「自带反馈控件」（开关、滑块）上。 */
+    private boolean isOnOwnFeedbackControl(float rx, float ry) {
         for (Pair<View, GradientDrawable> p : mTargets) {
-            if (containsSwitchAt(p.first, rx, ry)) {
+            if (containsOwnFeedbackAt(p.first, rx, ry)) {
                 return true;
             }
         }
         return false;
     }
 
-    private boolean containsSwitchAt(View v, float rx, float ry) {
+    private boolean containsOwnFeedbackAt(View v, float rx, float ry) {
         if (v == null || v.getVisibility() != View.VISIBLE) {
             return false;
         }
-        if (v instanceof android.widget.Switch) {
+        if (v instanceof android.widget.Switch || v instanceof android.widget.SeekBar) {
             v.getGlobalVisibleRect(mRect);
             if (mRect.contains((int) rx, (int) ry)) {
                 return true;
@@ -147,7 +148,7 @@ public class PressTiltEffect {
         if (v instanceof ViewGroup) {
             final ViewGroup group = (ViewGroup) v;
             for (int i = 0; i < group.getChildCount(); i++) {
-                if (containsSwitchAt(group.getChildAt(i), rx, ry)) {
+                if (containsOwnFeedbackAt(group.getChildAt(i), rx, ry)) {
                     return true;
                 }
             }

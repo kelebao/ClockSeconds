@@ -27,8 +27,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 596
-        versionName = "1.6.16-mark-size-slider"
+        versionCode = 597
+        versionName = "1.6.17-slider-live-tilt-off"
     }
 
     signingConfigs {

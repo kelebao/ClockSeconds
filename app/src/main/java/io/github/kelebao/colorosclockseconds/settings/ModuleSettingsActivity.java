@@ -267,6 +267,9 @@ public final class ModuleSettingsActivity extends Activity {
     private Runnable mMarkSizeCommit;
     /** 滑块上还没提交的百分比（提交前不改 mCfgMarkPercent，否则「值没变」会提前返回）。 */
     private int mMarkSizePending = ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT;
+    /** 拖动中实时生效：两次提交的最小间隔（约 16 次/秒，够跟手又不至于刷爆广播）。 */
+    private static final long MARK_SIZE_APPLY_THROTTLE_MS = 60L;
+    private long mMarkSizeLastApply;
     /** 「通知栏时间显秒」开关与其配置缓存（默认关闭）。 */
     private Switch mQsClockSwitch;
     private TextView mDesktopWidgetAdd;
@@ -3131,6 +3134,7 @@ public final class ModuleSettingsActivity extends Activity {
                     mMarkSizeHandler.removeCallbacks(mMarkSizeCommit);
                     mMarkSizeCommit = null;
                 }
+                mMarkSizeLastApply = android.os.SystemClock.uptimeMillis();
                 applyMarkSizePercent(mMarkSizePending);
             }
         });
@@ -3369,16 +3373,33 @@ public final class ModuleSettingsActivity extends Activity {
         applyMarkConfig();
     }
 
-    /** 拖动中的防抖提交：停手约 120ms 就生效，不用等松手。 */
+    /**
+     * vc597: 拖动中实时生效。
+     *
+     * <p>原来用 120ms 防抖——连续拖动时每次都被下一次取消，等于「停手才变」。
+     * 现在改成节流：第一次变化立刻提交，之后每 {@link #MARK_SIZE_APPLY_THROTTLE_MS}
+     * 最多提交一次；节流窗口内的最后一次变化会补发一次，保证最终值一定落盘。</p>
+     */
     private void scheduleMarkSizeCommit() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (mMarkSizeLastApply == 0L || now - mMarkSizeLastApply >= MARK_SIZE_APPLY_THROTTLE_MS) {
+            if (mMarkSizeCommit != null) {
+                mMarkSizeHandler.removeCallbacks(mMarkSizeCommit);
+                mMarkSizeCommit = null;
+            }
+            mMarkSizeLastApply = now;
+            applyMarkSizePercent(mMarkSizePending);
+            return;
+        }
         if (mMarkSizeCommit != null) {
             mMarkSizeHandler.removeCallbacks(mMarkSizeCommit);
         }
         mMarkSizeCommit = () -> {
             mMarkSizeCommit = null;
+            mMarkSizeLastApply = android.os.SystemClock.uptimeMillis();
             applyMarkSizePercent(mMarkSizePending);
         };
-        mMarkSizeHandler.postDelayed(mMarkSizeCommit, 120);
+        mMarkSizeHandler.postDelayed(mMarkSizeCommit, MARK_SIZE_APPLY_THROTTLE_MS - (now - mMarkSizeLastApply));
     }
 
     /** 字号滑块：40%–140%，拇指加大方便单手拖。 */
