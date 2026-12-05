@@ -172,6 +172,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile int sMarkDiagMarkPx = -1;
     private static volatile boolean sMarkDiagFit;
     private static volatile long sMarkDiagAt;
+    /** vc608: 解锁/亮屏那次回补的现场证据（用户手机不在身边时靠它远程判断）。 */
+    private static volatile long sUnlockAt;
+    private static volatile String sUnlockBefore = "";
+    private static volatile String sUnlockAfter = "";
+    private static volatile boolean sUnlockBar;
+    private static volatile boolean sUnlockEnabled;
+    private static volatile boolean sUnlockWrote;
+    private static volatile int sUnlockCount;
 
     /** vc596: 附加文字字号百分比（100 = 与状态栏时间同大）。 */
     private static volatile int sMarkPercent = ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT;
@@ -1222,6 +1230,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("markColor", (sMarkColor && sClockView != null)
                     ? markSolidColor(sClockView) : sysColor);
             o.put("followsSystem", !sMarkColor);
+            o.put("unlockAt", sUnlockAt);
+            o.put("unlockAgeMs", sUnlockAt <= 0 ? -1 : System.currentTimeMillis() - sUnlockAt);
+            o.put("unlockBefore", sUnlockBefore);
+            o.put("unlockAfter", sUnlockAfter);
+            o.put("unlockBar", sUnlockBar);
+            o.put("unlockEnabled", sUnlockEnabled);
+            o.put("unlockWrote", sUnlockWrote);
+            o.put("unlockCount", sUnlockCount);
         } catch (Throwable ignored) {
             // 诊断字段异常不影响其它体检项
         }
@@ -6866,6 +6882,80 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      * {@code broadcastPermission} 保护，非本模块签名的应用无法投递。</p>
      */
     @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
+    /** vc607: 解锁/亮屏后延迟补一次前后缀（等 SystemUI 完成文本重建与布局）。 */
+    private static void reapplyMarkAfterUnlock() {
+        try {
+            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        if (BuildConfig.DEBUG) {
+                            XposedBridge.log(LOG_PREFIX + "UNLOCK-REAPPLY: markOn=" + sMarkOn
+                                    + " secondsOn=" + secondsOn() + " clockView="
+                                    + (sClockView == null ? "null" : resourceName(sClockView)));
+                        }
+                        if (!sMarkOn) {
+                            return;
+                        }
+                        java.util.List<TextView> views = new java.util.ArrayList<>();
+                        if (sClockView != null) {
+                            views.add(sClockView);
+                        }
+                        for (WeakReference<TextView> ref : sClockCandidates) {
+                            TextView v = ref.get();
+                            if (v != null) {
+                                views.add(v);
+                            }
+                        }
+                        boolean recorded = false;
+                        for (TextView v : views) {
+                            if (v == null) {
+                                continue;
+                            }
+                            boolean bar = isStatusBarClock(v);
+                            boolean enabled = isClockEnabled(v);
+                            String before = v.getText() == null ? "" : v.getText().toString();
+                            if (!recorded && bar) {
+                                recorded = true;
+                                sUnlockAt = System.currentTimeMillis();
+                                sUnlockBefore = before;
+                                sUnlockBar = true;
+                                sUnlockEnabled = enabled;
+                                sUnlockCount++;
+                            }
+                            if (BuildConfig.DEBUG) {
+                                XposedBridge.log(LOG_PREFIX + "UNLOCK-VIEW: text=[" + v.getText()
+                                        + "] bar=" + bar + " enabled=" + enabled
+                                        + " attached=" + v.isAttachedToWindow()
+                                        + " w=" + v.getWidth() + " h=" + v.getHeight());
+                            }
+                            if (!enabled || !bar) {
+                                continue;
+                            }
+                            if (secondsOn()) {
+                                refreshClock(v);
+                            } else {
+                                applyRedToBaseText(v);
+                            }
+                            if (recorded && v == sClockView) {
+                                sUnlockWrote = true;
+                                sUnlockAfter = v.getText() == null ? "" : v.getText().toString();
+                            }
+                            if (BuildConfig.DEBUG) {
+                                XposedBridge.log(LOG_PREFIX + "UNLOCK-AFTER: text=[" + v.getText()
+                                        + "]");
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                        // 补写失败不影响时钟显示
+                    }
+                }
+            }, 400L);
+        } catch (Throwable ignored) {
+            // 注册失败保持系统原样
+        }
+    }
+
     private static void registerConfigReceiver(final Context context) {
         if (sConfigReceiverRegistered) {
             return;
@@ -6935,12 +7025,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         filter.addAction(Intent.ACTION_TIME_CHANGED);
         filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         filter.addAction(Intent.ACTION_DATE_CHANGED);
+        // vc607: 解锁/亮屏后系统重建时钟文本但不再 setText，也不一定有 onDraw；
+        // 收广播后主动补一次前后缀，避免「必须切界面才出现」。
+        filter.addAction(Intent.ACTION_USER_PRESENT);
+        filter.addAction(Intent.ACTION_SCREEN_ON);
                 BroadcastReceiver receiver = new BroadcastReceiver() {
                     @Override
                     public void onReceive(Context ctx, Intent intent) {
                         try {
                             String action = intent.getAction();
                             ContentResolver cr = ctx.getContentResolver();
+                            if (Intent.ACTION_USER_PRESENT.equals(action)
+                                    || Intent.ACTION_SCREEN_ON.equals(action)) {
+                                reapplyMarkAfterUnlock();
+                                return;
+                            }
                             if (Intent.ACTION_TIME_CHANGED.equals(action)
                                     || Intent.ACTION_TIMEZONE_CHANGED.equals(action)
                                     || Intent.ACTION_DATE_CHANGED.equals(action)) {

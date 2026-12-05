@@ -3430,6 +3430,15 @@ public final class ModuleSettingsActivity extends Activity {
         return afterEmpty;
     }
 
+    /** vc608: 诊断里的时钟文本去掉零宽字符并限长，避免撑爆一屏。 */
+    private String trimDiagText(String text) {
+        if (text == null) {
+            return "";
+        }
+        String s = text.replace(String.valueOf((char) 0x200B), "").trim();
+        return s.length() > 32 ? s.substring(0, 32) + "…" : s;
+    }
+
     private void selectMarkPosition(int position) {
         mCfgMarkCustom = readMarkCustomInput();
         if (mCfgMarkPosition == position && mCfgMarkOn) {
@@ -6141,6 +6150,15 @@ public final class ModuleSettingsActivity extends Activity {
                         : String.format(java.util.Locale.US, "#%08X", mcSysColor))
                         .append("，前后缀实际色：").append(mcMarkColor < 0 ? "未知"
                         : String.format(java.util.Locale.US, "#%08X", mcMarkColor)).append("\n");
+                long mcUnlockAge = mc.optLong("unlockAgeMs", -1);
+                if (mcUnlockAge >= 0) {
+                    sb.append("上次解锁回补：").append(mcUnlockAge / 1000).append(" 秒前")
+                            .append("，回补前「").append(trimDiagText(mc.optString("unlockBefore", "")))
+                            .append("」→ 回补后「").append(trimDiagText(mc.optString("unlockAfter", "")))
+                            .append("」，写入=").append(mc.optBoolean("unlockWrote", false) ? "是" : "否")
+                            .append("，累计 ").append(mc.optInt("unlockCount", 0)).append(" 次")
+                            .append("\n");
+                }
                 sb.append("滑块设置：").append(setP < 0 ? "未知" : setP + "%").append("\n");
                 if (loadedP >= 0) {
                     sb.append("模块已用：").append(loadedP).append("%\n");
