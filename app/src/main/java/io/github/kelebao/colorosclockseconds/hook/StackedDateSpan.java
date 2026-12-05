@@ -17,12 +17,18 @@ final class StackedDateSpan extends ReplacementSpan {
     private final int baseSize;
     /** 0 = 跟随绘制画笔；非 0 = 直接指定颜色（渐变 Span 不会作用到 ReplacementSpan 的绘制）。 */
     private final int color;
+    /** 渐变起止色（非 0 时日期自己画一条与时间同色的渐变）。 */
+    private final int gradStart;
+    private final int gradEnd;
 
-    StackedDateSpan(String year, String monthDay, int baseSize, int color) {
+    StackedDateSpan(String year, String monthDay, int baseSize, int color,
+            int gradStart, int gradEnd) {
         this.year = year;
         this.monthDay = monthDay;
         this.baseSize = baseSize;
         this.color = color;
+        this.gradStart = gradStart;
+        this.gradEnd = gradEnd;
     }
 
     private float lineSize() {
@@ -43,10 +49,13 @@ final class StackedDateSpan extends ReplacementSpan {
         Paint p = new Paint(paint);
         float size = lineSize();
         p.setTextSize(size);
-        if (color != 0) {
-            // GradientTextSpan 给工作画笔挂了 shader；只 setColor 会被 shader 盖住，
-            // 两行自定义绘制必须先清掉 shader 才能用实色。
-            p.setShader(null);
+        if (gradStart != 0 && gradEnd != 0) {
+            // GradientTextSpan 是 CharacterStyle，不会把 shader 传给 ReplacementSpan.draw，
+            // 所以日期用同一套起止色自己建一条水平渐变，视觉上和时间走同一色带。
+            float w = Math.max(p.measureText(year), p.measureText(monthDay));
+            p.setShader(new android.graphics.LinearGradient(x, top, x + w, bottom,
+                    gradStart, gradEnd, android.graphics.Shader.TileMode.CLAMP));
+        } else if (color != 0) {
             p.setColor(color);
         }
         // vc602: 两行整体视觉中心对齐时间数字中心（时间基线 y，字面中心约 y - 0.36*字号）。

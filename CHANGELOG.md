@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## [vc603] 1.6.23-date-gradient
+
+### 修复
+- **「年月日」上色退化成固定红色，没跟上时间的渐变**：GradientTextSpan 是 CharacterStyle，不会把 shader 传给 ReplacementSpan 的 draw()，因此自定义两行绘制拿不到渐变。现在由日期 Span 用与时间相同的起止色自建一条渐变（水平方向），实拍日期从绿到紫、与时间同一套色；纯色/淡化场景仍用实色。
+- **设置页自定义文字的「时间前面 / 时间后面」输入框点击/聚焦会带动整张卡片倾斜**：把 EditText 加入 PressTiltEffect 的自带反馈控件排除列表，与 Switch / SeekBar 一致；卡片其它区域按压倾斜不变。
+
+### 验证
+- PHK110 真机：mark_color=1 + 时间渐变开启时，年月日两行呈绿→紫渐变，时间渐变不受影响；两行与时间保持居中对齐。
+- 四包 versionCode=603 / 1.6.23-date-gradient 正式签名门禁全绿，i18n 一致性通过。
+
 ## [vc602] 1.6.22-date-align-color
 
 ### 修复

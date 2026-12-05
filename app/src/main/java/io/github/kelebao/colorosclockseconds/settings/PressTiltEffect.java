@@ -125,7 +125,7 @@ public class PressTiltEffect {
         }
     }
 
-    /** 触点是否落在任一已注册卡片内的「自带反馈控件」（开关、滑块）上。 */
+    /** 触点是否落在任一已注册卡片内的「自带反馈控件」（开关、滑块、输入框）上。 */
     private boolean isOnOwnFeedbackControl(float rx, float ry) {
         for (Pair<View, GradientDrawable> p : mTargets) {
             if (containsOwnFeedbackAt(p.first, rx, ry)) {
@@ -139,7 +139,9 @@ public class PressTiltEffect {
         if (v == null || v.getVisibility() != View.VISIBLE) {
             return false;
         }
-        if (v instanceof android.widget.Switch || v instanceof android.widget.SeekBar) {
+        // vc603: 自定义文字的「时间前面 / 时间后面」输入框点击/聚焦时也不该带动整张卡片倾斜。
+        if (v instanceof android.widget.Switch || v instanceof android.widget.SeekBar
+                || v instanceof android.widget.EditText) {
             v.getGlobalVisibleRect(mRect);
             if (mRect.contains((int) rx, (int) ry)) {
                 return true;

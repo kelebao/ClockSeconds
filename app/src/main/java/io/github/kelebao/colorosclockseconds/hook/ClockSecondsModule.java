@@ -4850,6 +4850,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 ? (sMarkColor ? markSolidColor(view)
                         : (dim ? ((view.getCurrentTextColor() & 0x00FFFFFF) | 0xB3000000) : 0))
                 : 0;
+        int stackedGradStart = 0;
+        int stackedGradEnd = 0;
+        if (stackedDate && sMarkColor && sGradientOn) {
+            int sys = view.getCurrentTextColor();
+            int[] colors = digitColors(view);
+            stackedGradStart = gradientEdgeColor(gradientRawStart(colors, sys, view), sys);
+            stackedGradEnd = gradientEdgeColor(gradientRawEnd(colors, sys, view), sys);
+        }
         float timePx = view.getTextSize();
         for (int i = 0; i < n; i++) {
             int a = from[i];
@@ -4861,7 +4869,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 int slash = stackedDate ? raw.indexOf('/') : -1;
                 if (slash > 0 && slash + 1 < raw.length()) {
                     sb.setSpan(new StackedDateSpan(raw.substring(0, slash),
-                                    raw.substring(slash + 1), applied, stackedColor),
+                                    raw.substring(slash + 1), applied, stackedColor,
+                                    stackedGradStart, stackedGradEnd),
                             a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 } else {
                     sb.setSpan(new android.text.style.AbsoluteSizeSpan(applied, false),
