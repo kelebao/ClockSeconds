@@ -1,0 +1,109 @@
+package io.github.kelebao.colorosclockseconds.hook;
+
+/**
+ * vc594: 状态栏电池图标里「电量数字」像素的分离。
+ *
+ * <p>真机实测（PHK110 / ColorOS16，2026-12-05）：{@code battery_icon_view} 的离屏位图里
+ * <b>本体和电量数字都是白色</b>，只靠 alpha 区分——本体 {@code #45FFFFFF}（69/255）、外框描边
+ * 约 153、电量数字 {@code #FFFFFFFF}（255/255）；电量填充是绿色 {@code #24B232}。</p>
+ *
+ * <p>整排渐变的上色口径是「把系统渲染结果当 alpha 遮罩，再铺一层渐变」：本体和数字都不透明时会被
+ * 压成同一个颜色。vc590 又把电池非透明像素 alpha 拉满（避免电池比相邻图标浅），vc478 再把亮字形
+ * 像素压到 alpha 64 补数字——两者叠加后整颗电池（含数字）都变成约 25% alpha：电量高时本体还偏亮，
+ * 数字勉强能看出；低电量本体是暗底，数字与背景同色直接消失（用户 2026-12-05 反馈 20% 时上色状态
+ * 看不见数字、不上色可见）。</p>
+ *
+ * <p>这里改成：把「不透明 + 中性白」的字形像素从遮罩里摘出来单独成层，用系统原色（白）画在渐变
+ * 本体之上；本体保持原有上色口径。低电量暗底上是白字，高电量亮填充上也是白字，任何电量都可读。</p>
+ */
+public final class StatusIconBatteryGlyph {
+
+    /** 字形像素的 alpha 下限：本体 69、描边约 153、数字 255，取 200 可把两者分开。 */
+    public static final int GLYPH_MIN_ALPHA = 200;
+
+    /** 字形像素亮度下限（0..255）；电量填充绿色约 121、灰底约 106。 */
+    public static final int GLYPH_MIN_LUMA = 217;
+
+    /** 允许的色度差（max-min）；绿色填充 #24B232 的色差 142，白色为 0。 */
+    public static final int GLYPH_MAX_CHROMA = 24;
+
+    /** 边缘内缩像素数：电池外框描边贴着边界，字形落本体内部。 */
+    public static final int EDGE_INSET = 3;
+
+    /** 字形像素占不透明像素的上限比例；超过说明整颗图标都不透明（无法区分本体与字形）。 */
+    public static final float MAX_GLYPH_RATIO = 0.45f;
+
+    private StatusIconBatteryGlyph() {
+    }
+
+    /** 亮度（0..255），与模块内其它口径一致：299R + 587G + 114B。 */
+    public static int luma(int argb) {
+        int r = (argb >> 16) & 0xff;
+        int g = (argb >> 8) & 0xff;
+        int b = argb & 0xff;
+        return (299 * r + 587 * g + 114 * b) / 1000;
+    }
+
+    /** 是否是「电量数字」候选像素：足够不透明、够亮、是中性白、并且不在贴边描边上。 */
+    public static boolean isGlyphCandidate(int argb, int x, int y, int w, int h) {
+        if (((argb >>> 24) & 0xff) < GLYPH_MIN_ALPHA) return false;
+        if (x < EDGE_INSET || y < EDGE_INSET || x >= w - EDGE_INSET || y >= h - EDGE_INSET) {
+            return false;
+        }
+        int r = (argb >> 16) & 0xff;
+        int g = (argb >> 8) & 0xff;
+        int b = argb & 0xff;
+        int mx = Math.max(r, Math.max(g, b));
+        int mn = Math.min(r, Math.min(g, b));
+        if (mx - mn > GLYPH_MAX_CHROMA) return false;
+        return (299 * r + 587 * g + 114 * b) / 1000 >= GLYPH_MIN_LUMA;
+    }
+
+    /**
+     * 把字形像素从 {@code pix} 里摘出来写进 {@code glyphOut}（同尺寸，0 表示非字形），
+     * 并在 {@code pix} 中把它们的 alpha 清零，使其不再参与渐变遮罩。
+     *
+     * @return 分离出的字形像素数；0 表示没有分离（调用方按常规整块上色）
+     */
+    public static int split(int[] pix, int w, int h, int[] glyphOut) {
+        if (pix == null || glyphOut == null || w <= 0 || h <= 0) return 0;
+        int n = w * h;
+        if (pix.length < n || glyphOut.length < n) return 0;
+        int opaque = 0;
+        for (int i = 0; i < n; i++) {
+            if ((pix[i] >>> 24) != 0) opaque++;
+            glyphOut[i] = 0;
+        }
+        if (opaque == 0) return 0;
+        int glyphs = 0;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int i = y * w + x;
+                int p = pix[i];
+                if (!isGlyphCandidate(p, x, y, w, h)) continue;
+                glyphOut[i] = p;
+                pix[i] = p & 0x00ffffff;
+                glyphs++;
+            }
+        }
+        if (glyphs == 0) return 0;
+        if (glyphs > opaque * MAX_GLYPH_RATIO) {
+            // 无法区分本体与字形（整颗都不透明），按原样还回去，避免把这颗图标的上色关掉。
+            for (int i = 0; i < n; i++) {
+                if (glyphOut[i] != 0) {
+                    pix[i] = glyphOut[i];
+                    glyphOut[i] = 0;
+                }
+            }
+            return 0;
+        }
+        return glyphs;
+    }
+
+    /** vc590: 电池位图自带半透明填充，非透明像素 alpha 拉满，避免比相邻图标浅。 */
+    public static int bodyAlpha(int alpha) {
+        if (alpha <= 0) return 0;
+        if (alpha >= 8) return 0xff;
+        return Math.min(0xff, alpha * 32);
+    }
+}

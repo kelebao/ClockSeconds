@@ -2,7 +2,6 @@ package io.github.kelebao.colorosclockseconds.hook;
 import io.github.kelebao.colorosclockseconds.GradientShaderFactory;
 
 
-
 import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
 import android.content.Context;
@@ -1824,7 +1823,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
-
     // ==================================================================
     // 面板大钟（含 HyperOS big_time）的排版稳定处理
     // ==================================================================
@@ -2552,7 +2550,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         return root;
     }
-
 
     /**
      * 全局触摸监听（由 {@code View.dispatchTouchEvent} 触发）。判断按下点是否落在状态栏时钟边界内，
@@ -4416,7 +4413,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         int base = color == ClockSecondsConfig.DIGIT_COLOR_FOLLOW ? systemTextColor : color;
         return adaptColorForBackground(base, systemTextColor);
     }
-
 
     /** 读取六位颜色缓存（首次或广播变更后读取，避免每秒 6 次 binder）。 */
     private static int[] digitColors(TextView view) {
@@ -7273,7 +7269,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
-
     // ==================================================================
     // vc401：状态栏右侧图标整排渐变
     // ==================================================================
@@ -7425,7 +7420,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (!(v instanceof TextView)) return false;
         try {
             String rn = statusIconResName(v).toLowerCase(Locale.ROOT);
-            if (!("number".equals(rn) || rn.contains("battery_number") || rn.contains("batterynumber"))) {
+            if (!("number".equals(rn) || rn.contains("battery_number") || rn.contains("batterynumber")
+                    || rn.contains("percent") || rn.contains("percentage"))) {
                 return false;
             }
             String chain = statusIconParentChain(v).toLowerCase(Locale.ROOT);
@@ -7435,44 +7431,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
-    /** vc478: charging battery body, excluding the separate bolt/charge icon.
-     *  Unlike isBatteryBodyIcon(), this does not reject a charging contentDescription;
-     *  the parent container is how ColorOS labels the whole charging battery. */
-    private static boolean isChargingBatteryBodyView(View v) {
-        if (!isBatteryIcon(v) || !isChargingBatteryBody(v)) return false;
+    /** vc594: 充电闪电（独立 ImageView）不能走「电量数字分离」，否则整颗闪电按白色原样保留、不再上色。 */
+    private static boolean isChargeBoltIconView(View v) {
+        if (v == null) return false;
         try {
-            String rn = statusIconResName(v).toLowerCase(java.util.Locale.ROOT);
-            if (rn.contains("charge") || rn.contains("bolt") || rn.contains("reverse")) return false;
-            String cn = v.getClass().getName().toLowerCase(java.util.Locale.ROOT);
-            if (cn.contains("charge") || cn.contains("bolt")) return false;
-        } catch (Throwable ignored) {
-        }
-        return true;
-    }
-
-    /** vc476-fix2: 充电态百分比数字直接画进 battery_icon_view 位图（无独立 number TextView，
-     *  uiautomator 证据：ColorOS15 battery LinearLayout 只有 battery_icon_view/battery_charge_icon）。
-     *  白色数字 lum=1.0 经 k=0.48+0.52*lum 变满色带色，比本体(k≈0.73)亮 1.37 倍看不清。
-     *  充电判定用宿主 content-desc（真机:"充电中, 剩余电量百分之72"），数字像素用 lum 阈值挑选。 */
-    private static boolean isChargingBatteryBody(View v) {
-        try {
-            CharSequence cd = v.getContentDescription();
-            if (cd != null) {
-                String d = cd.toString().toLowerCase(Locale.ROOT);
-                if (d.contains("充电") || d.contains("charging")) return true;
-            }
+            String rn = statusIconResName(v).toLowerCase(Locale.ROOT);
+            if (rn.contains("charge") || rn.contains("bolt") || rn.contains("reverse")) return true;
         } catch (Throwable ignored) {
         }
         try {
-            android.view.ViewParent p = v.getParent();
-            for (int depth = 0; p instanceof View && depth < 3; depth++) {
-                CharSequence cd = ((View) p).getContentDescription();
-                if (cd != null) {
-                    String d = cd.toString().toLowerCase(Locale.ROOT);
-                    if (d.contains("充电") || d.contains("charging")) return true;
-                }
-                p = p.getParent();
-            }
+            String cn = v.getClass().getName().toLowerCase(Locale.ROOT);
+            if (cn.contains("charge") || cn.contains("bolt")) return true;
         } catch (Throwable ignored) {
         }
         return false;
@@ -7489,6 +7458,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final WeakHashMap<View, Bitmap[]> STATUS_ICON_SCRATCH =
             new WeakHashMap<View, Bitmap[]>();
     private static final ThreadLocal<int[]> STATUS_ICON_PIXELS = new ThreadLocal<int[]>();
+    /** vc594: 电池电量数字的像素缓冲（与 STATUS_ICON_PIXELS 同尺寸）。 */
+    private static final ThreadLocal<int[]> STATUS_ICON_GLYPH_PIXELS = new ThreadLocal<int[]>();
     /** vc468-safe: reusable Paint objects. Shader/Method are NEVER cached here:
      *  ComposeShader effects bake absolute coordinates, and draw Method differs per hook point. */
     private static final ThreadLocal<android.graphics.Paint> SIC_FILL_PAINT = new ThreadLocal<android.graphics.Paint>() {
@@ -7512,16 +7483,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     private static Bitmap[] statusIconScratch(View v, int w, int h) {
         Bitmap[] pair = STATUS_ICON_SCRATCH.get(v);
-        if (pair != null && pair.length >= 2 && pair[0] != null && pair[1] != null
-                && !pair[0].isRecycled() && !pair[1].isRecycled()
+        if (pair != null && pair.length >= 3 && pair[0] != null && pair[1] != null
+                && pair[2] != null
+                && !pair[0].isRecycled() && !pair[1].isRecycled() && !pair[2].isRecycled()
                 && pair[0].getWidth() == w && pair[0].getHeight() == h
-                && pair[1].getWidth() == w && pair[1].getHeight() == h) {
+                && pair[1].getWidth() == w && pair[1].getHeight() == h
+                && pair[2].getWidth() == w && pair[2].getHeight() == h) {
             return pair;
         }
         if (pair != null) {
             for (Bitmap b : pair) { try { if (b != null && !b.isRecycled()) b.recycle(); } catch (Throwable ignored) { } }
         }
         pair = new Bitmap[] {
+                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888),
                 Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888),
                 Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         };
@@ -7649,6 +7623,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     return;
                 }
             }
+            // vc594: 电量数字的 TextView（ColorOS 的 battery_percentage_view）保持系统文字色，
+            // 只给图标本体上色；否则白字被铺成渐变后与本体同色，数字就看不见了。
+            boolean battIcon = isBatteryIcon(v);
+            if (battIcon && v instanceof TextView) {
+                return;
+            }
             int[] stops = STATUS_ICON_GRAD_STOPS;
             if (stops == null || STATUS_ICON_GRAD_W <= 0 || STATUS_ICON_GRAD_H <= 0) {
                 return;
@@ -7658,6 +7638,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             Bitmap[] scratch = statusIconScratch(v, w, h);
             Bitmap icon = scratch[0];
             icon.eraseColor(0);
+            Bitmap glyphLayer = null;
             Canvas off = new Canvas(icon);
             STATUS_ICON_DRAW_BYPASS.set(Boolean.TRUE);
             try {
@@ -7689,13 +7670,28 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             // vc590: ColorOS 的电池本体/充电闪电位图自带半透明填充，直接铺整排渐变再过 DST_IN，
             // 电池整块会像蒙了一层白，比旁边不透明的 WiFi/信号浅。这里只把电池类图标的非透明
-            // 像素 alpha 拉满（电量数字仍是 alpha=0 的镂空），外形、位置和整排渐变都不变。
-            if (isBatteryIcon(v)) {
+            // 像素 alpha 拉满，外形、位置和整排渐变都不变。
+            if (battIcon) {
+                // vc594: 电量数字单独成层（保留系统原色白），本体只留非字形像素做渐变遮罩。
+                if (!isChargeBoltIconView(v)) {
+                    int[] glyphPix = STATUS_ICON_GLYPH_PIXELS.get();
+                    if (glyphPix == null || glyphPix.length < w * h) {
+                        glyphPix = new int[w * h];
+                        STATUS_ICON_GLYPH_PIXELS.set(glyphPix);
+                    }
+                    int glyphCount = StatusIconBatteryGlyph.split(pix, w, h, glyphPix);
+                    if (glyphCount > 0) {
+                        Bitmap gl = scratch[2];
+                        gl.eraseColor(0);
+                        gl.setPixels(glyphPix, 0, w, 0, 0, w, h);
+                        glyphLayer = gl;
+                    }
+                }
                 for (int i = 0; i < w * h; i++) {
                     int p = pix[i];
                     int a = (p >>> 24) & 0xff;
                     if (a == 0) continue;
-                    int na = a >= 8 ? 0xff : Math.min(0xff, a * 32);
+                    int na = StatusIconBatteryGlyph.bodyAlpha(a);
                     pix[i] = (na << 24) | (p & 0x00ffffff);
                 }
                 icon.setPixels(pix, 0, w, 0, 0, w, h);
@@ -7712,17 +7708,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // 充电闪电是独立 ImageView；vc476 的整块亮度乘法会同时把数字拖灰，属于负优化。
             // 唯一保留的修复：充电态 TextView 变为不透明后，DST_IN 会把数字与电池体压成同色；
             // 因此在充电态把不透明且半透明的白色字形像素 alpha 下调，形成透明缺口。
-            if (isChargingBatteryBodyView(v)) {
-                for (int i = 0; i < w * h; i++) {
-                    int p = pix[i];
-                    int a = (p >>> 24) & 0xff;
-                    if (a < 24) continue;
-                    int r = (p >> 16) & 0xff, g = (p >> 8) & 0xff, b = p & 0xff;
-                    int lum = (299 * r + 587 * g + 114 * b) / 1000;
-                    if (lum >= 217) pix[i] = (64 << 24) | (r << 16) | (g << 8) | b;
-                }
-                icon.setPixels(pix, 0, w, 0, 0, w, h);
-            }
+            // vc594: vc478 的「把亮字形像素 alpha 压到 64」已移除。它只在电量填充够亮时
+            // 还能看见暗数字；低电量是暗底，25% alpha 的数字几乎和背景同色，数字直接消失。
+            // 现在字形由 glyphLayer 单独绘制，任何电量下都能读。
             // vc590: 恢复整排渐变绘制（撤销 vc589 的每图标纯色）。每个图标仍铺同一条整排
             // 渐变 shader，再用图标 alpha 做 DST_IN 遮罩；电池半透明问题已在上面单独拉满 alpha。
             if (sh != null) {
@@ -7736,6 +7724,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 tc.drawBitmap(icon, 0f, 0f, solid);
             }
             canvas.drawBitmap(tinted, 0f, 0f, null);
+            if (glyphLayer != null) {
+                canvas.drawBitmap(glyphLayer, 0f, 0f, null);
+            }
             // G20: hue histogram of the finally composed bitmap — proves the on-canvas
             // battery colour from module internals instead of inferring from mapped colour.
             logSicPixelHue(v, tinted, mappedColor);
@@ -8201,7 +8192,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return isPlausibleStatusIconShape(v, sStatusIconPanelMode);
     }
 
-
     private static void noteNewStatusIcon(View v) {
         try {
             if (!isShadeSystemRowChild(v) && isNotificationIcon(v)) {
@@ -8412,7 +8402,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             XposedBridge.log(LOG_PREFIX + "status-icon draw hook failed: " + t);
         }
     }
-
 
 
     private static void applyStatusIconGradientFromClock() {
@@ -9014,7 +9003,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return null;
     }
 
-
     /** vc460: elements that live inside SystemUI's own statusIcons row are never
      *  app notification icons, even when an ancestor is named NotificationPanelView. */
     private static boolean isShadeSystemRowChild(View v) {
@@ -9085,7 +9073,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
-
     private static boolean isPanelStatusIconCandidate(View v) {
         if (v == null || v == sClockView || !v.isAttachedToWindow()
                 || v.getVisibility() != View.VISIBLE || v instanceof ViewGroup) {
@@ -9114,7 +9101,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         return true;
     }
-
 
     /** 递归收集状态栏时钟同一 root 下的右侧可见叶子；不按图标名硬编码。 */
     private static void collectStatusIcons(ViewGroup group) {
@@ -9182,7 +9168,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
-
     private static boolean isStatusIconCandidate(View v, int clockRight) {
         if (v == null || v == sClockView || !v.isAttachedToWindow()
                 || v.getVisibility() != View.VISIBLE) {
@@ -9216,7 +9201,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         return true;
     }
-
 
     private static List<View> statusIconList() {
         List<View> list = new ArrayList<View>();
