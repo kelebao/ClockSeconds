@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## [vc605] 1.6.25-leading-date-parse
+
+### 修复
+- **年月日放在时间前面时前后缀直接消失**：M098FE 的 vc604 诊断显示，时钟文本变成「2026/12/5 18:01」后，解析器 timeLike=false、roleReasons=no-time-text、writable=false——因为 ClockTextParser 要求文本开头就是 HH:mm，前置日期让整串被判成非时钟，模块停止回写，系统一重写文本前后缀就没了。现在解析器会先剥掉前置日期（2026/12/5、12/5、2026年12月5日等）再匹配时间，Parsed.original 仍保留完整原文供前后缀重建。
+
+### 验证
+- 新增 ClockTextParserTest 两项：前置日期 + 时间、前置日期 + 时间 + 周后缀；四变体单测通过。
+- 四包 versionCode=605 / 1.6.25-leading-date-parse 正式签名门禁全绿；dist/vc605 归档。
+- 真机复验待设备重新连接后进行（本次收口时 adb 设备断开）。
+
 ## [vc604] 1.6.24-mark-adaptive-color
 
 ### 修复

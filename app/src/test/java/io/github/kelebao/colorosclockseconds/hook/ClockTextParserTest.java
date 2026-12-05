@@ -119,4 +119,23 @@ public class ClockTextParserTest {
         assertEquals("12:34:56", ClockTextParser.describe("12:34:56"));
         assertEquals("none", ClockTextParser.describe("预计13:01送达"));
     }
+
+    @Test
+    public void leadingDateBeforeTime() {
+        ClockTextParser.Parsed p = ClockTextParser.parse("2026/12/5 18:01");
+        assertNotNull(p);
+        assertEquals(18, p.hour);
+        assertEquals(1, p.minute);
+        assertEquals("18:01", p.timePrefix);
+        assertEquals("", p.suffix);
+        assertEquals("2026/12/5 18:01", p.original);
+    }
+
+    @Test
+    public void leadingDateWithWeekdaySuffix() {
+        ClockTextParser.Parsed p = ClockTextParser.parse("2026/12/5 18:01 周六");
+        assertNotNull(p);
+        assertEquals("18:01", p.timePrefix);
+        assertEquals("周六", p.suffix);
+    }
 }

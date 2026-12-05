@@ -61,6 +61,16 @@ public final class ClockTextParser {
                     + "(\\d{1,2})[:：](\\d{2})(?:[:：](\\d{2}))?"
                     + "(?:\\s*(.+?))?\\s*$");
 
+    /**
+     * vc605: 前后缀放在时间前面时，系统看到的文本形如「2026/12/5 18:01」。
+     * 原解析器要求开头就是 HH:mm，导致这种文本被判成非时钟、模块停止回写，
+     * 用户看到的就是「选年月日之后前后缀直接消失」。这里只把前置日期剥掉再匹配时间，
+     * Parsed.original 仍保留完整原文（供 buildClockText 重建前后缀）。
+     */
+    private static final Pattern LEADING_DATE = Pattern.compile(
+            "^\\s*(?:\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}|\\d{1,2}[-/]\\d{1,2}"
+                    + "|\\d{4}年\\d{1,2}月\\d{1,2}日|\\d{1,2}月\\d{1,2}日)\\s+");
+
     private static final Pattern DATE_SUFFIX = Pattern.compile(
             "^(?:"
                     // 11月20日 / 2026年11月20日，后面可跟周X
@@ -97,6 +107,11 @@ public final class ClockTextParser {
         if (s.length() < 4 || s.length() > 64) {
             return null;
         }
+        String original = s;
+        Matcher leading = LEADING_DATE.matcher(s);
+        if (leading.find()) {
+            s = s.substring(leading.end());
+        }
         Matcher m = CLOCK.matcher(s);
         if (!m.matches()) {
             return null;
@@ -117,7 +132,7 @@ public final class ClockTextParser {
             int start = m.group(1) != null ? m.start(1) : m.start(2);
             String timePrefix = s.substring(start, m.end(3)).trim();
             String period = m.group(1) == null ? "" : m.group(1);
-            return new Parsed(s, timePrefix, suffix, hour, minute, second,
+            return new Parsed(original, timePrefix, suffix, hour, minute, second,
                     m.group(4) != null, hasDate, period);
         } catch (NumberFormatException ignored) {
             return null;
