@@ -565,7 +565,6 @@ public final class ModuleSettingsActivity extends Activity {
         initPressSound();
         mPressTilt.setOnPressDownListener(this::playPressSound);
         applyStatusBarAppearance();
-        ensureLauncherIconVisible();
         refreshStatus();
         maybeShowIntro();
         maybeShowApi102Notice();
@@ -6615,23 +6614,74 @@ public final class ModuleSettingsActivity extends Activity {
     private static final String LAUNCHER_ALIAS_CLASS =
             "io.github.kelebao.colorosclockseconds.settings.LauncherAlias";
 
-    /**
-     * vc423：桌面图标改为永久显示。每次进入设置页对齐一次，保证历史上「已隐藏」的状态
-     * 在升级后自愈；不再存在关闭桌面图标的入口。
-     */
-    private void ensureLauncherIconVisible() {
+    /** 桌面图标当前是否被用户隐藏。 */
+    private boolean isModuleIconHidden() {
         try {
-            ComponentName cn = new ComponentName(this, LAUNCHER_ALIAS_CLASS);
-            int state = getPackageManager().getComponentEnabledSetting(cn);
-            if (state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                    || state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER) {
-                getPackageManager().setComponentEnabledSetting(cn,
-                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                        PackageManager.DONT_KILL_APP);
-            }
+            int state = getPackageManager().getComponentEnabledSetting(
+                    new ComponentName(this, LAUNCHER_ALIAS_CLASS));
+            return state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    || state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER;
         } catch (Throwable ignored) {
-            // 对齐失败不影响使用：manifest 里 alias 默认 enabled=true
+            return false;
         }
+    }
+
+    /** 隐藏/显示模块桌面图标；只切换 LauncherAlias，不影响 LSPosed 模块入口。 */
+    private boolean setModuleIconHidden(boolean hidden) {
+        try {
+            getPackageManager().setComponentEnabledSetting(
+                    new ComponentName(this, LAUNCHER_ALIAS_CLASS),
+                    hidden ? PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                            : PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+                    PackageManager.DONT_KILL_APP);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** 设置页「隐藏模块 App 图标」行：标题、说明与开关。 */
+    private View buildModuleIconRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(12), 0, dp(12));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView title = new TextView(this);
+        title.setText(R.string.settings_hide_module_icon);
+        title.setTextSize(15f);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setTextColor(text());
+        texts.addView(title);
+
+        TextView desc = new TextView(this);
+        desc.setText(R.string.settings_hide_module_icon_sum);
+        desc.setTextSize(11f);
+        desc.setTextColor(text2());
+        desc.setPadding(0, dp(3), 0, 0);
+        texts.addView(desc);
+        row.addView(texts);
+
+        final Switch sw = new Switch(this);
+        sw.setChecked(isModuleIconHidden());
+        styleSwitch(sw);
+        sw.setOnCheckedChangeListener((button, checked) -> {
+            if (!setModuleIconHidden(checked)) {
+                button.setChecked(!checked);
+                Toast.makeText(this, R.string.settings_hide_module_icon_failed,
+                        Toast.LENGTH_LONG).show();
+            }
+        });
+        row.addView(sw);
+        row.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+        title.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+        desc.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+        return row;
     }
 
     private void buildUpdateCard(LinearLayout root) {
@@ -6684,6 +6734,8 @@ public final class ModuleSettingsActivity extends Activity {
 
         card.addView(valueRow(getString(R.string.settings_about_version,
                 BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), null));
+        card.addView(divider());
+        card.addView(buildModuleIconRow());
         card.addView(divider());
         card.addView(linkRow(R.string.settings_about_github, R.string.settings_about_github_sum,
                 v -> openUrl(REPO_URL)));

@@ -257,4 +257,7 @@
     <string name="tree_clock_label">秋树时钟</string>
     <string name="tree_clock_desc">晚霞枯树刻度时钟，显示实时日期与旋转刻度。</string>
     <string name="settings_mark_color_label">显示颜色</string>
+    <string name="settings_hide_module_icon">隐藏模块 App 图标</string>
+    <string name="settings_hide_module_icon_sum">隐藏桌面入口，不影响 LSPosed 模块功能</string>
+    <string name="settings_hide_module_icon_failed">无法修改桌面图标显示状态</string>
 </resources>

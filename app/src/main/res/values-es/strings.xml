@@ -256,4 +256,7 @@ Código fuente de este módulo: MIT © kelebao</string>
     <string name="tree_clock_label">秋树时钟</string>
     <string name="tree_clock_desc">晚霞枯树刻度时钟，显示实时日期与旋转刻度。</string>
     <string name="settings_mark_color_label">Mostrar color</string>
+    <string name="settings_hide_module_icon">Hide module app icon</string>
+    <string name="settings_hide_module_icon_sum">Hide the desktop icon; the LSPosed module keeps working</string>
+    <string name="settings_hide_module_icon_failed">Unable to change the desktop icon state</string>
 </resources>
