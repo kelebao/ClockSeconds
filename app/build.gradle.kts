@@ -27,8 +27,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 600
-        versionName = "1.6.20-mark-text-both-sides"
+        versionCode = 601
+        versionName = "1.6.21-mark-persist-stacked-date"
     }
 
     signingConfigs {

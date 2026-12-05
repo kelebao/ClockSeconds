@@ -4813,6 +4813,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (n == 0) {
             return;
         }
+        // vc601: 两行日期实际只占单行文字约一半宽，缩放不该按原始单行长度算。
+        boolean stackedDate = sMarkMode == ClockSecondsConfig.MARK_MODE_DATE;
+        if (stackedDate) {
+            labelW *= 0.55f;
+        }
         float scale = markScaleForWidth(view, sb, labelW);
         boolean dim = sMarkPercent < ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT;
         float timePx = view.getTextSize();
@@ -4822,8 +4827,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (timePx > 0f) {
                 int applied = Math.round(Math.max(1f, timePx * scale));
                 recordMarkDiag(timePx, applied, scale);
-                sb.setSpan(new android.text.style.AbsoluteSizeSpan(applied, false),
-                        a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                String raw = sb.subSequence(a, b).toString();
+                int slash = stackedDate ? raw.indexOf('/') : -1;
+                if (slash > 0 && slash + 1 < raw.length()) {
+                    sb.setSpan(new StackedDateSpan(raw.substring(0, slash),
+                                    raw.substring(slash + 1), applied),
+                            a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                } else {
+                    sb.setSpan(new android.text.style.AbsoluteSizeSpan(applied, false),
+                            a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
             }
             if (sMarkColor) {
                 applyMarkColor(sb, view, a, b);
@@ -5248,10 +5261,30 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // ⚠️ 不能只用 TextUtils.equals：被洗后的纯文本与目标文本字符相同，会误判为
         // 「已上色」而跳过补救（掉色将永远无法恢复）。必须确认当前文本每一个已配置颜色
         // 的位置真的还带着 span 才跳过；目标无需上色（全部跟随系统/颜色开关关闭）时直接跳过。
-        if (starts.length == 0) {
-            return 0;   // 没有需要维护的颜色
+        // vc601: 用户没开状态栏显秒时，这条路是前后缀唯一的回补入口。
+        // 原来颜色全「跟随系统」时 starts 为空就直接 return，系统每次重写纯文本后
+        // 前后缀再也不会写回去 —— 用户看到「用一会就消失、切一个界面就没了」。
+        boolean hasMarkText = sMarkOn && (builtMarkStart[0] >= 0
+                || sMarkPosition == ClockSecondsConfig.MARK_POSITION_BOTH);
+        if (starts.length == 0 && !hasMarkText) {
+            return 0;   // 没有需要维护的颜色和前后缀
         }
         CharSequence cur = view.getText();
+        if (starts.length == 0) {
+            // 只有前后缀需要维护：文字一致就短路，绝不能每帧 setText（onDraw 死循环）。
+            if (cur != null && cur.length() == sb.length()
+                    && cur.toString().contentEquals(sb.toString())) {
+                return 0;
+            }
+            WRITING_CLOCK.set(true);
+            try {
+                view.setText(sb);
+            } finally {
+                WRITING_CLOCK.set(false);
+            }
+            LAST_WRITTEN.put(view, cur == null ? "" : cur.toString().replace(String.valueOf((char) 0x200B), ""));
+            return 1;
+        }
         // 已有我们上色的文本（精确匹配含零宽空格）→ 稳态短路、零 setText。
         if (cur instanceof Spanned && cur.length() == sb.length()
                 && cur.toString().contentEquals(sb.toString())
