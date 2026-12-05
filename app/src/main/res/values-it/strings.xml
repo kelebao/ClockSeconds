@@ -145,6 +145,7 @@ Codice sorgente di questo modulo: MIT © kelebao</string>
     <string name="settings_mark_position_label">Posizione</string>
     <string name="settings_mark_position_before">Prima dell’ora</string>
     <string name="settings_mark_position_after">Dopo l’ora</string>
+    <string name="settings_mark_position_both">Entrambi i lati</string>
     <string name="settings_mark_size_label">Dimensione testo</string>
     <string name="settings_mark_size_normal">Normale</string>
     <string name="settings_mark_size_small">Piccola</string>

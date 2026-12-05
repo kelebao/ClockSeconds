@@ -211,7 +211,7 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     /** int extra：内容模式（{@link #MARK_MODE_WEEKDAY} / {@link #MARK_MODE_PERIOD} /
      *  {@link #MARK_MODE_DATE} / {@link #MARK_MODE_CUSTOM}）。 */
     public static final String EXTRA_MODE = "mode";
-    /** int extra：位置（{@link #MARK_POSITION_BEFORE} / {@link #MARK_POSITION_AFTER}）。 */
+    /** int extra：位置（{@link #MARK_POSITION_BEFORE} / {@link #MARK_POSITION_AFTER} / {@link #MARK_POSITION_BOTH}）。 */
     public static final String EXTRA_MARK_POSITION = "markPosition";
     /** int extra：字号百分比（100 = 与状态栏时间同大，见 {@link #MARK_SIZE_PERCENT_DEFAULT}）。 */
     public static final String EXTRA_MARK_SIZE = "markSize";
@@ -846,6 +846,11 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
     public static final int MARK_POSITION_BEFORE = 0;
     /** 位置：文字在时间后面（10:23:45 周六），默认，保持旧版观感。 */
     public static final int MARK_POSITION_AFTER = 1;
+    /**
+     * vc600: 位置：前后都有（自定义文字一套放前面、一套放后面）。
+     * 其它内容模式在这个档位只显示一次（放在后面），不重复。
+     */
+    public static final int MARK_POSITION_BOTH = 2;
     public static final String MARK_POSITION_KEY = "coloros_clock_seconds_mark_position";
 
     /** 字号（vc596 起的滑块口径）：与状态栏时间同大 = 100，按百分比存。 */
@@ -1039,7 +1044,10 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         try {
             int pos = resolver == null ? MARK_POSITION_AFTER
                     : Settings.Secure.getInt(resolver, MARK_POSITION_KEY, MARK_POSITION_AFTER);
-            return pos == MARK_POSITION_BEFORE ? MARK_POSITION_BEFORE : MARK_POSITION_AFTER;
+            if (pos == MARK_POSITION_BEFORE) {
+                return MARK_POSITION_BEFORE;
+            }
+            return pos == MARK_POSITION_BOTH ? MARK_POSITION_BOTH : MARK_POSITION_AFTER;
         } catch (Throwable t) {
             return MARK_POSITION_AFTER;
         }
@@ -1051,9 +1059,9 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
             return;
         }
         try {
-            Settings.Secure.putInt(resolver, MARK_POSITION_KEY,
-                    position == MARK_POSITION_BEFORE
-                            ? MARK_POSITION_BEFORE : MARK_POSITION_AFTER);
+            int value = position == MARK_POSITION_BEFORE ? MARK_POSITION_BEFORE
+                    : (position == MARK_POSITION_BOTH ? MARK_POSITION_BOTH : MARK_POSITION_AFTER);
+            Settings.Secure.putInt(resolver, MARK_POSITION_KEY, value);
         } catch (Throwable ignored) {
         }
     }

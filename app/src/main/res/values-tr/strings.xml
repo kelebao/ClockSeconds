@@ -145,6 +145,7 @@ Bu modülün kaynak kodu: MIT © kelebao</string>
     <string name="settings_mark_position_label">Konum</string>
     <string name="settings_mark_position_before">Saatten önce</string>
     <string name="settings_mark_position_after">Saatten sonra</string>
+    <string name="settings_mark_position_both">Her iki yan</string>
     <string name="settings_mark_size_label">Metin boyutu</string>
     <string name="settings_mark_size_normal">Normal</string>
     <string name="settings_mark_size_small">Küçük</string>

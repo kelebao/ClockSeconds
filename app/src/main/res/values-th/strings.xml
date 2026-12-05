@@ -145,6 +145,7 @@
     <string name="settings_mark_position_label">ตำแหน่ง</string>
     <string name="settings_mark_position_before">ก่อนเวลา</string>
     <string name="settings_mark_position_after">หลังเวลา</string>
+    <string name="settings_mark_position_both">ทั้งสองด้าน</string>
     <string name="settings_mark_size_label">ขนาดข้อความ</string>
     <string name="settings_mark_size_normal">ปกติ</string>
     <string name="settings_mark_size_small">เล็ก</string>

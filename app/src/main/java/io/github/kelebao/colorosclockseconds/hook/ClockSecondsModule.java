@@ -1513,9 +1513,32 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         int gapStart = -1;
         int markStart = -1;
         int markEnd = -1;
+        int markStart2 = -1;
+        int markEnd2 = -1;
         String text;
         if (!label.isEmpty()) {
-            if (sMarkPosition == ClockSecondsConfig.MARK_POSITION_BEFORE) {
+            if (sMarkPosition == ClockSecondsConfig.MARK_POSITION_BOTH) {
+                // vc600: 前后都有——自定义模式前面用「前面」那套、后面用「后面」那套；
+                // 其它内容模式只在前面显示一次，后面留空，避免重复两遍。
+                String beforeLabel = label;
+                String afterLabel = "";
+                if (sMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM) {
+                    beforeLabel = ClockSecondsConfig.normalizeMarkCustomText(sMarkCustomBefore);
+                    afterLabel = ClockSecondsConfig.normalizeMarkCustomText(sMarkCustom);
+                }
+                String beforePart = beforeLabel.isEmpty() ? "" : beforeLabel + " ";
+                String afterPart = afterLabel.isEmpty() ? "" : " " + afterLabel;
+                text = beforePart + timeText + afterPart;
+                timeStart = beforePart.length();
+                if (!beforePart.isEmpty()) {
+                    markStart = 0;
+                    markEnd = beforePart.length();
+                }
+                if (!afterPart.isEmpty()) {
+                    markStart2 = timeStart + timeText.length();
+                    markEnd2 = text.length();
+                }
+            } else if (sMarkPosition == ClockSecondsConfig.MARK_POSITION_BEFORE) {
                 // 前：周六 10:23:45 —— 附加文字与前导空格整体缩到小字号（正常字号时无样式）。
                 text = label + " " + timeText;
                 markStart = 0;
@@ -1565,6 +1588,18 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             outGapStart[0] = gapStart;
         }
         SpannableStringBuilder out = new SpannableStringBuilder(text);
+        if (markEnd2 > markStart2) {
+            // vc600: 两段文案共用同一个缩放，一次性挂好；随后把单区间标记清掉，
+            // 免得调用方再按单段上一次样式（前端会重复 span）。
+            if (markStart >= 0 && markEnd > markStart) {
+                styleMarkRanges(out, view, new int[]{markStart, markStart2},
+                        new int[]{markEnd, markEnd2});
+            } else {
+                styleMarkRanges(out, view, new int[]{markStart2}, new int[]{markEnd2});
+            }
+            markStart = -1;
+            markEnd = -1;
+        }
         if (gapStart >= 0) {
             out.setSpan(new SuffixGapSpan(0), gapStart, gapStart + 1,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -4666,6 +4701,24 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (end <= start) {
             return base;
         }
+        float labelW;
+        try {
+            labelW = view.getPaint().measureText(full.subSequence(start, end).toString());
+        } catch (Throwable ignored) {
+            return base;
+        }
+        return markScaleForWidth(view, full, labelW);
+    }
+
+    /**
+     * vc600: 用「附加文字总宽度」算缩放——前后都有时两段文案共用同一个缩放，
+     * 不会出现前面缩、后面不缩。
+     */
+    private static float markScaleForWidth(TextView view, CharSequence full, float labelW) {
+        float base = sMarkPercent / 100f;
+        if (view == null || full == null || labelW <= 0f) {
+            return base;
+        }
         try {
             // vc599: wrap_content 的时钟（如 NX741J 的 AOSP Clock）宽度就等于当前内容宽度，
             // 拿它当槽位会把任何字号变化都压回去（真机实测要求 140%、实际只画到 19px，
@@ -4677,11 +4730,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             int slot = view.getWidth()
                     - view.getCompoundPaddingLeft() - view.getCompoundPaddingRight();
             if (slot <= 0) {
-                // 还没布局（宽度 0）：按用户百分比先画，别用 minWidth 猜槽位——
-                // 那会比真实槽位小得多，首帧会把前后缀瞬压到 30%（vc596 实测）。
+                // 还没布局（宽度 0）：按用户百分比先画，别用 minWidth 猜槽位。
                 return base;
             }
-            // 时钟视图可能比父容器宽，真正被裁剪的是父容器给的可见区，必须取两者较小值。
             try {
                 android.graphics.Rect vis = new android.graphics.Rect();
                 if (view.getLocalVisibleRect(vis) && vis.width() > 0) {
@@ -4693,12 +4744,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (slot <= 0) {
                 return base;
             }
-            String labelText = full.subSequence(start, end).toString();
             float fullW = view.getPaint().measureText(full.toString());
-            float labelW = view.getPaint().measureText(labelText);
             float safety = 2f * view.getResources().getDisplayMetrics().density;
             float available = slot - safety;
-            if (labelW <= 0f || available <= 0f) {
+            if (available <= 0f) {
                 return base;
             }
             float scaledFull = fullW - labelW * (1f - base);
@@ -4723,38 +4772,77 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (markStart < 0) {
             return;
         }
-        int end = markEnd > markStart ? Math.min(markEnd, sb.length()) : sb.length();
-        while (end > markStart && sb.charAt(end - 1) == '​') {
-            end--;
-        }
-        if (end <= markStart) {
+        styleMarkRanges(sb, view, new int[]{markStart},
+                new int[]{markEnd > markStart ? markEnd : sb.length()});
+    }
+
+    /**
+     * vc600: 给一组附加文字区间上样式（字号 / 颜色 / 淡化）。
+     *
+     * <p>「前后都有」时是两段，必须共用同一个缩放（按两段总宽度算槽位余量），
+     * 否则前面被压缩、后面不缩，看起来像两套字号。</p>
+     */
+    private static void styleMarkRanges(SpannableStringBuilder sb, TextView view,
+            int[] starts, int[] ends) {
+        if (sb == null || view == null || starts == null || ends == null) {
             return;
         }
-        // vc596: 字号 = 滑块百分比 × 时间实际字号；槽位不足只缩附加文字（vc593 的秒末位修复保留）。
-        float scale = markScaleFor(view, sb, markStart, end);
+        int count = Math.min(starts.length, ends.length);
+        int[] from = new int[count];
+        int[] to = new int[count];
+        int n = 0;
+        float labelW = 0f;
+        for (int i = 0; i < count; i++) {
+            int a = Math.max(0, Math.min(starts[i], sb.length()));
+            int b = Math.max(a, Math.min(ends[i], sb.length()));
+            while (b > a && isZeroWidth(sb.charAt(b - 1))) {
+                b--;
+            }
+            if (b <= a) {
+                continue;
+            }
+            from[n] = a;
+            to[n] = b;
+            n++;
+            try {
+                labelW += view.getPaint().measureText(sb.subSequence(a, b).toString());
+            } catch (Throwable ignored) {
+                // 量不到就只是少了这一段的宽度
+            }
+        }
+        if (n == 0) {
+            return;
+        }
+        float scale = markScaleForWidth(view, sb, labelW);
         boolean dim = sMarkPercent < ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT;
         float timePx = view.getTextSize();
-        if (timePx > 0f) {
-            float markPx = Math.max(1f, timePx * scale);
-            int applied = Math.round(markPx);
-            // vc598: 记下真正写进 Span 的字号，运行诊断据此判断滑块是否生效。
-            sMarkDiagPercent = sMarkPercent;
-            sMarkDiagClockPx = Math.round(timePx);
-            sMarkDiagMarkPx = applied;
-            sMarkDiagFit = scale + 0.001f < sMarkPercent / 100f;
-            sMarkDiagAt = System.currentTimeMillis();
-            sb.setSpan(new android.text.style.AbsoluteSizeSpan(
-                    applied, false), markStart, end,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        for (int i = 0; i < n; i++) {
+            int a = from[i];
+            int b = to[i];
+            if (timePx > 0f) {
+                int applied = Math.round(Math.max(1f, timePx * scale));
+                recordMarkDiag(timePx, applied, scale);
+                sb.setSpan(new android.text.style.AbsoluteSizeSpan(applied, false),
+                        a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            if (sMarkColor) {
+                applyMarkColor(sb, view, a, b);
+            } else if (dim) {
+                int sys = view.getCurrentTextColor();
+                int dimColor = (sys & 0x00FFFFFF) | 0xB3000000;
+                sb.setSpan(new ForegroundColorSpan(dimColor), a, b,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
         }
-        if (sMarkColor) {
-            applyMarkColor(sb, view, markStart, end);
-        } else if (dim) {
-            int sys = view.getCurrentTextColor();
-            int dimColor = (sys & 0x00FFFFFF) | 0xB3000000;   // 70% 不透明度，保留背景色相
-            sb.setSpan(new ForegroundColorSpan(dimColor), markStart, end,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
+    }
+
+    /** vc600: 记录最近一次真正写进 Span 的字号（运行诊断据此判断生效与否）。 */
+    private static void recordMarkDiag(float timePx, int appliedPx, float scale) {
+        sMarkDiagPercent = sMarkPercent;
+        sMarkDiagClockPx = Math.round(timePx);
+        sMarkDiagMarkPx = appliedPx;
+        sMarkDiagFit = scale + 0.001f < sMarkPercent / 100f;
+        sMarkDiagAt = System.currentTimeMillis();
     }
 
     /**

@@ -145,6 +145,7 @@ Mã nguồn của mô-đun này: MIT © kelebao</string>
     <string name="settings_mark_position_label">Vị trí</string>
     <string name="settings_mark_position_before">Trước giờ</string>
     <string name="settings_mark_position_after">Sau giờ</string>
+    <string name="settings_mark_position_both">Cả hai bên</string>
     <string name="settings_mark_size_label">Cỡ chữ</string>
     <string name="settings_mark_size_normal">Bình thường</string>
     <string name="settings_mark_size_small">Nhỏ</string>

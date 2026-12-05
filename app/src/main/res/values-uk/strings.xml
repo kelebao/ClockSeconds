@@ -145,6 +145,7 @@
     <string name="settings_mark_position_label">Положення</string>
     <string name="settings_mark_position_before">Перед часом</string>
     <string name="settings_mark_position_after">Після часу</string>
+    <string name="settings_mark_position_both">З обох боків</string>
     <string name="settings_mark_size_label">Розмір тексту</string>
     <string name="settings_mark_size_normal">Звичайний</string>
     <string name="settings_mark_size_small">Дрібний</string>

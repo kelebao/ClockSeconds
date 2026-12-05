@@ -145,6 +145,7 @@ Kod źródłowy tego modułu: MIT © kelebao</string>
     <string name="settings_mark_position_label">Położenie</string>
     <string name="settings_mark_position_before">Przed godziną</string>
     <string name="settings_mark_position_after">Po godzinie</string>
+    <string name="settings_mark_position_both">Obie strony</string>
     <string name="settings_mark_size_label">Rozmiar tekstu</string>
     <string name="settings_mark_size_normal">Normalny</string>
     <string name="settings_mark_size_small">Mały</string>

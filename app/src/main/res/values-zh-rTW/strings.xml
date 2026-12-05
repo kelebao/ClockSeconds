@@ -145,6 +145,7 @@
     <string name="settings_mark_position_label">位置</string>
     <string name="settings_mark_position_before">時間前面</string>
     <string name="settings_mark_position_after">時間後面</string>
+    <string name="settings_mark_position_both">前後都有</string>
     <string name="settings_mark_size_label">字級</string>
     <string name="settings_mark_size_normal">正常</string>
     <string name="settings_mark_size_small">較小</string>

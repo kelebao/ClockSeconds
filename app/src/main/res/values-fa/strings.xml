@@ -145,6 +145,7 @@
     <string name="settings_mark_position_label">جایگاه</string>
     <string name="settings_mark_position_before">قبل از زمان</string>
     <string name="settings_mark_position_after">بعد از زمان</string>
+    <string name="settings_mark_position_both">هر دو طرف</string>
     <string name="settings_mark_size_label">اندازه متن</string>
     <string name="settings_mark_size_normal">عادی</string>
     <string name="settings_mark_size_small">کوچک</string>

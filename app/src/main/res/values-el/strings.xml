@@ -145,6 +145,7 @@
     <string name="settings_mark_position_label">Θέση</string>
     <string name="settings_mark_position_before">Πριν από την ώρα</string>
     <string name="settings_mark_position_after">Μετά την ώρα</string>
+    <string name="settings_mark_position_both">Και στις δύο πλευρές</string>
     <string name="settings_mark_size_label">Μέγεθος κειμένου</string>
     <string name="settings_mark_size_normal">Κανονικό</string>
     <string name="settings_mark_size_small">Μικρό</string>

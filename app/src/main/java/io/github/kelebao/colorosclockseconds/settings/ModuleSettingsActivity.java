@@ -256,6 +256,7 @@ public final class ModuleSettingsActivity extends Activity {
     private SeekBar mMarkSizeSlider;
     private TextView mMarkPosBefore;
     private TextView mMarkPosAfter;
+    private TextView mMarkPosBoth;
     private LinearLayout mMarkCustomRow;
     private EditText mMarkCustomInput;
     private EditText mMarkCustomInputBefore;
@@ -3083,12 +3084,17 @@ public final class ModuleSettingsActivity extends Activity {
         mMarkPositionTrack = makeMarkToggleTrack();
         mMarkPosBefore = makeTab(getString(R.string.settings_mark_position_before));
         mMarkPosAfter = makeTab(getString(R.string.settings_mark_position_after));
+        // vc600: 第三个位置「前后都有」——自定义文字可同时放前后。
+        mMarkPosBoth = makeTab(getString(R.string.settings_mark_position_both));
         addMarkToggleTab(mMarkPositionTrack, mMarkPosBefore, 0);
         addMarkToggleTab(mMarkPositionTrack, mMarkPosAfter, 3);
+        addMarkToggleTab(mMarkPositionTrack, mMarkPosBoth, 3);
         mMarkPosBefore.setOnClickListener(
                 v -> selectMarkPosition(ClockSecondsConfig.MARK_POSITION_BEFORE));
         mMarkPosAfter.setOnClickListener(
                 v -> selectMarkPosition(ClockSecondsConfig.MARK_POSITION_AFTER));
+        mMarkPosBoth.setOnClickListener(
+                v -> selectMarkPosition(ClockSecondsConfig.MARK_POSITION_BOTH));
         card.addView(mMarkPositionTrack);
 
         // 字号：正常（与时间同大） / 较小（旧版 0.62 倍）。
@@ -3401,6 +3407,30 @@ public final class ModuleSettingsActivity extends Activity {
     }
 
     /** 位置切换；点任意一项即视为要用前后缀并顺手打开总开关。 */
+    /** vc600: 位置 → 文案资源（0 前 / 1 后 / 2 前后都有）。 */
+    private int markPositionNameRes(int position) {
+        if (position == ClockSecondsConfig.MARK_POSITION_BEFORE) {
+            return R.string.settings_mark_position_before;
+        }
+        if (position == ClockSecondsConfig.MARK_POSITION_BOTH) {
+            return R.string.settings_mark_position_both;
+        }
+        return R.string.settings_mark_position_after;
+    }
+
+    /** vc600: 当前位置下自定义文字是否为空（前后都有要两段都空）。 */
+    private boolean isMarkCustomEmpty(int position) {
+        boolean beforeEmpty = mCfgMarkCustomBefore == null || mCfgMarkCustomBefore.isEmpty();
+        boolean afterEmpty = mCfgMarkCustom == null || mCfgMarkCustom.isEmpty();
+        if (position == ClockSecondsConfig.MARK_POSITION_BEFORE) {
+            return beforeEmpty;
+        }
+        if (position == ClockSecondsConfig.MARK_POSITION_BOTH) {
+            return beforeEmpty && afterEmpty;
+        }
+        return afterEmpty;
+    }
+
     private void selectMarkPosition(int position) {
         mCfgMarkCustom = readMarkCustomInput();
         if (mCfgMarkPosition == position && mCfgMarkOn) {
@@ -3588,6 +3618,7 @@ public final class ModuleSettingsActivity extends Activity {
             styleTab(mMarkTabCustom, mCfgMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM);
             styleTab(mMarkPosBefore, mCfgMarkPosition == ClockSecondsConfig.MARK_POSITION_BEFORE);
             styleTab(mMarkPosAfter, mCfgMarkPosition == ClockSecondsConfig.MARK_POSITION_AFTER);
+            styleTab(mMarkPosBoth, mCfgMarkPosition == ClockSecondsConfig.MARK_POSITION_BOTH);
 
         }
         if (mMarkCustomRow != null) {
@@ -3631,9 +3662,7 @@ public final class ModuleSettingsActivity extends Activity {
             return;
         }
         if (mCfgMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM
-                && (mCfgMarkPosition == ClockSecondsConfig.MARK_POSITION_BEFORE
-                        ? (mCfgMarkCustomBefore == null || mCfgMarkCustomBefore.isEmpty())
-                        : (mCfgMarkCustom == null || mCfgMarkCustom.isEmpty()))) {
+                && isMarkCustomEmpty(mCfgMarkPosition)) {
             mMarkSummary.setText(R.string.settings_mark_custom_empty);
             return;
         }
@@ -3654,9 +3683,7 @@ public final class ModuleSettingsActivity extends Activity {
         }
         mMarkSummary.setText(getString(R.string.settings_mark_summary_format,
                 getString(modeRes),
-                getString(mCfgMarkPosition == ClockSecondsConfig.MARK_POSITION_BEFORE
-                        ? R.string.settings_mark_position_before
-                        : R.string.settings_mark_position_after),
+                getString(markPositionNameRes(mCfgMarkPosition)),
                 mCfgMarkPercent + "%"));
     }
 
@@ -6098,6 +6125,12 @@ public final class ModuleSettingsActivity extends Activity {
                 boolean fit = mc.optBoolean("fit", false);
                 long ageMs = mc.optLong("ageMs", -1);
                 String state = mc.optString("state", "");
+                int mcPos = mc.optInt("position", -1);
+                if (mcPos >= 0) {
+                    sb.append("位置：").append(mcPos == ClockSecondsConfig.MARK_POSITION_BEFORE ? "时间前面"
+                            : (mcPos == ClockSecondsConfig.MARK_POSITION_BOTH ? "前后都有" : "时间后面"))
+                            .append("\n");
+                }
                 sb.append("滑块设置：").append(setP < 0 ? "未知" : setP + "%").append("\n");
                 if (loadedP >= 0) {
                     sb.append("模块已用：").append(loadedP).append("%\n");

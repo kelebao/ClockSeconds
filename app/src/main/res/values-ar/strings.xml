@@ -145,6 +145,7 @@
     <string name="settings_mark_position_label">الموضع</string>
     <string name="settings_mark_position_before">قبل الوقت</string>
     <string name="settings_mark_position_after">بعد الوقت</string>
+    <string name="settings_mark_position_both">على الجانبين</string>
     <string name="settings_mark_size_label">حجم النص</string>
     <string name="settings_mark_size_normal">عادي</string>
     <string name="settings_mark_size_small">صغير</string>
