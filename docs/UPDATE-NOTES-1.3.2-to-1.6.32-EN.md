@@ -24,7 +24,7 @@
 - **Stability fixes**: after seconds display is turned off, the prefix/suffix are no longer overwritten by the system; the clock is still recognized when the year-month-day is placed in front of it; the prefix/suffix are restored immediately after unlock; dragging the slider no longer tilts the card.
 - **Runtime diagnostics**: new font-size effect check, prefix/suffix color check, raw device/slot parameters and on-site records of the unlock restore; diagnostic results can be exported for the user to send back.
 - **Home-screen widgets**: the five widgets adapt proportionally to slots across device models; second-level time is now driven by the launcher's own TextClock; fixed font scaling, weather fetch retry, and card background and rounded-corner issues on some device models.
-- **Tinting and battery**: the whole icon row is gradient-tinted, and the low-battery digits and level bar stay readable; while not charging, the white fill bar is no longer mistaken for digits and keeps following the gradient; wave-cut gradients now use solid colors for the top and bottom halves, avoiding a fade to white on the right.
+- **Tinting and battery**: the whole icon row is gradient-tinted, and the low-battery digits and level bar stay readable; while not charging, the white fill bar is no longer mistaken for digits and keeps following the gradient; while charging, the white level digits are extracted and preserved so the current percentage stays visible inside the battery; wave-cut gradients now use solid colors for the top and bottom halves, avoiding a fade to white on the right.
 - **Power-drain test**: new screen-off standby A/B mode, in which a precise alarm automatically switches/ends each segment at its end and records screen-off evidence.
 
 ## Version Overview
@@ -106,6 +106,7 @@
 
 - **The battery fill bar turns white / shows a white bar and the digits turn black when not charging**: vc594 separated "opaque + neutral white" pixels out of the battery gradient mask and drew the level digits separately in the system white. While not charging, the system's own fill bar is also white (real screenshots show a horizontal white bar), so the same rule misclassified it as digits; the fill bar therefore bypassed the whole-row gradient and rendered white, while the dark digits were not among the candidates and instead stayed on the gradient layer as black text. While charging the fill is green with high chroma, which never triggers the rule, so the problem was visible only in the not-charging state.
 - Stepwise verification: adding only the connected-component size filter still left a single white block; after also adding the "full-row white coverage ≥ 25%" fill-band detection, the fill returned to the gradient mask and only small strokes remained in the digit layer.
+- **Battery digits disappear while charging**: while charging the system changes the battery fill to green/red but keeps the level digits white; the old path tinted the white digits together with the body, so they became the same color and vanished. Charging now extracts "opaque + neutral white" glyph pixels before tinting and draws them in a separate white layer; the not-charging fill/digit separation is unchanged, so no white bar is reintroduced.
 
 ### Verification
 
@@ -113,6 +114,8 @@
 - All four packages pass the gate with versionCode=612 / 1.6.32 and the release signature, i18n passes; archived in dist/vc612.
 - PHK110 physical device: the stock 610 build reproduces the white bar/black digits; the 610 baseline plus the connected-component filter alone is still white; after the full-row coverage fix on the 610 baseline and a SystemUI restart, the fill is a red gradient, the empty slot is light pink, and the white digits remain. Both the debug and the release package were re-checked.
 - Pushed to main; no tag, no GitHub Release, the Xposed-Modules-Repo module repository was not updated.
+
+> **Restart SystemUI or the device after an over-install / module update.** Replacing the APK does not unload code already injected into `com.android.systemui`; without a restart the status bar keeps running the old logic. Settings-only changes take effect immediately without a restart.
 
 ## [vc610] 1.6.30-theme-color-sync
 

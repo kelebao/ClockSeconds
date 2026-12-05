@@ -77,6 +77,9 @@
 3. 重启 SystemUI 进程或重启设备
 4. 配置页从 **LSPosed 管理器**打开（桌面不生成图标）
 
+> **覆盖安装 / 更新模块后，也必须再重启一次 SystemUI 或设备。** 只覆盖 APK 不会让已经注入 SystemUI 的旧模块代码退出，状态栏仍按旧逻辑运行；必须重启 SystemUI 才会加载新代码。设置项本身的修改不需要重启，保存后即时生效。
+
+
 > 需要 root（LSPosed 框架）。**通常无需 adb 授权**：设置写入优先走 `Settings.Secure`，没有 `WRITE_SECURE_SETTINGS` 时会自动改走广播、由 SystemUI 代写。若希望设置页**直接写入**（少一次跨进程往返、不依赖 SystemUI 在线），可授予：
 > ```bash
 > adb shell pm grant io.github.kelebao.colorosclockseconds android.permission.WRITE_SECURE_SETTINGS

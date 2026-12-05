@@ -46,6 +46,8 @@ debug/test 包是给用户或测试人员复现、抓日志、回传诊断用的
    - 任何后续新增的调试面板、自检字段和抓日志能力。
 4. debug/test 包可以比 release 大，这是预期行为（未混淆、未裁剪、诊断代码完整）。
 5. debug 包沿用与 release 相同的正式签名配置（从 `.secrets/keystore.properties` 注入），否则无法覆盖用户已安装的正式签名包。
+6. 覆盖安装 debug/release 包后必须重启 SystemUI 或重启设备，否则已注入的旧模块代码不会退出，改动不生效。验证命令：`adb shell am force-stop com.android.systemui`；等 SystemUI 自动拉起后再截图或导出诊断。
+
 
 ## 3. release / 正式包的硬性规则
 
