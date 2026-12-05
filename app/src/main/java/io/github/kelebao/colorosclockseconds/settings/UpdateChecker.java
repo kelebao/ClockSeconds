@@ -287,9 +287,19 @@ public final class UpdateChecker {
         if (s.isEmpty()) {
             return null;
         }
-        int idx = s.lastIndexOf('-');
-        if (idx >= 0 && idx + 1 < s.length()) {
-            s = s.substring(idx + 1).trim();
+        int idx = s.indexOf('-');
+        if (idx > 0 && idx + 1 < s.length()) {
+            String prefix = s.substring(0, idx);
+            boolean versionCodePrefix = true;
+            for (int i = 0; i < prefix.length(); i++) {
+                if (!Character.isDigit(prefix.charAt(i))) {
+                    versionCodePrefix = false;
+                    break;
+                }
+            }
+            if (versionCodePrefix) {
+                s = s.substring(idx + 1).trim();
+            }
         }
         if (s.startsWith("v") || s.startsWith("V")) {
             s = s.substring(1).trim();

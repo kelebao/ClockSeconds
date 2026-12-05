@@ -17,6 +17,9 @@ public class UpdateCheckerTest {
     public void versionFromTag_stripsVersionCode() {
         assertEquals("1.3.0", UpdateChecker.versionFromTag("346-1.3.0"));
         assertEquals("1.2.0", UpdateChecker.versionFromTag("249-1.2.0"));
+        assertEquals("1.6.32-battery-fill-gradient",
+                UpdateChecker.versionFromTag("612-1.6.32-battery-fill-gradient"));
+        assertEquals("1.6.32", UpdateChecker.versionFromTag("612-1.6.32"));
     }
 
     @Test
@@ -70,5 +73,9 @@ public class UpdateCheckerTest {
                 UpdateChecker.compareVersions("1.3.2", "1.3.1-api102")));
         assertEquals(0, UpdateChecker.compareVersions(
                 "1.2.0-test.20261102-1500", "1.2.0"));
+        assertEquals(0, UpdateChecker.compareVersions(
+                "1.6.32-battery-fill-gradient", "1.6.32-api102"));
+        assertEquals(1, Integer.signum(UpdateChecker.compareVersions(
+                "1.6.32-battery-fill-gradient", "1.6.30-theme-color-sync")));
     }
 }
