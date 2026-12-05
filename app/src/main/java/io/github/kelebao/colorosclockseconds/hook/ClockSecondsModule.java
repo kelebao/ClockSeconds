@@ -244,6 +244,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      * 系统给出的「无秒原始文本」。系统时钟文字色（非 Span）让追加的 {@code :ss} 自动同色，
      * 因此红色与 12/24 制都跟随系统，无需自己构造格式化器。
      */
+    /** vc610: 每个时钟视图最近一次的系统文字色，用于检测深浅色切换。 */
+    private static final WeakIdentityMap<TextView, Integer> LAST_SYS_COLOR =
+            new WeakIdentityMap<>();
+
     private static final WeakIdentityMap<TextView, CharSequence> BASE_TEXT =
             new WeakIdentityMap<>();
     /**
@@ -650,6 +654,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     // 三星自绘：数字位 onDraw 时必然已布局（可做位置判断），作为安装触发点；
                     // 同时把系统数字位的当前文字色同步给自绘时钟（状态栏明暗切换时跟随）。
                     if (isStatusBarClock(view) && !isDateLikeText(view.getText())) {
+                        // vc610: 深浅色切换时系统只改文字色、不重写文本，我们的 Span
+                        // 还是旧色 → 前后缀比时间慢一拍。检测到变化就立刻重建。
+                        try {
+                            int sysNow = view.getCurrentTextColor();
+                            Integer sysPrev = LAST_SYS_COLOR.get(view);
+                            LAST_SYS_COLOR.put(view, sysNow);
+                            if (sysPrev != null && sysPrev != sysNow
+                                    && sMarkOn && isClockEnabled(view)) {
+                                rebuildMarkNow(view, true);
+                            }
+                        } catch (Throwable ignored) {
+                            // 颜色同步失败不影响时钟显示
+                        }
                         // onDraw 时视图必然已布局（width/height > 0），此时刷新边界最可靠：
                         // configureClockView 在 setText 时缓存，彼时视图可能尚未布局，
                         // bounds 全 0 → 长按命中区为空 → 长按无反应（C16 实测复现）。
@@ -6889,6 +6906,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      * 直接重建一次文本；幂等（相同就不写）。
      */
     private static boolean forceMarkOnUnlock(TextView view) {
+        return rebuildMarkNow(view, false);
+    }
+
+    /** vc610: force=true 时即使文字字符相同也重写 Span（颜色变了但字符没变）。 */
+    private static boolean rebuildMarkNow(TextView view, boolean force) {
         try {
             if (view == null || !sMarkOn || !isClockEnabled(view) || !isStatusBarClock(view)) {
                 return false;
@@ -6917,7 +6939,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             } finally {
                 APPLYING_STYLE.set(false);
             }
-            if (TextUtils.equals(view.getText(), sb)) {
+            if (!force && TextUtils.equals(view.getText(), sb)) {
                 return false;
             }
             WRITING_CLOCK.set(true);

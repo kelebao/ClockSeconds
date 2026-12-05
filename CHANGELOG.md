@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc610] 1.6.30-theme-color-sync
+
+### 修复
+- **深浅色场景切换时前后缀颜色比系统时间慢一拍**：前后缀颜色 Span 在写入时取 view.getCurrentTextColor()，系统换主题时只改文字色、不重写文本，Span 保留旧色，要等下一次 setText/触摸才更新。现在在状态栏 onDraw 里按视图记录系统文字色，检测到变化就立即重建前后缀 Span（字符相同也重写一次），与时间同帧变色。
+
+### 验证
+- 四包 versionCode=610 / 1.6.30-theme-color-sync 正式签名门禁全绿，i18n 通过；dist/vc610 归档。
+- 真机深浅色切换对比待对方用户确认。
+
 ## [vc609] 1.6.29-unlock-force-mark
 
 ### 修复
