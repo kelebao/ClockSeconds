@@ -176,6 +176,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** vc596: 附加文字字号百分比（100 = 与状态栏时间同大）。 */
     private static volatile int sMarkPercent = ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT;
     private static volatile String sMarkCustom = "";
+    /** vc599: 时间「前面」位置的自定义文字（与 sMarkCustom 各自独立）。 */
+    private static volatile String sMarkCustomBefore = "";
     private static volatile boolean sMarkColor = false;
     /** 年月日文案按天缓存：秒级渲染每秒都调 DateFormat 会产生无谓分配。 */
     private static volatile int sMarkDateKey = -1;
@@ -1198,6 +1200,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("fit", sMarkDiagFit);
             o.put("at", at);
             o.put("ageMs", at <= 0 ? -1 : System.currentTimeMillis() - at);
+            boolean wrap = false;
+            try {
+                android.view.ViewGroup.LayoutParams lp = sClockView == null
+                        ? null : sClockView.getLayoutParams();
+                wrap = lp != null && lp.width == android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+            } catch (Throwable ignored) {
+            }
+            o.put("wrapClock", wrap);
         } catch (Throwable ignored) {
             // 诊断字段异常不影响其它体检项
         }
@@ -4543,6 +4553,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             sMarkPosition = ClockSecondsConfig.getMarkPosition(cr);
             sMarkPercent = ClockSecondsConfig.getMarkSizePercent(cr);
             sMarkCustom = ClockSecondsConfig.getMarkCustomText(cr);
+            sMarkCustomBefore = ClockSecondsConfig.getMarkCustomTextBefore(cr);
             sMarkColor = ClockSecondsConfig.isMarkColorEnabled(cr);
         } catch (Throwable ignored) {
             // 读不到就保持上一次的值（首次失败则维持关闭 + 兜底文案），不影响时钟本身。
@@ -4583,7 +4594,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
                 label = sMarkDateText;
             } else if (sMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM) {
-                label = sMarkCustom == null ? "" : sMarkCustom;
+                // vc599: 自定义文字按位置分开取（前面 / 后面各一套）。
+                String customText = sMarkPosition == ClockSecondsConfig.MARK_POSITION_BEFORE
+                        ? sMarkCustomBefore : sMarkCustom;
+                label = customText == null ? "" : customText;
             } else {
                 String[] periods = sMarkPeriods;
                 int idx = ClockSecondsConfig.periodIndexForHour(
@@ -4653,6 +4667,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return base;
         }
         try {
+            // vc599: wrap_content 的时钟（如 NX741J 的 AOSP Clock）宽度就等于当前内容宽度，
+            // 拿它当槽位会把任何字号变化都压回去（真机实测要求 140%、实际只画到 19px，
+            // 用户反馈「调不了大小」）。这类时钟交给布局自己撑开，不按视图宽度压缩。
+            android.view.ViewGroup.LayoutParams lp = view.getLayoutParams();
+            if (lp != null && lp.width == android.view.ViewGroup.LayoutParams.WRAP_CONTENT) {
+                return base;
+            }
             int slot = view.getWidth()
                     - view.getCompoundPaddingLeft() - view.getCompoundPaddingRight();
             if (slot <= 0) {
@@ -6997,6 +7018,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                         ClockSecondsConfig.EXTRA_MARK_PERIODS));
                                 ClockSecondsConfig.setMarkCustomText(cr, intent.getStringExtra(
                                         ClockSecondsConfig.EXTRA_MARK_TEXT));
+                                ClockSecondsConfig.setMarkCustomTextBefore(cr, intent.getStringExtra(
+                                        ClockSecondsConfig.EXTRA_MARK_TEXT_BEFORE));
                                 ClockSecondsConfig.setMarkColorEnabled(cr, intent.getIntExtra(
                                         ClockSecondsConfig.EXTRA_MARK_COLOR, 0) == 1);
                                 sMarkLoaded = false;   // 下次渲染按新的内容 / 位置 / 字号重建

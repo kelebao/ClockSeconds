@@ -1,5 +1,17 @@
 # 更新日志（Changelog）
 
+## [vc599] 1.6.19-mark-text-per-position
+
+### 修复
+- **NX741J 等机型「字号调不了大小」**：用户导出的诊断里 `markCheck` 显示 `settingsPercent=140 / loadedPercent=140`（设置确实送到了模块），但 `clockPx=39 / expectedPx=55 / appliedPx=19 / fit=true`——被槽位自适应压回 0.49 倍。根因是这类机型的时钟 View 是 `wrap_content`（NX741J 的 AOSP `statusbar.policy.Clock` 宽 143px、时间本身已占 140px），模块却把「视图当前宽度」当槽位余量，结果任何字号都会被压回原样。现在识别到 `wrap_content` 的时钟就交给布局自己撑开，不再按视图宽度压缩；运行诊断的 `markCheck` 也新增 `wrapClock` 字段，下次一眼能看出是不是这种时钟。
+
+### 新增
+- **自定义文字支持「时间前面 / 时间后面」两套**：`自定义` 模式下出现两个输入框（沿用「时间前面 / 时间后面」文案，不新增语言键），各自独立保存（新键 `coloros_clock_seconds_mark_custom_before`，旧键继续作为「后面」），状态栏按当前位置取对应那套；升级前只有一套文案的用户，若当时选的是「前面」会自动沿用旧文案，不会突然变空。
+
+### 验证
+- PHK110 真机：`position=before` 显示「早安 15:49:31」、`position=after` 显示「15:49:46 晚安」，两套文案互不干扰；设置页实拍两个输入框与摘要「自定义 · 时间后面 · 71%」。
+- NX741J 侧修复需用户装机复验（本次只在本机回归：固定宽度时钟行为不变）。
+
 ## [vc598] 1.6.18-size-effect-check
 
 ### 修复

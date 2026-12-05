@@ -219,6 +219,8 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     public static final String EXTRA_MARK_PERIODS = "markPeriods";
     /** String extra：自定义文字。 */
     public static final String EXTRA_MARK_TEXT = "markText";
+    /** String extra：自定义文字（时间「前面」那套，vc599）。 */
+    public static final String EXTRA_MARK_TEXT_BEFORE = "markTextBefore";
     /** int extra：前后缀是否跟随时间颜色（0=关闭，1=开启）。 */
     public static final String EXTRA_MARK_COLOR = "markColor";
 
@@ -861,6 +863,9 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
 
     /** 自定义文字存储键与长度上限（状态栏空间有限，超长会挤掉右侧图标）。 */
     public static final String MARK_CUSTOM_KEY = "coloros_clock_seconds_mark_custom";
+    /** vc599: 时间「前面」位置的自定义文字（旧键继续作为「后面」/历史值）。 */
+    public static final String MARK_CUSTOM_BEFORE_KEY =
+            "coloros_clock_seconds_mark_custom_before";
     public static final int MARK_CUSTOM_MAX = 24;
 
     /** 前后缀是否跟随时间颜色：渐变时整排一起渐变，单色时取时间颜色；默认关闭。 */
@@ -1093,6 +1098,37 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
     }
 
     /** 读取自定义文字（已去除首尾空白，最多 {@link #MARK_CUSTOM_MAX} 个字符）。 */
+    /**
+     * vc599: 时间前面位置的自定义文字；没单独设过就沿用旧键（升级前只有一套文案，
+     * 当时选的是「前面」的用户不该突然变成空）。
+     */
+    public static String getMarkCustomTextBefore(ContentResolver resolver) {
+        String text = null;
+        try {
+            text = resolver == null ? null
+                    : Settings.Secure.getString(resolver, MARK_CUSTOM_BEFORE_KEY);
+        } catch (Throwable ignored) {
+            text = null;
+        }
+        String normalized = normalizeMarkCustomText(text);
+        if (!normalized.isEmpty()) {
+            return normalized;
+        }
+        return getMarkCustomText(resolver);
+    }
+
+    /** vc599: 写入时间前面位置的自定义文字。 */
+    public static void setMarkCustomTextBefore(ContentResolver resolver, String text) {
+        if (resolver == null) {
+            return;
+        }
+        try {
+            Settings.Secure.putString(resolver, MARK_CUSTOM_BEFORE_KEY,
+                    normalizeMarkCustomText(text));
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static String getMarkCustomText(ContentResolver resolver) {
         String text = null;
         try {

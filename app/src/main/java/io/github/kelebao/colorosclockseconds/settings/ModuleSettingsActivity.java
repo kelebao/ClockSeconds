@@ -235,6 +235,8 @@ public final class ModuleSettingsActivity extends Activity {
     private int mCfgMarkPosition = ClockSecondsConfig.MARK_POSITION_AFTER;
     private int mCfgMarkPercent = ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT;
     private String mCfgMarkCustom = "";
+    /** vc599: 时间「前面」位置的自定义文字（与「后面」那套各自独立）。 */
+    private String mCfgMarkCustomBefore = "";
     private String mCfgMarkPeriods = ClockSecondsConfig.MARK_PERIODS_FALLBACK;
     /** 以代码回填开关状态时置位，避免触发 OnCheckedChangeListener 又写一次盘。 */
     private boolean mMarkSyncing;
@@ -256,6 +258,7 @@ public final class ModuleSettingsActivity extends Activity {
     private TextView mMarkPosAfter;
     private LinearLayout mMarkCustomRow;
     private EditText mMarkCustomInput;
+    private EditText mMarkCustomInputBefore;
     private boolean mMarkCustomSyncing;
     private Switch mMarkColorSwitch;
     private boolean mCfgMarkColor;
@@ -2995,6 +2998,7 @@ public final class ModuleSettingsActivity extends Activity {
         mCfgMarkPercent = ClockSecondsConfig.getMarkSizePercent(getContentResolver());
         mMarkSizePending = mCfgMarkPercent;
         mCfgMarkCustom = ClockSecondsConfig.getMarkCustomText(getContentResolver());
+        mCfgMarkCustomBefore = ClockSecondsConfig.getMarkCustomTextBefore(getContentResolver());
         mCfgMarkColor = ClockSecondsConfig.isMarkColorEnabled(getContentResolver());
 
         LinearLayout titleRow = new LinearLayout(this);
@@ -3180,55 +3184,12 @@ public final class ModuleSettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         crlp.topMargin = dp(8);
         mMarkCustomRow.setLayoutParams(crlp);
-        mMarkCustomInput = new EditText(this);
-        mMarkCustomInput.setTextSize(13f);
-        mMarkCustomInput.setTextColor(text());
-        mMarkCustomInput.setHintTextColor(text2());
-        mMarkCustomInput.setHint(R.string.settings_mark_custom_hint);
-        mMarkCustomInput.setSingleLine(true);
-        mMarkCustomInput.setFilters(new android.text.InputFilter[]{
-                new android.text.InputFilter.LengthFilter(ClockSecondsConfig.MARK_CUSTOM_MAX)});
-        mMarkCustomInput.setPadding(dp(10), dp(8), dp(10), dp(8));
-        GradientDrawable inputBg = new GradientDrawable();
-        inputBg.setCornerRadius(dp(10));
-        inputBg.setColor(night ? 0xFF2A2340 : 0xFFF7F4FF);
-        inputBg.setStroke(dp(1), night ? 0x33FFFFFF : 0x1A5B3FD6);
-        mMarkCustomInput.setBackground(inputBg);
-        mMarkCustomSyncing = true;
-        mMarkCustomInput.setText(mCfgMarkCustom);
-        mMarkCustomSyncing = false;
-        mMarkCustomInput.setCursorVisible(false);
-        mMarkCustomInput.setOnFocusChangeListener((v, hasFocus) -> {
-            mMarkCustomInput.setCursorVisible(hasFocus);
-            if (!hasFocus) {
-                commitMarkCustom();
-                hideMarkKeyboard();
-            }
-        });
-        mMarkCustomInput.setImeOptions(
-                android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        mMarkCustomInput.setOnEditorActionListener((v, actionId, event) -> {
-            commitMarkCustom();
-            mMarkCustomInput.clearFocus();
-            mMarkCustomInput.setCursorVisible(false);
-            hideMarkKeyboard();
-            return true;
-        });
-        mMarkCustomInput.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                if (mMarkCustomSyncing) {
-                    return;
-                }
-                mCfgMarkCustom = ClockSecondsConfig.normalizeMarkCustomText(
-                        s == null ? "" : s.toString());
-                updateMarkSummary();
-                scheduleMarkCustomCommit();
-            }
-            @Override public void afterTextChanged(android.text.Editable s) {
-            }
-        });
+        // vc599: 自定义文字分「时间前面 / 时间后面」两套，各自独立保存；当前位置用哪套就显示哪套。
+        mMarkCustomRow.addView(makeMarkCustomCaption(R.string.settings_mark_position_before));
+        mMarkCustomInputBefore = createMarkCustomInput(mCfgMarkCustomBefore, true);
+        mMarkCustomRow.addView(mMarkCustomInputBefore);
+        mMarkCustomRow.addView(makeMarkCustomCaption(R.string.settings_mark_position_after));
+        mMarkCustomInput = createMarkCustomInput(mCfgMarkCustom, false);
         mMarkCustomRow.addView(mMarkCustomInput);
         card.addView(mMarkCustomRow);
 
@@ -3244,10 +3205,13 @@ public final class ModuleSettingsActivity extends Activity {
                     root.getWindowVisibleDisplayFrame(visible);
                     int hidden = root.getRootView().getHeight() - visible.bottom;
                     boolean shown = hidden > imeThreshold;
-                    if (imeShown[0] && !shown && mMarkCustomInput != null
-                            && mMarkCustomInput.hasFocus()) {
-                        mMarkCustomInput.clearFocus();
-                        mMarkCustomInput.setCursorVisible(false);
+                    if (imeShown[0] && !shown) {
+                        for (EditText input : new EditText[]{mMarkCustomInput, mMarkCustomInputBefore}) {
+                            if (input != null && input.hasFocus()) {
+                                input.clearFocus();
+                                input.setCursorVisible(false);
+                            }
+                        }
                     }
                     imeShown[0] = shown;
                 } catch (Throwable ignored) {
@@ -3302,6 +3266,86 @@ public final class ModuleSettingsActivity extends Activity {
         track.addView(tab);
     }
 
+    /** vc599: 自定义输入框上方的小标题（复用「时间前面 / 时间后面」文案）。 */
+    private TextView makeMarkCustomCaption(int textRes) {
+        TextView caption = new TextView(this);
+        caption.setText(textRes);
+        caption.setTextSize(11f);
+        caption.setTextColor(text2());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        caption.setLayoutParams(lp);
+        return caption;
+    }
+
+    /** vc599: 建一个自定义文字输入框（前面 / 后面两套共用同一套外观与行为）。 */
+    private EditText createMarkCustomInput(String text, final boolean before) {
+        EditText input = new EditText(this);
+        input.setTextSize(13f);
+        input.setTextColor(text());
+        input.setHintTextColor(text2());
+        input.setHint(R.string.settings_mark_custom_hint);
+        input.setSingleLine(true);
+        input.setFilters(new android.text.InputFilter[]{
+                new android.text.InputFilter.LengthFilter(ClockSecondsConfig.MARK_CUSTOM_MAX)});
+        input.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable inputBg = new GradientDrawable();
+        inputBg.setCornerRadius(dp(10));
+        inputBg.setColor(night ? 0xFF2A2340 : 0xFFF7F4FF);
+        inputBg.setStroke(dp(1), night ? 0x33FFFFFF : 0x1A5B3FD6);
+        input.setBackground(inputBg);
+        mMarkCustomSyncing = true;
+        input.setText(text == null ? "" : text);
+        mMarkCustomSyncing = false;
+        input.setCursorVisible(false);
+        input.setOnFocusChangeListener((v, hasFocus) -> {
+            input.setCursorVisible(hasFocus);
+            if (!hasFocus) {
+                commitMarkCustom();
+                hideMarkKeyboard();
+            }
+        });
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        input.setOnEditorActionListener((v, actionId, event) -> {
+            commitMarkCustom();
+            input.clearFocus();
+            input.setCursorVisible(false);
+            hideMarkKeyboard();
+            return true;
+        });
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+            @Override public void onTextChanged(CharSequence s, int start, int before2, int count) {
+                if (mMarkCustomSyncing) {
+                    return;
+                }
+                String norm = ClockSecondsConfig.normalizeMarkCustomText(
+                        s == null ? "" : s.toString());
+                if (before) {
+                    mCfgMarkCustomBefore = norm;
+                } else {
+                    mCfgMarkCustom = norm;
+                }
+                updateMarkSummary();
+                scheduleMarkCustomCommit();
+            }
+            @Override public void afterTextChanged(android.text.Editable s) {
+            }
+        });
+        return input;
+    }
+
+    /** 读取「时间前面」输入框并清洗。 */
+    private String readMarkCustomInputBefore() {
+        if (mMarkCustomInputBefore == null) {
+            return mCfgMarkCustomBefore == null ? "" : mCfgMarkCustomBefore;
+        }
+        return ClockSecondsConfig.normalizeMarkCustomText(
+                mMarkCustomInputBefore.getText().toString());
+    }
+
     /** 读取输入框并清洗（输入过程中只更新缓存，不写盘）。 */
     private String readMarkCustomInput() {
         if (mMarkCustomInput == null) {
@@ -3345,10 +3389,14 @@ public final class ModuleSettingsActivity extends Activity {
             mMarkCustomCommit = null;
         }
         String text = readMarkCustomInput();
-        if (text.equals(mCfgMarkCustom)) {
+        String textBefore = readMarkCustomInputBefore();
+        boolean changed = !text.equals(mCfgMarkCustom)
+                || !textBefore.equals(mCfgMarkCustomBefore);
+        if (!changed) {
             return;
         }
         mCfgMarkCustom = text;
+        mCfgMarkCustomBefore = textBefore;
         applyMarkConfig();
     }
 
@@ -3361,6 +3409,8 @@ public final class ModuleSettingsActivity extends Activity {
         }
         mCfgMarkPosition = position;
         mCfgMarkOn = true;
+        mCfgMarkCustom = readMarkCustomInput();
+        mCfgMarkCustomBefore = readMarkCustomInputBefore();
         applyMarkConfig();
     }
 
@@ -3368,6 +3418,7 @@ public final class ModuleSettingsActivity extends Activity {
     private void applyMarkSizePercent(int percent) {
         int clamped = ClockSecondsConfig.clampMarkSizePercent(percent);
         mCfgMarkCustom = readMarkCustomInput();
+        mCfgMarkCustomBefore = readMarkCustomInputBefore();
         if (mCfgMarkPercent == clamped && mCfgMarkOn) {
             syncMarkCard();
             return;
@@ -3433,6 +3484,7 @@ public final class ModuleSettingsActivity extends Activity {
     /** 页签即开关：点内容选项就等于要用前后缀，选中并顺手打开总开关（重复点不重复写盘）。 */
     private void selectMarkMode(int mode) {
         mCfgMarkCustom = readMarkCustomInput();
+        mCfgMarkCustomBefore = readMarkCustomInputBefore();
         if (mCfgMarkMode == mode && mCfgMarkOn) {
             syncMarkCard();
             return;
@@ -3446,7 +3498,9 @@ public final class ModuleSettingsActivity extends Activity {
     private void applyMarkConfig() {
         final String periods = markPeriodsCsv();
         final String custom = readMarkCustomInput();
+        final String customBefore = readMarkCustomInputBefore();
         mCfgMarkCustom = custom;
+        mCfgMarkCustomBefore = customBefore;
         Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_MARK)
                 .putExtra(ClockSecondsConfig.EXTRA_ENABLED, mCfgMarkOn ? 1 : 0)
                 .putExtra(ClockSecondsConfig.EXTRA_MODE, mCfgMarkMode)
@@ -3454,6 +3508,7 @@ public final class ModuleSettingsActivity extends Activity {
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_SIZE, mCfgMarkPercent)
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_COLOR, mCfgMarkColor ? 1 : 0)
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_TEXT, custom)
+                .putExtra(ClockSecondsConfig.EXTRA_MARK_TEXT_BEFORE, customBefore)
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_PERIODS, periods);
         applyConfig(ClockSecondsConfig.MARK_ENABLED_KEY, mCfgMarkOn ? 1 : 0, intent, ok -> {
             if (!ok) {
@@ -3474,6 +3529,8 @@ public final class ModuleSettingsActivity extends Activity {
                         ClockSecondsConfig.MARK_PERIODS_KEY, periods);
                 Settings.Secure.putString(getContentResolver(),
                         ClockSecondsConfig.MARK_CUSTOM_KEY, custom);
+                Settings.Secure.putString(getContentResolver(),
+                        ClockSecondsConfig.MARK_CUSTOM_BEFORE_KEY, customBefore);
             } catch (Throwable ignored) {
             }
             syncMarkCard();
@@ -3536,16 +3593,28 @@ public final class ModuleSettingsActivity extends Activity {
         if (mMarkCustomRow != null) {
             boolean show = mCfgMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM;
             mMarkCustomRow.setVisibility(show ? View.VISIBLE : View.GONE);
-            if (!show && mMarkCustomInput != null && mMarkCustomInput.hasFocus()) {
-                mMarkCustomInput.clearFocus();
-                mMarkCustomInput.setCursorVisible(false);
+            if (!show) {
+                for (EditText input : new EditText[]{mMarkCustomInput, mMarkCustomInputBefore}) {
+                    if (input != null && input.hasFocus()) {
+                        input.clearFocus();
+                        input.setCursorVisible(false);
+                    }
+                }
                 hideMarkKeyboard();
             }
-            if (show && mMarkCustomInput != null && !mMarkCustomInput.hasFocus()
-                    && !readMarkCustomInput().equals(mCfgMarkCustom)) {
-                mMarkCustomSyncing = true;
-                mMarkCustomInput.setText(mCfgMarkCustom);
-                mMarkCustomSyncing = false;
+            if (show) {
+                if (mMarkCustomInput != null && !mMarkCustomInput.hasFocus()
+                        && !readMarkCustomInput().equals(mCfgMarkCustom)) {
+                    mMarkCustomSyncing = true;
+                    mMarkCustomInput.setText(mCfgMarkCustom);
+                    mMarkCustomSyncing = false;
+                }
+                if (mMarkCustomInputBefore != null && !mMarkCustomInputBefore.hasFocus()
+                        && !readMarkCustomInputBefore().equals(mCfgMarkCustomBefore)) {
+                    mMarkCustomSyncing = true;
+                    mMarkCustomInputBefore.setText(mCfgMarkCustomBefore);
+                    mMarkCustomSyncing = false;
+                }
             }
         }
         updateMarkSummary();
@@ -3562,7 +3631,9 @@ public final class ModuleSettingsActivity extends Activity {
             return;
         }
         if (mCfgMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM
-                && (mCfgMarkCustom == null || mCfgMarkCustom.isEmpty())) {
+                && (mCfgMarkPosition == ClockSecondsConfig.MARK_POSITION_BEFORE
+                        ? (mCfgMarkCustomBefore == null || mCfgMarkCustomBefore.isEmpty())
+                        : (mCfgMarkCustom == null || mCfgMarkCustom.isEmpty()))) {
             mMarkSummary.setText(R.string.settings_mark_custom_empty);
             return;
         }

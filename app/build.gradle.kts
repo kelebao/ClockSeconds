@@ -27,8 +27,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 598
-        versionName = "1.6.18-size-effect-check"
+        versionCode = 599
+        versionName = "1.6.19-mark-text-per-position"
     }
 
     signingConfigs {
