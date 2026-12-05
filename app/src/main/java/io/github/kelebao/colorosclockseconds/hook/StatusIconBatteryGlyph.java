@@ -100,10 +100,32 @@ public final class StatusIconBatteryGlyph {
         return glyphs;
     }
 
-    /** vc590: 电池位图自带半透明填充，非透明像素 alpha 拉满，避免比相邻图标浅。 */
+    /** 空槽填充的实测 alpha 约 69；外框描边约 122；电量填充约 220；电量数字 255。 */
+    public static final int BODY_EMPTY_ALPHA = 69;
+
+    /** 高于这个 alpha 的像素（外框描边 122、电量填充 220）直接满色。 */
+    public static final int BODY_BRIGHT_FROM = 110;
+
+    /** 空槽 alpha 上限：直接沿用系统自身的 69/255（约 27%），不额外提亮。 */
+    public static final int BODY_DIM_ALPHA = 70;
+
+    /**
+     * vc595: 电池本体分成「填充/描边」与「空槽」两档，保住电量条。
+     *
+     * <p>真机实测（PHK110 / ColorOS16，{@code battery_icon_view} 91×56 共 5096 像素）：
+     * 空槽是<b>白色 alpha 69</b>（2384 px）、外框描边白色 alpha≈122（129 px）、电量填充是
+     * <b>绿色 alpha≈220</b>（400 px，如 {@code #DC69CB73}）、电量数字白色 alpha 255。
+     * 空槽与填充的亮度都是满值，<b>只能按 alpha 区分</b>——按亮度或颜色分类都会把这颗电池
+     * 判成「整块不透明」，真机实测已排除。</p>
+     *
+     * <p>vc590 把所有非透明像素 alpha 拉满：虽然解决了「电池比相邻图标浅」，但也把空槽和填充
+     * 压成同一层，开色后 7% 的电量看起来像满电（用户 2026-12-05 反馈：关色时只有一小段绿色）。
+     * 现在空槽保留系统自身的 27% 透明度，描边与电量填充拉满，开色后的电量条长短与关色一致；
+     * 电量数字由字形层单独绘制。</p>
+     */
     public static int bodyAlpha(int alpha) {
         if (alpha <= 0) return 0;
-        if (alpha >= 8) return 0xff;
-        return Math.min(0xff, alpha * 32);
+        if (alpha >= BODY_BRIGHT_FROM) return 0xff;
+        return Math.min(BODY_DIM_ALPHA, alpha);
     }
 }
