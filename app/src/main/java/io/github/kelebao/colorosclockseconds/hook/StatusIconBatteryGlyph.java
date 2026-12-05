@@ -37,8 +37,18 @@ public final class StatusIconBatteryGlyph {
      * vc611: 未充电时电量填充本身可能是白色不透明块，会被「中性白 + 高 alpha」误判成数字。
      * 数字是几个小连通块，填充是一条横向大块；按连通块尺寸把大块还回本体渐变遮罩。
      */
-    public static final float GLYPH_MAX_COMPONENT_W = 0.34f;
-    public static final float GLYPH_MAX_COMPONENT_H = 0.50f;
+    public static final float GLYPH_MAX_COMPONENT_W = 0.28f;
+    public static final float GLYPH_MAX_COMPONENT_H = 0.42f;
+
+    /** 连通块面积超过整图标这一比例时也视为填充块（数字是小笔画）。 */
+    public static final float GLYPH_MAX_COMPONENT_AREA = 0.04f;
+
+    /**
+     * 未充电时深色数字会把白色填充条切成多个小连通块，单看连通块尺寸会漏判。
+     * 填充条在每一行横向覆盖很宽，数字笔画覆盖了也改变不了这一特征；
+     * 覆盖率超过该比例的整行候选像素都还回本体遮罩。
+     */
+    public static final float FILL_ROW_COVERAGE = 0.25f;
 
     private StatusIconBatteryGlyph() {
     }
@@ -94,7 +104,27 @@ public final class StatusIconBatteryGlyph {
             }
         }
         if (glyphs == 0) return 0;
-        // vc611: 按连通块过滤「假数字」——未充电时白色电量填充是宽扁大块，不能单独画白。
+        // vc611: 先按行覆盖率摘掉填充带（深色数字会把它切成多个小连通块）。
+        int[] rowCount = new int[h];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if (glyphOut[y * w + x] != 0) rowCount[y]++;
+            }
+        }
+        int rowLimit = Math.max(4, (int) (w * FILL_ROW_COVERAGE));
+        for (int y = 0; y < h; y++) {
+            if (rowCount[y] < rowLimit) continue;
+            for (int x = 0; x < w; x++) {
+                int i = y * w + x;
+                if (glyphOut[i] == 0) continue;
+                pix[i] = glyphOut[i];
+                glyphOut[i] = 0;
+            }
+        }
+        glyphs = 0;
+        for (int i = 0; i < n; i++) if (glyphOut[i] != 0) glyphs++;
+        if (glyphs == 0) return 0;
+        // vc611: 再按连通块过滤「假数字」——未充电时白色电量填充是宽扁大块，不能单独画白。
         boolean[] seen = new boolean[n];
         int[] stack = new int[n];
         for (int i = 0; i < n; i++) {
@@ -126,9 +156,10 @@ public final class StatusIconBatteryGlyph {
                     stack[top++] = j;
                 }
             }
-            boolean tooWide = (maxX - minX + 1) > w * GLYPH_MAX_COMPONENT_W;
-            boolean tooTall = (maxY - minY + 1) > h * GLYPH_MAX_COMPONENT_H;
-            if (tooWide || tooTall) {
+            boolean tooWide = (maxX - minX + 1) > Math.max(w, h) * GLYPH_MAX_COMPONENT_W;
+            boolean tooTall = (maxY - minY + 1) > Math.max(w, h) * GLYPH_MAX_COMPONENT_H;
+            boolean tooLarge = cnt > n * GLYPH_MAX_COMPONENT_AREA;
+            if (tooWide || tooTall || tooLarge) {
                 // 整块还回本体：让它跟随整排渐变，而不是被画成系统白色。
                 for (int k = 0; k < cc; k++) {
                     int j = comp[k];

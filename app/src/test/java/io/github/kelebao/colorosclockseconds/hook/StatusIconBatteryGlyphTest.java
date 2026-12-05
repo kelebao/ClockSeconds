@@ -162,15 +162,21 @@ public class StatusIconBatteryGlyphTest {
 
     @Test
     public void whiteFillStaysInGradientMask() {
-        int w = 60, h = 30;
+        int w = 91, h = 56;
         int[] pix = new int[w * h];
-        for (int y = 12; y < 18; y++) {
-            for (int x = 15; x < 45; x++) {
+        for (int y = 20; y < 40; y++) {
+            for (int x = 15; x < 50; x++) {
                 pix[y * w + x] = 0xDCFFFFFF;
             }
+            // 深色数字把白色填充切成几段，模拟真机未充电状态。
+            for (int x = 26; x < 32; x++) pix[y * w + x] = 0xFF101010;
+            for (int x = 38; x < 44; x++) pix[y * w + x] = 0xFF101010;
         }
-        for (int y = 8; y < 18; y++) {
-            for (int x = 47; x < 53; x++) {
+        for (int y = 4; y < 18; y++) {
+            for (int x = 60; x < 68; x++) {
+                pix[y * w + x] = 0xFFFFFFFF;
+            }
+            for (int x = 72; x < 80; x++) {
                 pix[y * w + x] = 0xFFFFFFFF;
             }
         }
@@ -178,9 +184,9 @@ public class StatusIconBatteryGlyphTest {
         int n = StatusIconBatteryGlyph.split(pix, w, h, glyph);
         assertTrue("digits should be split", n > 0);
         assertEquals("white fill must keep alpha for gradient",
-                0xDC, (pix[14 * w + 20] >>> 24) & 0xff);
-        assertEquals("white fill must not be drawn as glyph", 0, glyph[14 * w + 20]);
-        assertEquals("digit pixel must leave the mask", 0, (pix[10 * w + 49] >>> 24) & 0xff);
-        assertTrue("digit pixel must go to glyph layer", glyph[10 * w + 49] != 0);
+                0xDC, (pix[25 * w + 20] >>> 24) & 0xff);
+        assertEquals("white fill must not be drawn as glyph", 0, glyph[25 * w + 20]);
+        assertEquals("digit pixel must leave the mask", 0, (pix[8 * w + 63] >>> 24) & 0xff);
+        assertTrue("digit pixel must go to glyph layer", glyph[8 * w + 63] != 0);
     }
 }
