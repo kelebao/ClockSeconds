@@ -13,7 +13,7 @@
 - 新增/扩展 StatusIconBatteryGlyphTest：白色宽填充（含被深色数字切成多段的情况）进入渐变遮罩，白色小数字继续单独绘制；单测通过。
 - 四包 versionCode=612 / 1.6.32 正式签名门禁全绿，i18n 通过；dist/vc612 归档。
 - PHK110 真机：610 原版复现白条/黑字；610 基线 + 仅连通块过滤仍白；610 基线 + 整行覆盖率修正后重启 SystemUI，填充为红色渐变、空槽浅粉、白色数字保留。debug/正式包均已复核。
-- 已 push main；未 tag、未发 GitHub Release、未更新 Xposed-Modules-Repo 模块仓库。
+- 已发布到 GitHub 主仓库：main、注解 tag `v1.6.32`、Release 附件已更新；本次未改 Xposed-Modules-Repo 模块仓库。
 
 ## [vc610] 1.6.30-theme-color-sync
 

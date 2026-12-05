@@ -113,7 +113,7 @@
 - New/extended StatusIconBatteryGlyphTest: a wide white fill (including cases split into several segments by dark digits) enters the gradient mask, while small white digits continue to be drawn separately; the unit test passes.
 - All four packages pass the gate with versionCode=612 / 1.6.32 and the release signature, i18n passes; archived in dist/vc612.
 - PHK110 physical device: the stock 610 build reproduces the white bar/black digits; the 610 baseline plus the connected-component filter alone is still white; after the full-row coverage fix on the 610 baseline and a SystemUI restart, the fill is a red gradient, the empty slot is light pink, and the white digits remain. Both the debug and the release package were re-checked.
-- Pushed to main; no tag, no GitHub Release, the Xposed-Modules-Repo module repository was not updated.
+- Published to the GitHub main repository: `main`, annotated tag `v1.6.32`, and updated Release assets. The Xposed-Modules-Repo module repository was not changed in this run.
 
 > **Restart SystemUI or the device after an over-install / module update.** Replacing the APK does not unload code already injected into `com.android.systemui`; without a restart the status bar keeps running the old logic. Settings-only changes take effect immediately without a restart.
 
