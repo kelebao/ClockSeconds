@@ -213,7 +213,7 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     public static final String EXTRA_MODE = "mode";
     /** int extra：位置（{@link #MARK_POSITION_BEFORE} / {@link #MARK_POSITION_AFTER}）。 */
     public static final String EXTRA_MARK_POSITION = "markPosition";
-    /** int extra：字号（{@link #MARK_SIZE_NORMAL} / {@link #MARK_SIZE_SMALL}）。 */
+    /** int extra：字号百分比（100 = 与状态栏时间同大，见 {@link #MARK_SIZE_PERCENT_DEFAULT}）。 */
     public static final String EXTRA_MARK_SIZE = "markSize";
     /** String extra：7 档时段文案，逗号分隔（凌晨,早上,上午,中午,下午,晚上,深夜）。 */
     public static final String EXTRA_MARK_PERIODS = "markPeriods";
@@ -846,7 +846,15 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
     public static final int MARK_POSITION_AFTER = 1;
     public static final String MARK_POSITION_KEY = "coloros_clock_seconds_mark_position";
 
-    /** 字号：正常大小（与时间一致） / 较小（旧版 0.62 倍 + 70% 不透明度）。 */
+    /** 字号（vc596 起的滑块口径）：与状态栏时间同大 = 100，按百分比存。 */
+    public static final int MARK_SIZE_PERCENT_MIN = 40;
+    public static final int MARK_SIZE_PERCENT_MAX = 140;
+    /** 默认字号 = 状态栏时间的字号（滑块停在 100%）。 */
+    public static final int MARK_SIZE_PERCENT_DEFAULT = 100;
+    /** 旧版「较小」档 = 时间的 0.62 倍，仅用于把历史值迁移成百分比。 */
+    public static final int MARK_SIZE_PERCENT_LEGACY_SMALL = 62;
+
+    /** vc596 之前存的旧值：0 = 正常（与时间同大），1 = 较小。 */
     public static final int MARK_SIZE_NORMAL = 0;
     public static final int MARK_SIZE_SMALL = 1;
     public static final String MARK_SIZE_KEY = "coloros_clock_seconds_mark_size";
@@ -1045,25 +1053,41 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         }
     }
 
-    /** 读取字号；默认较小，保持旧版观感。 */
-    public static int getMarkSize(ContentResolver resolver) {
+    /** 把滑块百分比夹到合法区间。 */
+    public static int clampMarkSizePercent(int percent) {
+        if (percent < MARK_SIZE_PERCENT_MIN) return MARK_SIZE_PERCENT_MIN;
+        if (percent > MARK_SIZE_PERCENT_MAX) return MARK_SIZE_PERCENT_MAX;
+        return percent;
+    }
+
+    /**
+     * 存储值 → 百分比。vc596 之前的键只存 0（正常）/1（较小），这里把历史值迁移成
+     * 100 / 62，老用户升级后观感不变；缺省值是新默认 100（与状态栏时间同大）。
+     */
+    public static int markSizePercentFromStored(int stored) {
+        if (stored == MARK_SIZE_NORMAL) return MARK_SIZE_PERCENT_DEFAULT;
+        if (stored == MARK_SIZE_SMALL) return MARK_SIZE_PERCENT_LEGACY_SMALL;
+        return clampMarkSizePercent(stored);
+    }
+
+    /** 读取字号百分比；默认 100%（与状态栏时间同大）。 */
+    public static int getMarkSizePercent(ContentResolver resolver) {
         try {
-            int size = resolver == null ? MARK_SIZE_SMALL
-                    : Settings.Secure.getInt(resolver, MARK_SIZE_KEY, MARK_SIZE_SMALL);
-            return size == MARK_SIZE_NORMAL ? MARK_SIZE_NORMAL : MARK_SIZE_SMALL;
+            int stored = resolver == null ? MARK_SIZE_PERCENT_DEFAULT
+                    : Settings.Secure.getInt(resolver, MARK_SIZE_KEY, MARK_SIZE_PERCENT_DEFAULT);
+            return markSizePercentFromStored(stored);
         } catch (Throwable t) {
-            return MARK_SIZE_SMALL;
+            return MARK_SIZE_PERCENT_DEFAULT;
         }
     }
 
-    /** 写入字号。 */
-    public static void setMarkSize(ContentResolver resolver, int size) {
+    /** 写入字号百分比（自动夹到 40..140）。 */
+    public static void setMarkSizePercent(ContentResolver resolver, int percent) {
         if (resolver == null) {
             return;
         }
         try {
-            Settings.Secure.putInt(resolver, MARK_SIZE_KEY,
-                    size == MARK_SIZE_NORMAL ? MARK_SIZE_NORMAL : MARK_SIZE_SMALL);
+            Settings.Secure.putInt(resolver, MARK_SIZE_KEY, clampMarkSizePercent(percent));
         } catch (Throwable ignored) {
         }
     }

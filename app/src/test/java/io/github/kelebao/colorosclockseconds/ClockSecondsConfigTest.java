@@ -20,14 +20,32 @@ public class ClockSecondsConfigTest {
     }
 
     @Test
-    public void markDefaults_afterAndSmall() {
-        // 升级后保持旧版观感：文字在时间后面、字号较小。
+    public void markDefaults_afterAndClockSize() {
+        // vc596 起默认字号 = 状态栏时间字号（滑块停在 100%）；位置仍是「时间后面」。
         assertEquals(ClockSecondsConfig.MARK_POSITION_AFTER,
                 ClockSecondsConfig.getMarkPosition(null));
-        assertEquals(ClockSecondsConfig.MARK_SIZE_SMALL,
-                ClockSecondsConfig.getMarkSize(null));
+        assertEquals(ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT,
+                ClockSecondsConfig.getMarkSizePercent(null));
         assertEquals(ClockSecondsConfig.MARK_MODE_PERIOD,
                 ClockSecondsConfig.getMarkMode(null));
+    }
+
+    @Test
+    public void markSizePercent_legacyValuesMigrate() {
+        // vc596 之前存的是 0=正常 / 1=较小，升级后要落到 100% / 62%，观感不变
+        assertEquals(100, ClockSecondsConfig.markSizePercentFromStored(0));
+        assertEquals(62, ClockSecondsConfig.markSizePercentFromStored(1));
+    }
+
+    @Test
+    public void markSizePercent_clampedToSliderRange() {
+        assertEquals(40, ClockSecondsConfig.markSizePercentFromStored(-30));
+        assertEquals(140, ClockSecondsConfig.markSizePercentFromStored(999));
+        assertEquals(85, ClockSecondsConfig.markSizePercentFromStored(85));
+        assertEquals(40, ClockSecondsConfig.clampMarkSizePercent(1));
+        assertEquals(140, ClockSecondsConfig.clampMarkSizePercent(200));
+        assertEquals(120, ClockSecondsConfig.clampMarkSizePercent(120));
+        assertEquals(100, ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT);
     }
 
     @Test

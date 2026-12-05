@@ -166,7 +166,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile int sMarkMode = ClockSecondsConfig.MARK_MODE_PERIOD;
     private static volatile int sMarkLayout = ClockSecondsConfig.MARK_LAYOUT_CLASSIC;
     private static volatile int sMarkPosition = ClockSecondsConfig.MARK_POSITION_AFTER;
-    private static volatile int sMarkSize = ClockSecondsConfig.MARK_SIZE_SMALL;
+    /** vc596: 附加文字字号百分比（100 = 与状态栏时间同大）。 */
+    private static volatile int sMarkPercent = ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT;
     private static volatile String sMarkCustom = "";
     private static volatile boolean sMarkColor = false;
     /** 年月日文案按天缓存：秒级渲染每秒都调 DateFormat 会产生无谓分配。 */
@@ -4178,23 +4179,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return 0f;
         }
         try {
-            float raw = view.getPaint().measureText(text, 0, timeStart);
-            // 前缀可能因槽位不足被 styleMark 自动缩小，shader 起点必须用实际绘制宽度。
-            float scaled = raw * (sMarkSize == ClockSecondsConfig.MARK_SIZE_SMALL ? 0.62f : 1f);
-            int slot = view.getWidth()
-                    - view.getCompoundPaddingLeft() - view.getCompoundPaddingRight();
-            if (slot > 0) {
-                float ts = view.getTextScaleX();
-                if (ts <= 0f) ts = 1f;
-                float timeW = view.getPaint().measureText(text, timeStart, text.length()) * ts;
-                float safety = 2f * view.getResources().getDisplayMetrics().density * ts;
-                float available = slot - timeW - safety;
-                if (raw > 0f && available > 0f && raw * ts * (scaled / raw) > available) {
-                    float scale = Math.max(0.30f, available / (raw * ts));
-                    scaled = raw * scale;
-                }
-            }
-            return scaled;
+            // vc596: 前缀实际宽度 = 实测宽度 × 与 styleMark 同一套缩放（滑块百分比 + 槽位自适应）。
+            return view.getPaint().measureText(text, 0, timeStart)
+                    * markScaleFor(view, text, 0, timeStart);
         } catch (Throwable ignored) {
             return 0f;
         }
@@ -4486,7 +4473,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             sMarkOn = ClockSecondsConfig.isMarkEnabled(cr);
             sMarkLayout = ClockSecondsConfig.getMarkLayout(cr);
             sMarkPosition = ClockSecondsConfig.getMarkPosition(cr);
-            sMarkSize = ClockSecondsConfig.getMarkSize(cr);
+            sMarkPercent = ClockSecondsConfig.getMarkSizePercent(cr);
             sMarkCustom = ClockSecondsConfig.getMarkCustomText(cr);
             sMarkColor = ClockSecondsConfig.isMarkColorEnabled(cr);
         } catch (Throwable ignored) {
@@ -4566,7 +4553,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             float timeW = view.getPaint().measureText(timePart);
             String suffixPart = sb.subSequence(markStart, sb.length()).toString()
                     .replace("\u200B", "");
-            float suffixW = view.getPaint().measureText(suffixPart) * 0.62f;
+            float suffixW = view.getPaint().measureText(suffixPart)
+                    * markScaleFor(view, sb, markStart, sb.length());
             float density = view.getResources().getDisplayMetrics().density;
             spans[0].setWidth(SuffixGapSpan.computeGap(
                     slot, timeW, suffixW, 2f * density));
@@ -4576,8 +4564,67 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /**
-     * 给附加文字上样式：仅在「较小」档缩到 0.62、颜色弱化（系统文字色 70% 不透明度）；
-     * 「正常大小」档不加任何样式，与时间同字号、同颜色。
+     * vc596: 附加文字的实际缩放 = 滑块百分比 × 槽位余量自适应。
+     *
+     * <p>ColorOS 状态栏时钟槽位固定，长前缀（如「2026/12/5」）在正常字号下会把秒的末位裁掉。
+     * 这里按槽位余量只缩附加文字，时间本身保持原字号，秒永远完整；整串宽度用
+     * {@code paint.measureText(整串)} 实测（分段相加会少算约 8%，且不能乘 getTextScaleX()）。</p>
+     *
+     * @param full 整串文本（前缀 + 时间 + 后缀）
+     * @param from 附加文字起点
+     * @param to   附加文字终点（不含末尾零宽空格）
+     */
+    private static float markScaleFor(TextView view, CharSequence full, int from, int to) {
+        float base = sMarkPercent / 100f;
+        if (view == null || full == null) {
+            return base;
+        }
+        int start = Math.max(0, Math.min(from, full.length()));
+        int end = Math.max(start, Math.min(to, full.length()));
+        if (end <= start) {
+            return base;
+        }
+        try {
+            int slot = view.getWidth()
+                    - view.getCompoundPaddingLeft() - view.getCompoundPaddingRight();
+            if (slot <= 0) {
+                // 还没布局（宽度 0）：按用户百分比先画，别用 minWidth 猜槽位——
+                // 那会比真实槽位小得多，首帧会把前后缀瞬压到 30%（vc596 实测）。
+                return base;
+            }
+            // 时钟视图可能比父容器宽，真正被裁剪的是父容器给的可见区，必须取两者较小值。
+            try {
+                android.graphics.Rect vis = new android.graphics.Rect();
+                if (view.getLocalVisibleRect(vis) && vis.width() > 0) {
+                    slot = Math.min(slot, vis.width());
+                }
+            } catch (Throwable ignored) {
+                // 拿不到可见区就继续用视图宽度
+            }
+            if (slot <= 0) {
+                return base;
+            }
+            String labelText = full.subSequence(start, end).toString();
+            float fullW = view.getPaint().measureText(full.toString());
+            float labelW = view.getPaint().measureText(labelText);
+            float safety = 2f * view.getResources().getDisplayMetrics().density;
+            float available = slot - safety;
+            if (labelW <= 0f || available <= 0f) {
+                return base;
+            }
+            float scaledFull = fullW - labelW * (1f - base);
+            if (scaledFull <= available) {
+                return base;
+            }
+            return Math.max(0.30f, base - (scaledFull - available) / labelW);
+        } catch (Throwable ignored) {
+            return base;
+        }
+    }
+
+    /**
+     * 给附加文字上样式（vc596）：字号按滑块百分比 × 状态栏时间实际字号换算，槽位不够时
+     * 只缩附加文字、时间字号不动；小于 100% 时颜色弱化到系统文字色的 70% 不透明度。
      *
      * @param markStart 附加文字起点；{@code < 0} 表示没有附加文字。
      * @param markEnd   附加文字终点（不含末尾零宽空格）。
@@ -4594,46 +4641,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (end <= markStart) {
             return;
         }
-        boolean small = sMarkSize == ClockSecondsConfig.MARK_SIZE_SMALL;
-        float scale = small ? 0.62f : 1f;
-        // vc593：ColorOS 状态栏时钟槽位固定，长前缀（如「2026/12/5」）在正常字号下
-        // 会把秒的末位裁掉。这里按槽位余量只缩附加文字，时间本身保持原字号，秒永远完整。
-        try {
-            int slot = view.getWidth()
-                    - view.getCompoundPaddingLeft() - view.getCompoundPaddingRight();
-            if (slot <= 0) {
-                slot = view.getMinWidth()
-                        - view.getCompoundPaddingLeft() - view.getCompoundPaddingRight();
-            }
-            // 时钟视图可能比父容器宽，真正被裁剪的是父容器给的可见区，必须取两者较小值。
-            try {
-                android.graphics.Rect vis = new android.graphics.Rect();
-                if (view.getLocalVisibleRect(vis) && vis.width() > 0) {
-                    slot = Math.min(slot, vis.width());
-                }
-            } catch (Throwable ignored) {
-                // 拿不到可见区就继续用视图宽度
-            }
-            if (slot > 0) {
-                String labelText = sb.subSequence(markStart, end).toString();
-                // 整串实测：ColorOS 的字距/数字 shaping 会让「分段相加」少算约 8%，
-                // 只按分段宽度算会漏掉最后一位秒。不能再乘 getTextScaleX()：
-                // 该值虽是 0.92，但实际绘制并未按它压缩，乘了会低估 8%。
-                float fullW = view.getPaint().measureText(sb.toString());
-                float labelW = view.getPaint().measureText(labelText);
-                float safety = 2f * view.getResources().getDisplayMetrics().density;
-                float available = slot - safety;
-                float base = scale;
-                float scaledFull = fullW - labelW * (1f - base);
-                if (labelW > 0f && available > 0f && scaledFull > available) {
-                    scale = Math.max(0.30f, base - (scaledFull - available) / labelW);
-                }
-            }
-        } catch (Throwable ignored) {
-            // 测量失败就退回用户选择的字号，不影响显示
-        }
-        // 读取时间实际字号再换算：正常 = 与时间同大，较小 = 时间的 0.62 倍，
-        // 长前缀被槽位挤时只缩附加文字，时间字号不动。
+        // vc596: 字号 = 滑块百分比 × 时间实际字号；槽位不足只缩附加文字（vc593 的秒末位修复保留）。
+        float scale = markScaleFor(view, sb, markStart, end);
+        boolean dim = sMarkPercent < ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT;
         float timePx = view.getTextSize();
         if (timePx > 0f) {
             float markPx = Math.max(1f, timePx * scale);
@@ -4643,10 +4653,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         if (sMarkColor) {
             applyMarkColor(sb, view, markStart, end);
-        } else if (small) {
+        } else if (dim) {
             int sys = view.getCurrentTextColor();
-            int dim = (sys & 0x00FFFFFF) | 0xB3000000;   // 70% 不透明度，保留背景色相
-            sb.setSpan(new ForegroundColorSpan(dim), markStart, end,
+            int dimColor = (sys & 0x00FFFFFF) | 0xB3000000;   // 70% 不透明度，保留背景色相
+            sb.setSpan(new ForegroundColorSpan(dimColor), markStart, end,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
     }
@@ -6905,9 +6915,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 ClockSecondsConfig.setMarkPosition(cr, intent.getIntExtra(
                                         ClockSecondsConfig.EXTRA_MARK_POSITION,
                                         ClockSecondsConfig.MARK_POSITION_AFTER));
-                                ClockSecondsConfig.setMarkSize(cr, intent.getIntExtra(
+                                ClockSecondsConfig.setMarkSizePercent(cr, intent.getIntExtra(
                                         ClockSecondsConfig.EXTRA_MARK_SIZE,
-                                        ClockSecondsConfig.MARK_SIZE_SMALL));
+                                        ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT));
                                 ClockSecondsConfig.setMarkPeriods(cr, intent.getStringExtra(
                                         ClockSecondsConfig.EXTRA_MARK_PERIODS));
                                 ClockSecondsConfig.setMarkCustomText(cr, intent.getStringExtra(

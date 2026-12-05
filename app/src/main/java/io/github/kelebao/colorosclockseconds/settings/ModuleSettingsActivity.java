@@ -233,7 +233,7 @@ public final class ModuleSettingsActivity extends Activity {
     private boolean mCfgMarkOn;
     private int mCfgMarkMode = ClockSecondsConfig.MARK_MODE_PERIOD;
     private int mCfgMarkPosition = ClockSecondsConfig.MARK_POSITION_AFTER;
-    private int mCfgMarkSize = ClockSecondsConfig.MARK_SIZE_SMALL;
+    private int mCfgMarkPercent = ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT;
     private String mCfgMarkCustom = "";
     private String mCfgMarkPeriods = ClockSecondsConfig.MARK_PERIODS_FALLBACK;
     /** 以代码回填开关状态时置位，避免触发 OnCheckedChangeListener 又写一次盘。 */
@@ -249,11 +249,11 @@ public final class ModuleSettingsActivity extends Activity {
     private TextView mMarkTabCustom;
     private LinearLayout mMarkTabsView;
     private LinearLayout mMarkPositionTrack;
-    private LinearLayout mMarkSizeTrack;
+    private LinearLayout mMarkSizeRow;
+    private TextView mMarkSizeValue;
+    private SeekBar mMarkSizeSlider;
     private TextView mMarkPosBefore;
     private TextView mMarkPosAfter;
-    private TextView mMarkSizeNormal;
-    private TextView mMarkSizeSmall;
     private LinearLayout mMarkCustomRow;
     private EditText mMarkCustomInput;
     private boolean mMarkCustomSyncing;
@@ -262,6 +262,11 @@ public final class ModuleSettingsActivity extends Activity {
     private final android.os.Handler mMarkCustomHandler =
             new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable mMarkCustomCommit;
+    private final android.os.Handler mMarkSizeHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable mMarkSizeCommit;
+    /** 滑块上还没提交的百分比（提交前不改 mCfgMarkPercent，否则「值没变」会提前返回）。 */
+    private int mMarkSizePending = ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT;
     /** 「通知栏时间显秒」开关与其配置缓存（默认关闭）。 */
     private Switch mQsClockSwitch;
     private TextView mDesktopWidgetAdd;
@@ -2982,7 +2987,8 @@ public final class ModuleSettingsActivity extends Activity {
         mCfgMarkMode = ClockSecondsConfig.getMarkMode(getContentResolver());
         mCfgMarkPeriods = ClockSecondsConfig.getMarkPeriodsCsv(getContentResolver());
         mCfgMarkPosition = ClockSecondsConfig.getMarkPosition(getContentResolver());
-        mCfgMarkSize = ClockSecondsConfig.getMarkSize(getContentResolver());
+        mCfgMarkPercent = ClockSecondsConfig.getMarkSizePercent(getContentResolver());
+        mMarkSizePending = mCfgMarkPercent;
         mCfgMarkCustom = ClockSecondsConfig.getMarkCustomText(getContentResolver());
         mCfgMarkColor = ClockSecondsConfig.isMarkColorEnabled(getContentResolver());
 
@@ -3078,16 +3084,57 @@ public final class ModuleSettingsActivity extends Activity {
 
         // 字号：正常（与时间同大） / 较小（旧版 0.62 倍）。
         addMarkCaption(card, getString(R.string.settings_mark_size_label));
-        mMarkSizeTrack = makeMarkToggleTrack();
-        mMarkSizeNormal = makeTab(getString(R.string.settings_mark_size_normal));
-        mMarkSizeSmall = makeTab(getString(R.string.settings_mark_size_small));
-        addMarkToggleTab(mMarkSizeTrack, mMarkSizeNormal, 0);
-        addMarkToggleTab(mMarkSizeTrack, mMarkSizeSmall, 3);
-        mMarkSizeNormal.setOnClickListener(
-                v -> selectMarkSize(ClockSecondsConfig.MARK_SIZE_NORMAL));
-        mMarkSizeSmall.setOnClickListener(
-                v -> selectMarkSize(ClockSecondsConfig.MARK_SIZE_SMALL));
-        card.addView(mMarkSizeTrack);
+        // 字号（vc596）：滑块，100% = 与状态栏时间同大（默认位置）。
+        LinearLayout sizeRow = new LinearLayout(this);
+        sizeRow.setOrientation(LinearLayout.HORIZONTAL);
+        sizeRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams sizeRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sizeRowLp.topMargin = dp(10);
+        sizeRow.setLayoutParams(sizeRowLp);
+        TextView sizeCaption = new TextView(this);
+        sizeCaption.setText(R.string.settings_mark_size_label);
+        sizeCaption.setTextSize(11f);
+        sizeCaption.setTextColor(text2());
+        sizeRow.addView(sizeCaption, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        mMarkSizeValue = new TextView(this);
+        mMarkSizeValue.setTextSize(12f);
+        mMarkSizeValue.setTextColor(accent());
+        mMarkSizeValue.setGravity(Gravity.END);
+        sizeRow.addView(mMarkSizeValue);
+        mMarkSizeRow = sizeRow;
+        card.addView(sizeRow);
+        mMarkSizeSlider = makeMarkSizeSlider();
+        mMarkSizeValue.setText(mCfgMarkPercent + "%");
+        mMarkSizeSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                int percent = ClockSecondsConfig.clampMarkSizePercent(
+                        ClockSecondsConfig.MARK_SIZE_PERCENT_MIN + progress);
+                if (mMarkSizeValue != null) {
+                    mMarkSizeValue.setText(percent + "%");
+                }
+                if (fromUser) {
+                    mMarkSizePending = percent;
+                    scheduleMarkSizeCommit();
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {
+                if (mMarkSizeCommit != null) {
+                    mMarkSizeHandler.removeCallbacks(mMarkSizeCommit);
+                    mMarkSizeCommit = null;
+                }
+                applyMarkSizePercent(mMarkSizePending);
+            }
+        });
+        card.addView(mMarkSizeSlider);
 
         // 显示颜色：默认关闭；开启后渐变时间整排一起渐变，单色时间取时间颜色。
         LinearLayout colorRow = new LinearLayout(this);
@@ -3309,16 +3356,53 @@ public final class ModuleSettingsActivity extends Activity {
         applyMarkConfig();
     }
 
-    /** 字号切换。 */
-    private void selectMarkSize(int size) {
+    /** 字号变化：拖动时防抖生效，松手立刻提交。 */
+    private void applyMarkSizePercent(int percent) {
+        int clamped = ClockSecondsConfig.clampMarkSizePercent(percent);
         mCfgMarkCustom = readMarkCustomInput();
-        if (mCfgMarkSize == size && mCfgMarkOn) {
+        if (mCfgMarkPercent == clamped && mCfgMarkOn) {
             syncMarkCard();
             return;
         }
-        mCfgMarkSize = size;
+        mCfgMarkPercent = clamped;
         mCfgMarkOn = true;
         applyMarkConfig();
+    }
+
+    /** 拖动中的防抖提交：停手约 120ms 就生效，不用等松手。 */
+    private void scheduleMarkSizeCommit() {
+        if (mMarkSizeCommit != null) {
+            mMarkSizeHandler.removeCallbacks(mMarkSizeCommit);
+        }
+        mMarkSizeCommit = () -> {
+            mMarkSizeCommit = null;
+            applyMarkSizePercent(mMarkSizePending);
+        };
+        mMarkSizeHandler.postDelayed(mMarkSizeCommit, 120);
+    }
+
+    /** 字号滑块：40%–140%，拇指加大方便单手拖。 */
+    private SeekBar makeMarkSizeSlider() {
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(ClockSecondsConfig.MARK_SIZE_PERCENT_MAX
+                - ClockSecondsConfig.MARK_SIZE_PERCENT_MIN);
+        bar.setProgress(ClockSecondsConfig.clampMarkSizePercent(mCfgMarkPercent)
+                - ClockSecondsConfig.MARK_SIZE_PERCENT_MIN);
+        GradientDrawable thumb = new GradientDrawable();
+        thumb.setShape(GradientDrawable.OVAL);
+        thumb.setColor(accent());
+        thumb.setStroke(dp(2), 0xFFFFFFFF);
+        thumb.setSize(dp(26), dp(26));
+        bar.setThumb(thumb);
+        bar.setThumbOffset(0);
+        bar.setSplitTrack(false);
+        bar.setPadding(dp(14), dp(8), dp(14), dp(8));
+        bar.setMinimumHeight(dp(46));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(2);
+        bar.setLayoutParams(lp);
+        return bar;
     }
 
     /** 页签即开关：点内容选项就等于要用前后缀，选中并顺手打开总开关（重复点不重复写盘）。 */
@@ -3342,7 +3426,7 @@ public final class ModuleSettingsActivity extends Activity {
                 .putExtra(ClockSecondsConfig.EXTRA_ENABLED, mCfgMarkOn ? 1 : 0)
                 .putExtra(ClockSecondsConfig.EXTRA_MODE, mCfgMarkMode)
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_POSITION, mCfgMarkPosition)
-                .putExtra(ClockSecondsConfig.EXTRA_MARK_SIZE, mCfgMarkSize)
+                .putExtra(ClockSecondsConfig.EXTRA_MARK_SIZE, mCfgMarkPercent)
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_COLOR, mCfgMarkColor ? 1 : 0)
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_TEXT, custom)
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_PERIODS, periods);
@@ -3358,7 +3442,7 @@ public final class ModuleSettingsActivity extends Activity {
                 Settings.Secure.putInt(getContentResolver(),
                         ClockSecondsConfig.MARK_POSITION_KEY, mCfgMarkPosition);
                 Settings.Secure.putInt(getContentResolver(),
-                        ClockSecondsConfig.MARK_SIZE_KEY, mCfgMarkSize);
+                        ClockSecondsConfig.MARK_SIZE_KEY, mCfgMarkPercent);
                 Settings.Secure.putInt(getContentResolver(),
                         ClockSecondsConfig.MARK_COLOR_KEY, mCfgMarkColor ? 1 : 0);
                 Settings.Secure.putString(getContentResolver(),
@@ -3390,8 +3474,18 @@ public final class ModuleSettingsActivity extends Activity {
             if (mMarkPositionTrack != null) {
                 mMarkPositionTrack.setAlpha(alpha);
             }
-            if (mMarkSizeTrack != null) {
-                mMarkSizeTrack.setAlpha(alpha);
+            if (mMarkSizeSlider != null) {
+                mMarkSizeSlider.setAlpha(alpha);
+                // setProgress 触发的回调 fromUser=false，不会被当成用户操作
+                mMarkSizeSlider.setProgress(mCfgMarkPercent
+                        - ClockSecondsConfig.MARK_SIZE_PERCENT_MIN);
+                if (mMarkSizeValue != null) {
+                    mMarkSizeValue.setText(mCfgMarkPercent + "%");
+                    mMarkSizeValue.setAlpha(alpha);
+                }
+                if (mMarkSizeRow != null) {
+                    mMarkSizeRow.setAlpha(alpha);
+                }
             }
             if (mMarkColorSwitch != null) {
                 mMarkSyncing = true;
@@ -3405,8 +3499,7 @@ public final class ModuleSettingsActivity extends Activity {
             styleTab(mMarkTabCustom, mCfgMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM);
             styleTab(mMarkPosBefore, mCfgMarkPosition == ClockSecondsConfig.MARK_POSITION_BEFORE);
             styleTab(mMarkPosAfter, mCfgMarkPosition == ClockSecondsConfig.MARK_POSITION_AFTER);
-            styleTab(mMarkSizeNormal, mCfgMarkSize == ClockSecondsConfig.MARK_SIZE_NORMAL);
-            styleTab(mMarkSizeSmall, mCfgMarkSize == ClockSecondsConfig.MARK_SIZE_SMALL);
+
         }
         if (mMarkCustomRow != null) {
             boolean show = mCfgMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM;
@@ -3461,9 +3554,7 @@ public final class ModuleSettingsActivity extends Activity {
                 getString(mCfgMarkPosition == ClockSecondsConfig.MARK_POSITION_BEFORE
                         ? R.string.settings_mark_position_before
                         : R.string.settings_mark_position_after),
-                getString(mCfgMarkSize == ClockSecondsConfig.MARK_SIZE_NORMAL
-                        ? R.string.settings_mark_size_normal
-                        : R.string.settings_mark_size_small)));
+                mCfgMarkPercent + "%"));
     }
 
         // 数字颜色：预览卡展开取色 / 六位分别上色
