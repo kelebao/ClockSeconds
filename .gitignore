@@ -36,3 +36,6 @@ PROJECT-CARDS.md
 
 # AI handoff notes stay local only (never publish)
 docs/handoff/
+
+# 根目录旧交接文档（本地保留，勿入库）
+/项目交接-*.md
