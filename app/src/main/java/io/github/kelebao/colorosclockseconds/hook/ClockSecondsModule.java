@@ -1840,8 +1840,27 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     // vc382：面板大钟不能只靠 onDraw 兜底。Redmi 控制中心展开后 onDraw 往往只触发
     // 一次（且可能在 alpha=0 的动画帧），之后就再也不重绘，导致大钟停在 17:54:00。
     // 这里用一个进程级 QS ticker：只要存在可见的面板时钟，就每秒主动写一遍。
-    private static final android.os.Handler QS_HANDLER =
-            new android.os.Handler(android.os.Looper.getMainLooper());
+    //
+    // vc615 关键修复：不能在静态初始化时 new Handler(Looper.getMainLooper())。
+    // LSPosed 在 zygote specialize 早期就加载模块类，此时主 Looper 可能还是 null，
+    // 会抛 ExceptionInInitializerError，导致整个 ClockSecondsModule 加载失败、
+    // SystemUI 里没有任何 hook，设置页只能拿到旧进程的 PONG 或显示未激活。
+    private static volatile android.os.Handler sQsHandler;
+
+    private static android.os.Handler qsHandler() {
+        android.os.Handler h = sQsHandler;
+        if (h != null) return h;
+        synchronized (ClockSecondsModule.class) {
+            h = sQsHandler;
+            if (h == null) {
+                android.os.Looper main = android.os.Looper.getMainLooper();
+                if (main == null) return null;
+                h = new android.os.Handler(main);
+                sQsHandler = h;
+            }
+        }
+        return h;
+    }
     private static volatile boolean sQsTickerRunning = false;
     private static final Runnable QS_TICKER = new Runnable() {
         @Override
@@ -1854,8 +1873,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (view == null || !sQsClockOn || !secondsOn() || sQsTickerRunning) {
             return;
         }
+        android.os.Handler h = qsHandler();
+        if (h == null) {
+            sQsTickerRunning = false;
+            return;
+        }
         sQsTickerRunning = true;
-        QS_HANDLER.postDelayed(QS_TICKER, ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis()));
+        h.postDelayed(QS_TICKER, ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis()));
     }
 
     private static void runQsTicker() {
@@ -1886,8 +1910,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 writeTime(v, true);
             }
             if (anyAttached) {
-                QS_HANDLER.postDelayed(QS_TICKER,
-                        ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis()));
+                android.os.Handler h = qsHandler();
+                if (h != null) {
+                    h.postDelayed(QS_TICKER,
+                            ClockSecondsConfig.delayToNextSecond(System.currentTimeMillis()));
+                }
             } else {
                 sQsTickerRunning = false;
             }

@@ -1,5 +1,16 @@
 # 更新日志（Changelog）
 
+## [vc615] 1.6.35
+
+### 修复
+- **重启后模块直接加载失败，设置页误报旧版本/未激活**：ClockSecondsModule 的静态字段 QS_HANDLER 在类初始化时就执行 new Handler(Looper.getMainLooper())。LSPosed 在 zygote specialize 早期加载模块类时主 Looper 可能还是 null，抛 ExceptionInInitializerError，整个模块类加载失败，SystemUI 里没有任何 hook。日志现场：ClockSecondsModule.<clinit>(ClockSecondsModule.java:1844) / Attempt to read from field 'android.os.MessageQueue android.os.Looper.mQueue' on a null object reference。
+- 改为 qsHandler() 懒初始化：主 Looper 未就绪时返回 null，ticker 等主 Looper 可用后再创建；runQsTicker 与 ensureQsTicker 全部改走懒加载，不再在类初始化阶段创建 Handler。
+
+### 验证
+- 修复后必须冷启动/重启手机验证，不能只覆盖安装；LSPosed 日志不应再出现 Failed to load class ... ClockSecondsModule。
+- 四包门禁 vc615 / 1.6.35 全绿，i18n 通过；dist/vc615 归档。
+- PHK110 真机：root kill 旧 SystemUI（PID 4636→25791）后，LSPosed 不再报 `Failed to load class ... ClockSecondsModule`，设置页收到 `v1.6.35-test.clockprobe` 并显示 ACTIVE_YES。注意该机 `am force-stop com.android.systemui` 不会真正杀掉进程（PID 不变）。
+
 ## [vc614] 1.6.34
 
 ### 新增
