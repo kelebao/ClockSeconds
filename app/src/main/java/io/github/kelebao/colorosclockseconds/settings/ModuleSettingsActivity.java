@@ -508,7 +508,11 @@ public final class ModuleSettingsActivity extends Activity {
     /** 卡片列根容器：展开/收起时对它做 ChangeBounds 过渡，下面的卡片不跳。 */
     private LinearLayout mColumn;
     private final Handler mPingHandler = new Handler(Looper.getMainLooper());
-    private final Runnable mPingTimeout = () -> applyActivationVerdict();
+    /** PING 自动重试次数：首次 + 2 次重试，仍无回传才显示黄色提示。 */
+    private static final int PING_MAX_RETRIES = 2;
+    private volatile int mPingAttempt;
+    private final Runnable mPingTimeout = () -> onPingAttemptTimeout();
+    private final Runnable mPingRetryRunnable = () -> sendPingAttempt();
 
     /** 网络时间相对本地的偏移（毫秒，网络 - 本地）；Long.MIN_VALUE 表示还没取到。 */
     private long netDriftMs = Long.MIN_VALUE;
@@ -755,6 +759,7 @@ public final class ModuleSettingsActivity extends Activity {
             }
         }
         mPingHandler.removeCallbacks(mPingTimeout);
+        mPingHandler.removeCallbacks(mPingRetryRunnable);
         try {
             unregisterReceiver(mPingReceiver);
         } catch (Throwable ignored) {
@@ -5896,23 +5901,52 @@ public final class ModuleSettingsActivity extends Activity {
     private void pingModule() {
         setActiveState(ACTIVE_CHECKING, null, false);
         mPingHandler.removeCallbacks(mPingTimeout);
+        mPingHandler.removeCallbacks(mPingRetryRunnable);
+        mPingAttempt = 0;
         mPingFallbackUsed = false;
         mOtherPongPackage = "";
+        sendPingAttempt();
+    }
+
+    /** 发一次 PING；首次等 4s，重试等 2.5s。 */
+    private void sendPingAttempt() {
         mPingSentAt = System.currentTimeMillis();
         try {
             Intent it = new Intent(ClockSecondsConfig.ACTION_PING_MODULE);
             it.setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE);
             sendBroadcast(it);
         } catch (Throwable t) {
-            applyActivationVerdict();
+            onPingAttemptTimeout();
             return;
         }
-        mPingHandler.postDelayed(mPingTimeout, 4000);
+        mPingHandler.removeCallbacks(mPingTimeout);
+        mPingHandler.postDelayed(mPingTimeout, mPingAttempt == 0 ? 4000L : 2500L);
+    }
+
+    /**
+     * vc616：首次 PING 超时后不立刻报黄色提示，自动再重试 2 次（共 3 次）。
+     * 刚重启 SystemUI / 广播延迟时，后面一次通常就能收到 PONG，避免短暂误报吓到用户。
+     */
+    private void onPingAttemptTimeout() {
+        if (mPingFallbackUsed) return;
+        if (mPingAttempt < PING_MAX_RETRIES) {
+            mPingAttempt++;
+            if (mActiveText != null) {
+                mActiveText.setText("正在重试检测（" + (mPingAttempt + 1) + "/"
+                        + (PING_MAX_RETRIES + 1) + "）…");
+            }
+            mPingHandler.removeCallbacks(mPingRetryRunnable);
+            mPingHandler.postDelayed(mPingRetryRunnable, 400L);
+            return;
+        }
+        applyActivationVerdict();
     }
 
     /** 收到 SystemUI 的 PONG：先看包名/版本码，防止把另一个包或旧代码误判成当前版本。 */
     private void onModulePong(String version, boolean secondsOn, int code, String pkg) {
         mPingHandler.removeCallbacks(mPingTimeout);
+        mPingHandler.removeCallbacks(mPingRetryRunnable);
+        mPingAttempt = 0;
         String self = getPackageName();
         if (pkg != null && !pkg.isEmpty() && !pkg.equals(self)) {
             mOtherPongPackage = pkg;
@@ -6028,7 +6062,8 @@ public final class ModuleSettingsActivity extends Activity {
             String hb = ClockSecondsConfig.readActiveHeartbeat(getContentResolver());
             android.util.Log.d(tag, "[activation] state=" + code + " msg=" + msg
                     + " ver=" + (version != null ? version : "") + " secondsOn=" + secondsOn
-                    + " hb=" + hb + " sentAt=" + mPingSentAt);
+                    + " hb=" + hb + " sentAt=" + mPingSentAt
+                    + " attempt=" + mPingAttempt);
         }
     }
 
