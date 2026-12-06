@@ -278,6 +278,8 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     public static final String EXTRA_MODULE_VERSION = "module_version";
     /** int extra：PONG 回传的模块 versionCode。 */
     public static final String EXTRA_MODULE_VERSION_CODE = "module_version_code";
+    /** String extra：PONG 回传的模块包名（区分 legacy/modern 或已卸载的旧包）。 */
+    public static final String EXTRA_MODULE_PACKAGE = "module_package";
     /** long extra：PONG 回传的心跳时间戳（毫秒）。 */
     public static final String EXTRA_ACTIVE_TS = "active_ts";
     /** int extra：PONG 回传的当前显秒开关（1 = 开启，0 = 关闭）。 */

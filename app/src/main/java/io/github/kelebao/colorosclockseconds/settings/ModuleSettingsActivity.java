@@ -485,7 +485,9 @@ public final class ModuleSettingsActivity extends Activity {
             if (ClockSecondsConfig.ACTION_PONG_MODULE.equals(intent.getAction())) {
                 String ver = intent.getStringExtra(ClockSecondsConfig.EXTRA_MODULE_VERSION);
                 int on = intent.getIntExtra(ClockSecondsConfig.EXTRA_SECONDS_ON, -1);
-                onModulePong(ver, on == 1);
+                int code = intent.getIntExtra(ClockSecondsConfig.EXTRA_MODULE_VERSION_CODE, -1);
+                String pkg = intent.getStringExtra(ClockSecondsConfig.EXTRA_MODULE_PACKAGE);
+                onModulePong(ver, on == 1, code, pkg);
             }
         }
     };
@@ -497,6 +499,8 @@ public final class ModuleSettingsActivity extends Activity {
     private static final int ACTIVE_NO_MISMATCH = 3;
     /** vc614：本次开机后模块注入过，但本次 PING 无响应（回传丢失/SystemUI 忙），黄色提醒。 */
     private static final int ACTIVE_LIKELY = 4;
+    /** vc614：PONG 来自另一个包（legacy/modern 或已卸载但 SystemUI 仍持有旧代码）。 */
+    private static final int ACTIVE_OTHER_FLAVOR = 5;
     private View mActiveDot;
     private TextView mActiveText;
     /** 「模块已激活」卡片：检测到已激活就整卡隐藏，只在未激活时才提示。 */
@@ -5713,6 +5717,7 @@ public final class ModuleSettingsActivity extends Activity {
             a.put("buildTags", Build.TAGS);
             a.put("suDetected", suDetected());
             a.put("lsposedManagerDetected", lsposedManagerDetected());
+            a.put("otherPongPackage", mOtherPongPackage);
             target.put("activationLocal", a);
         } catch (Throwable ignored) {
             // 自检写入失败不影响主诊断
@@ -5877,6 +5882,8 @@ public final class ModuleSettingsActivity extends Activity {
 
     /** PING 发出时间：仅用于 debug 日志定位回传时序。 */
     private volatile long mPingSentAt;
+    /** 最近一次 PONG 来自另一个包时的包名。 */
+    private volatile String mOtherPongPackage = "";
     /** 超时兜底后是否已用心跳重判，避免重复提示。 */
     private volatile boolean mPingFallbackUsed;
 
@@ -5890,6 +5897,7 @@ public final class ModuleSettingsActivity extends Activity {
         setActiveState(ACTIVE_CHECKING, null, false);
         mPingHandler.removeCallbacks(mPingTimeout);
         mPingFallbackUsed = false;
+        mOtherPongPackage = "";
         mPingSentAt = System.currentTimeMillis();
         try {
             Intent it = new Intent(ClockSecondsConfig.ACTION_PING_MODULE);
@@ -5902,9 +5910,20 @@ public final class ModuleSettingsActivity extends Activity {
         mPingHandler.postDelayed(mPingTimeout, 4000);
     }
 
-    /** 收到 SystemUI 的 PONG：模块确实在运行。 */
-    private void onModulePong(String version, boolean secondsOn) {
+    /** 收到 SystemUI 的 PONG：先看包名/版本码，防止把另一个包或旧代码误判成当前版本。 */
+    private void onModulePong(String version, boolean secondsOn, int code, String pkg) {
         mPingHandler.removeCallbacks(mPingTimeout);
+        String self = getPackageName();
+        if (pkg != null && !pkg.isEmpty() && !pkg.equals(self)) {
+            mOtherPongPackage = pkg;
+            setActiveState(ACTIVE_OTHER_FLAVOR, version, secondsOn);
+            return;
+        }
+        mOtherPongPackage = "";
+        if (code > 0 && code != BuildConfig.VERSION_CODE) {
+            setActiveState(ACTIVE_NO_MISMATCH, version, secondsOn);
+            return;
+        }
         setActiveState(ACTIVE_YES, version, secondsOn);
     }
 
@@ -5946,6 +5965,16 @@ public final class ModuleSettingsActivity extends Activity {
             }
             sb.append("（显秒").append(secondsOn ? "开" : "关").append("）");
             msg = sb.toString();
+        } else if (state == ACTIVE_OTHER_FLAVOR) {
+            color = 0xFFFFB300;
+            StringBuilder sb = new StringBuilder("检测到另一个版本仍在系统界面运行");
+            if (version != null && !version.isEmpty()) sb.append("（v").append(version).append("）");
+            if (mOtherPongPackage != null && !mOtherPongPackage.isEmpty()) {
+                sb.append("（").append(mOtherPongPackage).append("）");
+            }
+            sb.append("。如果已经卸载/切换版本，SystemUI 仍持有旧代码，必须重启 SystemUI 或手机；"
+                    + "如果两个版本都装着，请只保留一个");
+            msg = sb.toString();
         } else if (state == ACTIVE_LIKELY) {
             color = 0xFFFFB300;
             StringBuilder sb = new StringBuilder("本次开机后模块注入过");
@@ -5978,7 +6007,8 @@ public final class ModuleSettingsActivity extends Activity {
         // 已激活 → 整张卡收掉（用户明确要求：激活了就别显示）；未激活 → 才提示。
         if (mActivationCard != null) {
             if (state == ACTIVE_YES || state == ACTIVE_NO
-                    || state == ACTIVE_NO_MISMATCH || state == ACTIVE_LIKELY) {
+                    || state == ACTIVE_NO_MISMATCH || state == ACTIVE_LIKELY
+                    || state == ACTIVE_OTHER_FLAVOR) {
                 final int want = (state == ACTIVE_YES) ? View.GONE : View.VISIBLE;
                 if (mActivationCard.getVisibility() != want) {
                     beginSmoothLayout();
@@ -5993,7 +6023,8 @@ public final class ModuleSettingsActivity extends Activity {
             String code = state == ACTIVE_YES ? "ACTIVE_YES"
                     : state == ACTIVE_NO ? "ACTIVE_NO"
                     : state == ACTIVE_NO_MISMATCH ? "ACTIVE_NO_MISMATCH"
-                    : state == ACTIVE_LIKELY ? "ACTIVE_LIKELY" : "ACTIVE_CHECKING";
+                    : state == ACTIVE_LIKELY ? "ACTIVE_LIKELY"
+                    : state == ACTIVE_OTHER_FLAVOR ? "ACTIVE_OTHER_FLAVOR" : "ACTIVE_CHECKING";
             String hb = ClockSecondsConfig.readActiveHeartbeat(getContentResolver());
             android.util.Log.d(tag, "[activation] state=" + code + " msg=" + msg
                     + " ver=" + (version != null ? version : "") + " secondsOn=" + secondsOn

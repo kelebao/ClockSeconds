@@ -7558,6 +7558,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                             BuildConfig.VERSION_NAME);
                                     res.putExtra(ClockSecondsConfig.EXTRA_MODULE_VERSION_CODE,
                                             BuildConfig.VERSION_CODE);
+                                    res.putExtra(ClockSecondsConfig.EXTRA_MODULE_PACKAGE,
+                                            BuildConfig.APPLICATION_ID);
                                     res.putExtra(ClockSecondsConfig.EXTRA_ACTIVE_TS,
                                             System.currentTimeMillis());
                                     res.putExtra(ClockSecondsConfig.EXTRA_SECONDS_ON,
