@@ -5674,11 +5674,80 @@ public final class ModuleSettingsActivity extends Activity {
         row.addView(recheck);
 
         card.addView(row);
+
+        // vc614：用户一键回传原始自检数据（心跳/LSPosed API/版本/环境），
+        // 比只截一张红字卡片更容易定位「勾选了却未激活」。
+        TextView copySelfCheck = pillButton("复制激活自检信息");
+        copySelfCheck.setTextSize(11.5f);
+        copySelfCheck.setPadding(dp(12), dp(6), dp(12), dp(6));
+        LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        copyLp.topMargin = dp(8);
+        copySelfCheck.setLayoutParams(copyLp);
+        copySelfCheck.setOnClickListener(v -> copyActivationReport());
+        card.addView(copySelfCheck);
+
         root.addView(card);
         mActivationCard = card;
         // 默认隐藏：已激活时不占位置；只有真检测出未激活，setActiveState 才把它放出来。
         card.setVisibility(View.GONE);
         setActiveState(ACTIVE_CHECKING, null, false);
+    }
+
+    /** vc614：把激活自检原始数据复制到剪贴板，方便用户直接回传。 */
+    private void copyActivationReport() {
+        final String nl = System.lineSeparator();
+        StringBuilder sb = new StringBuilder("ClockSeconds 激活自检").append(nl);
+        sb.append("版本: ").append(BuildConfig.VERSION_NAME)
+                .append(" (vc").append(BuildConfig.VERSION_CODE).append(")").append(nl);
+        sb.append("状态: ").append(mActiveText != null ? mActiveText.getText() : "").append(nl);
+        String hb = ClockSecondsConfig.readActiveHeartbeat(getContentResolver());
+        long ts = ClockSecondsConfig.parseActiveTs(hb);
+        long now = System.currentTimeMillis();
+        sb.append("心跳原始: ").append(hb.isEmpty() ? "(无)" : hb).append(nl);
+        sb.append("心跳版本: ").append(ClockSecondsConfig.parseActiveVersion(hb)).append(nl);
+        sb.append("心跳时间: ").append(ts > 0 ? new java.util.Date(ts).toString() : "(无)").append(nl);
+        sb.append("心跳年龄: ").append(ts > 0 ? ((now - ts) / 1000L) + "s" : "-").append(nl);
+        int api = ClockSecondsConfig.getLsposedApiLevel(getContentResolver());
+        sb.append("LSPosed API: ").append(api > 0 ? api : "未知").append(nl);
+        sb.append("包名: ").append(getPackageName()).append(nl);
+        sb.append("设备: ").append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL)
+                .append(" / Android ").append(android.os.Build.VERSION.RELEASE)
+                .append(" (SDK ").append(android.os.Build.VERSION.SDK_INT).append(")").append(nl);
+        sb.append("Build.TAGS: ").append(android.os.Build.TAGS).append(nl);
+        sb.append("su 二进制: ").append(suDetected() ? "检测到" : "未检测到").append(nl);
+        sb.append("LSPosed 管理器: ").append(lsposedManagerDetected() ? "已安装" : "未检测到").append(nl);
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("ClockSeconds activation", sb));
+            Toast.makeText(this, "激活自检信息已复制，可直接粘贴回传", Toast.LENGTH_SHORT).show();
+        } catch (Throwable t) {
+            Toast.makeText(this, "复制失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** 简单探测常见 su 路径（只作为排障提示，不代表 LSPosed 一定生效）。 */
+    private static boolean suDetected() {
+        String[] paths = {"/system/bin/su", "/system/xbin/su", "/sbin/su",
+                "/vendor/bin/su", "/system/sd/xbin/su", "/system/app/Superuser.apk"};
+        for (String p : paths) {
+            try {
+                if (new java.io.File(p).exists()) return true;
+            } catch (Throwable ignored) {
+                // 单个路径不可读不影响其它路径
+            }
+        }
+        return false;
+    }
+
+    /** 是否安装了 LSPosed 管理器（未安装/被隐藏时只作提示）。 */
+    private boolean lsposedManagerDetected() {
+        try {
+            getPackageManager().getPackageInfo("org.lsposed.manager", 0);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     // ==================================================================
