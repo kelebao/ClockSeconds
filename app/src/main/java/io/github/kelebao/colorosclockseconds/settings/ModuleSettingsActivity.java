@@ -485,6 +485,10 @@ public final class ModuleSettingsActivity extends Activity {
     private static final int ACTIVE_CHECKING = 0;
     private static final int ACTIVE_YES = 1;
     private static final int ACTIVE_NO = 2;
+    /** vc614：模块在运行但版本不匹配（更新后未重启 SystemUI），用黄色提醒而非红色未激活。 */
+    private static final int ACTIVE_NO_MISMATCH = 3;
+    /** vc614：本次开机后模块注入过，但本次 PING 无响应（回传丢失/SystemUI 忙），黄色提醒。 */
+    private static final int ACTIVE_LIKELY = 4;
     private View mActiveDot;
     private TextView mActiveText;
     /** 「模块已激活」卡片：检测到已激活就整卡隐藏，只在未激活时才提示。 */
@@ -492,7 +496,7 @@ public final class ModuleSettingsActivity extends Activity {
     /** 卡片列根容器：展开/收起时对它做 ChangeBounds 过渡，下面的卡片不跳。 */
     private LinearLayout mColumn;
     private final Handler mPingHandler = new Handler(Looper.getMainLooper());
-    private final Runnable mPingTimeout = () -> setActiveState(ACTIVE_NO, null, false);
+    private final Runnable mPingTimeout = () -> applyActivationVerdict();
 
     /** 网络时间相对本地的偏移（毫秒，网络 - 本地）；Long.MIN_VALUE 表示还没取到。 */
     private long netDriftMs = Long.MIN_VALUE;
@@ -5772,19 +5776,31 @@ public final class ModuleSettingsActivity extends Activity {
                 Toast.LENGTH_LONG).show());
     }
 
-    /** 向 SystemUI 发 PING；2.5s 内未收到 PONG 即判未激活。 */
+    /** PING 发出时间：仅用于 debug 日志定位回传时序。 */
+    private volatile long mPingSentAt;
+    /** 超时兜底后是否已用心跳重判，避免重复提示。 */
+    private volatile boolean mPingFallbackUsed;
+
+    /**
+     * vc614：向 SystemUI 发 PING 探测激活。
+     * 4s 内收到 PONG 直接判激活；超时后读心跳二次判定——心跳落在本次开机之后说明
+     * 本 boot 内模块确实注入过，只是回传丢失/延迟（常见于刚重启 SystemUI 或 ROM 限制广播），
+     * 不再误报「未激活」。
+     */
     private void pingModule() {
         setActiveState(ACTIVE_CHECKING, null, false);
         mPingHandler.removeCallbacks(mPingTimeout);
+        mPingFallbackUsed = false;
+        mPingSentAt = System.currentTimeMillis();
         try {
             Intent it = new Intent(ClockSecondsConfig.ACTION_PING_MODULE);
             it.setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE);
             sendBroadcast(it);
         } catch (Throwable t) {
-            setActiveState(ACTIVE_NO, null, false);
+            applyActivationVerdict();
             return;
         }
-        mPingHandler.postDelayed(mPingTimeout, 2500);
+        mPingHandler.postDelayed(mPingTimeout, 4000);
     }
 
     /** 收到 SystemUI 的 PONG：模块确实在运行。 */
@@ -5793,7 +5809,34 @@ public final class ModuleSettingsActivity extends Activity {
         setActiveState(ACTIVE_YES, version, secondsOn);
     }
 
+    /**
+     * vc614：超时/异常后的分层判定。按心跳是否落在本次开机之后、版本是否匹配
+     * 给出 2/3/1 三种结论，替代旧的单次 PONG 判决。
+     */
+    private void applyActivationVerdict() {
+        if (mPingFallbackUsed) return;
+        mPingFallbackUsed = true;
+        String hb = ClockSecondsConfig.readActiveHeartbeat(getContentResolver());
+        long now = System.currentTimeMillis();
+        long bootTime = now - android.os.SystemClock.elapsedRealtime();
+        int verdict = ClockSecondsConfig.activationVerdict(false, hb, now, bootTime,
+                BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME);
+        if (verdict == 2) {
+            setActiveState(ACTIVE_LIKELY, ClockSecondsConfig.parseActiveVersion(hb), false);
+        } else if (verdict == 3) {
+            setActiveState(ACTIVE_NO_MISMATCH, ClockSecondsConfig.parseActiveVersion(hb), false);
+        } else {
+            setActiveState(ACTIVE_NO, null, false);
+        }
+    }
+
     private void setActiveState(int state, String version, boolean secondsOn) {
+        // vc614：PONG 回来但版本与已安装包不一致 → SystemUI 里仍是旧注入代码
+        // （覆盖安装后未重启 SystemUI / LSPosed 仍缓存旧 APK 路径），不能显示绿色已激活。
+        if (state == ACTIVE_YES && version != null && !version.isEmpty()
+                && !version.equals(BuildConfig.VERSION_NAME)) {
+            state = ACTIVE_NO_MISMATCH;
+        }
         int color;
         String msg;
         if (state == ACTIVE_YES) {
@@ -5804,9 +5847,25 @@ public final class ModuleSettingsActivity extends Activity {
             }
             sb.append("（显秒").append(secondsOn ? "开" : "关").append("）");
             msg = sb.toString();
+        } else if (state == ACTIVE_LIKELY) {
+            color = 0xFFFFB300;
+            StringBuilder sb = new StringBuilder("本次开机后模块注入过");
+            if (version != null && !version.isEmpty()) sb.append("（心跳 v").append(version).append("）");
+            sb.append("，但本次 PING 无响应：SystemUI 可能刚重启/正忙，或回传被系统拦截。");
+            sb.append("请点「重新检测」；仍不行用「重启 SystemUI」");
+            msg = sb.toString();
+        } else if (state == ACTIVE_NO_MISMATCH) {
+            color = 0xFFFFB300;
+            StringBuilder sb = new StringBuilder("模块在运行，但运行的是旧版本");
+            if (version != null && !version.isEmpty()) sb.append(" v").append(version);
+            sb.append("（已安装 v").append(BuildConfig.VERSION_NAME).append("）。");
+            sb.append("覆盖更新后请点「重启 SystemUI」或重启手机，再重新检测");
+            msg = sb.toString();
         } else if (state == ACTIVE_NO) {
             color = 0xFFE53935;
-            msg = "未激活（请在 LSPosed 勾选「系统界面」后重启）";
+            msg = "未检测到模块运行。若已勾选仍提示：① 临时 root 重启后 LSPosed 未生效，请先恢复 root 再重启手机；"
+                    + "② LSPosed 未勾选「系统界面」作用域；③ LSPosed 安全模式（重启手机恢复）；"
+                    + "④ modern/legacy 包装反了。检查后点「重新检测」";
         } else {
             color = 0xFFFFB300;
             msg = "正在检测模块状态…";
@@ -5819,7 +5878,8 @@ public final class ModuleSettingsActivity extends Activity {
         }
         // 已激活 → 整张卡收掉（用户明确要求：激活了就别显示）；未激活 → 才提示。
         if (mActivationCard != null) {
-            if (state == ACTIVE_YES || state == ACTIVE_NO) {
+            if (state == ACTIVE_YES || state == ACTIVE_NO
+                    || state == ACTIVE_NO_MISMATCH || state == ACTIVE_LIKELY) {
                 final int want = (state == ACTIVE_YES) ? View.GONE : View.VISIBLE;
                 if (mActivationCard.getVisibility() != want) {
                     beginSmoothLayout();
@@ -5831,9 +5891,14 @@ public final class ModuleSettingsActivity extends Activity {
         // （uiautomator dump 因持续呼吸灯动画无法稳定抓帧，改用 logcat 信号更可靠）。
         if (BuildConfig.DEBUG) {
             String tag = "ClockSeconds";
-            String code = (state == ACTIVE_YES) ? "ACTIVE_YES" : (state == ACTIVE_NO) ? "ACTIVE_NO" : "ACTIVE_CHECKING";
+            String code = state == ACTIVE_YES ? "ACTIVE_YES"
+                    : state == ACTIVE_NO ? "ACTIVE_NO"
+                    : state == ACTIVE_NO_MISMATCH ? "ACTIVE_NO_MISMATCH"
+                    : state == ACTIVE_LIKELY ? "ACTIVE_LIKELY" : "ACTIVE_CHECKING";
+            String hb = ClockSecondsConfig.readActiveHeartbeat(getContentResolver());
             android.util.Log.d(tag, "[activation] state=" + code + " msg=" + msg
-                    + " ver=" + (version != null ? version : "") + " secondsOn=" + secondsOn);
+                    + " ver=" + (version != null ? version : "") + " secondsOn=" + secondsOn
+                    + " hb=" + hb + " sentAt=" + mPingSentAt);
         }
     }
 

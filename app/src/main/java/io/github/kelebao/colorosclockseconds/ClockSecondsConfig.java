@@ -343,6 +343,54 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
         }
     }
 
+    /**
+     * 解析心跳串的第二段版本名（格式 时间戳|versionName|versionCode）；缺失返回空串。
+     * vc614：激活判定用它对比安装版本，识别「更新后未重启 SystemUI」的旧代码场景。
+     */
+    public static String parseActiveVersion(String heartbeat) {
+        if (heartbeat == null || heartbeat.isEmpty()) return "";
+        String[] parts = heartbeat.split(java.util.regex.Pattern.quote("|"), 3);
+        return parts.length >= 2 ? parts[1] : "";
+    }
+
+    /**
+     * vc614 激活自检（纯函数，便于单测）：综合 PONG/PONG 与心跳得出结论。
+     *
+     * <p>心跳只在模块注入 SystemUI 时写一次，所以不能用「最近 30 秒」判断存活；
+     * 改为对比本机本次开机时间：心跳落在本次开机之后，说明本 boot 里模块确实注入过。</p>
+     *
+     * @param pong           PING 后是否收到 PONG
+     * @param heartbeat      心跳原始串（可能为空）
+     * @param now            当前时间（毫秒）
+     * @param bootTime       本次开机时刻（毫秒，= now - elapsedRealtime）
+     * @param installedCode  当前安装包的 versionCode
+     * @param installedName  当前安装包的 versionName
+     * @return 0=激活 1=本次开机从未注入 2=本次开机注入过但 PING 无响应 3=版本不匹配（更新后未重启 SystemUI）
+     */
+    public static int activationVerdict(boolean pong, String heartbeat, long now, long bootTime,
+                                        int installedCode, String installedName) {
+        long ts = parseActiveTs(heartbeat);
+        String hbVer = parseActiveVersion(heartbeat);
+        boolean mismatch = installedCode > 0 && !hbVer.isEmpty()
+                && !hbVer.equals(installedName)
+                && !hbVer.equals("vc" + installedCode);
+        if (pong) return mismatch ? 3 : 0;
+        if (mismatch) return 3;
+        boolean fromThisBoot = ts > 0 && ts >= bootTime;
+        return fromThisBoot ? 2 : 1;
+    }
+
+    /** vc614：激活结论的中文一句话（设置页直接显示；纯函数便于单测）。 */
+    public static String activationMessage(int verdict) {
+        switch (verdict) {
+            case 0: return "模块已激活";
+            case 2: return "模块本次开机后注入过（心跳已确认），但本次 PING 无响应：SystemUI 可能刚重启/正忙，或广播被系统拦截。请点「重新检测」；仍不行用「重启 SystemUI」";
+            case 3: return "模块在运行，但运行的是旧版本（更新后未重启 SystemUI）——请重启 SystemUI 或手机";
+            default: return "未检测到模块运行：① 临时 root 重启后 LSPosed 未生效；② LSPosed 未勾选「系统界面」作用域；"
+                    + "③ LSPosed 处于安全模式（需重启手机）；④ modern/legacy 包装反了。请逐一检查后再重新检测";
+        }
+    }
+
     /** 解析心跳时间戳（毫秒）；格式错误或为空返回 0。 */
     public static long parseActiveTs(String heartbeat) {
         if (heartbeat == null || heartbeat.isEmpty()) {

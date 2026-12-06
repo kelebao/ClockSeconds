@@ -2388,6 +2388,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      * 当前命中区、最近一次按下的命中结论，并给出「未识别 / 边界错 / 正常」的结论。
      * 由 {@link ClockSecondsConfig#ACTION_RUN_DIAGNOSTIC} 触发，结果写 Secure 并回传广播给设置页。
      */
+    /** vc614：诊断里记录当前进程名（Application#currentProcessName 在 API 29+ 可用）。 */
+    private static String lpparamSafeProcessName() {
+        try {
+            String p = android.app.Application.getProcessName();
+            return p == null ? "" : p;
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
     private static org.json.JSONObject buildDiagnostic(ContentResolver cr) {
         org.json.JSONObject root = new org.json.JSONObject();
         try {
@@ -2429,6 +2439,27 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             root.put("gradientOn", sGradientOn);
             root.put("selfDisabled", sSelfDisabled);
             root.put("errorCount", sErrorCount);
+
+            // vc614 激活/环境自检：供「已勾选但显示未激活」的用户排障。
+            try {
+                org.json.JSONObject act = new org.json.JSONObject();
+                String hb = ClockSecondsConfig.readActiveHeartbeat(cr);
+                act.put("heartbeatRaw", hb);
+                act.put("heartbeatTs", ClockSecondsConfig.parseActiveTs(hb));
+                act.put("heartbeatVersion", ClockSecondsConfig.parseActiveVersion(hb));
+                act.put("heartbeatAgeMs", System.currentTimeMillis() - ClockSecondsConfig.parseActiveTs(hb));
+                act.put("runningVersion", BuildConfig.VERSION_NAME);
+                act.put("runningVersionCode", BuildConfig.VERSION_CODE);
+                act.put("lsposedApiLevel", ClockSecondsConfig.getLsposedApiLevel(cr));
+                act.put("package", BuildConfig.APPLICATION_ID);
+                act.put("process", lpparamSafeProcessName());
+                act.put("selfDisabled", sSelfDisabled);
+                act.put("deviceTags", Build.TAGS);
+                act.put("debugBuild", BuildConfig.DEBUG);
+                root.put("activation", act);
+            } catch (Throwable ignored) {
+                // 自检字段失败不影响主诊断
+            }
 
             // 候选时钟清单（每个命中「数字:数字」时间格式的非排除 TextView）。
             org.json.JSONArray arr = new org.json.JSONArray();
