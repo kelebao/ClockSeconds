@@ -444,16 +444,24 @@ public final class ModuleSettingsActivity extends Activity {
     /** vc361：延迟发诊断广播，留出时间让用户下拉通知栏后再取样。 */
     private Runnable mDiagSendRunnable;
     /** 诊断超时兜底：模块未就绪时避免一直停在「诊断中…」。 */
-    private final Runnable mDiagTimeout = () -> {
-        if (mDiagPending && mDiagView != null) {
-            mDiagPending = false;
-            mDiagView.setText("⚠ 诊断超时：模块没有响应。\n"
-                    + "常见原因：① SystemUI 正在重启，稍后重试；"
-                    + "② LSPosed 因 SystemUI 反复崩溃进入「安全模式」（会停用所有模块）"
-                    + "——此时请重启手机恢复，并到 LSPosed 确认本模块已启用。\n"
-                    + "提示：不要频繁点「重启 SystemUI」，连续强杀可能触发安全模式。");
-        }
-    };
+    private final Runnable mDiagTimeout = () -> showDiagnosticTimeout();
+
+    /** vc614：模块没响应时也保留本地激活自检，并允许下载同一份诊断文档。 */
+    private void showDiagnosticTimeout() {
+        if (!mDiagPending || mDiagView == null) return;
+        mDiagPending = false;
+        mDiagJson = buildLocalDiagnosticJson(true);
+        String nl = System.lineSeparator();
+        String text = "⚠ 诊断超时：模块没有响应。" + nl
+                + "常见原因：① SystemUI 正在重启，稍后重试；"
+                + "② LSPosed 因 SystemUI 反复崩溃进入「安全模式」（会停用所有模块）"
+                + "——此时请重启手机恢复，并到 LSPosed 确认本模块已启用；"
+                + "③ 临时 root 重启后 LSPosed 未生效，需恢复 root 后再重启手机。" + nl
+                + "已生成本地激活自检，可点下方「下载诊断结果」保存后发回。"
+                + activationSummaryText();
+        mDiagView.setText(text);
+        if (mDiagPathView != null) mDiagPathView.setText("诊断文件保存位置：尚未保存");
+    }
     /** 接收 SystemUI 回传的一次性诊断结果（同签名广播，仅本应用能收）。 */
     private final BroadcastReceiver mDiagReceiver = new BroadcastReceiver() {
         @Override
@@ -5596,8 +5604,8 @@ public final class ModuleSettingsActivity extends Activity {
 
     private void saveDiagnosticToDownloads() {
         if (mDiagJson.isEmpty()) {
-            Toast.makeText(this, "请先点「运行诊断」", Toast.LENGTH_SHORT).show();
-            return;
+            // vc614：模块未响应时也允许下载本地激活自检
+            mDiagJson = buildLocalDiagnosticJson(false);
         }
         try {
             String model = safeFileName(Build.MODEL);
@@ -5675,17 +5683,7 @@ public final class ModuleSettingsActivity extends Activity {
 
         card.addView(row);
 
-        // vc614：用户一键回传原始自检数据（心跳/LSPosed API/版本/环境），
-        // 比只截一张红字卡片更容易定位「勾选了却未激活」。
-        TextView copySelfCheck = pillButton("复制激活自检信息");
-        copySelfCheck.setTextSize(11.5f);
-        copySelfCheck.setPadding(dp(12), dp(6), dp(12), dp(6));
-        LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        copyLp.topMargin = dp(8);
-        copySelfCheck.setLayoutParams(copyLp);
-        copySelfCheck.setOnClickListener(v -> copyActivationReport());
-        card.addView(copySelfCheck);
+
 
         root.addView(card);
         mActivationCard = card;
@@ -5694,36 +5692,68 @@ public final class ModuleSettingsActivity extends Activity {
         setActiveState(ACTIVE_CHECKING, null, false);
     }
 
-    /** vc614：把激活自检原始数据复制到剪贴板，方便用户直接回传。 */
-    private void copyActivationReport() {
+    /** vc614：把设置页本地激活自检写入诊断 JSON（与模块回传的 activation 块互补）。 */
+    private void appendActivationSelfCheck(org.json.JSONObject target) {
+        try {
+            org.json.JSONObject a = new org.json.JSONObject();
+            a.put("state", mActiveText != null ? mActiveText.getText().toString() : "");
+            a.put("installedVersion", BuildConfig.VERSION_NAME);
+            a.put("installedVersionCode", BuildConfig.VERSION_CODE);
+            String hb = ClockSecondsConfig.readActiveHeartbeat(getContentResolver());
+            long ts = ClockSecondsConfig.parseActiveTs(hb);
+            long now = System.currentTimeMillis();
+            a.put("heartbeatRaw", hb);
+            a.put("heartbeatVersion", ClockSecondsConfig.parseActiveVersion(hb));
+            a.put("heartbeatTs", ts);
+            a.put("heartbeatAgeSec", ts > 0 ? (now - ts) / 1000L : -1);
+            a.put("lsposedApiLevel", ClockSecondsConfig.getLsposedApiLevel(getContentResolver()));
+            a.put("package", getPackageName());
+            a.put("model", Build.MANUFACTURER + " " + Build.MODEL);
+            a.put("android", Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + ")");
+            a.put("buildTags", Build.TAGS);
+            a.put("suDetected", suDetected());
+            a.put("lsposedManagerDetected", lsposedManagerDetected());
+            target.put("activationLocal", a);
+        } catch (Throwable ignored) {
+            // 自检写入失败不影响主诊断
+        }
+    }
+
+    /** vc614：人读版激活自检，追加在「运行诊断」结果下方。 */
+    private String activationSummaryText() {
         final String nl = System.lineSeparator();
-        StringBuilder sb = new StringBuilder("ClockSeconds 激活自检").append(nl);
-        sb.append("版本: ").append(BuildConfig.VERSION_NAME)
-                .append(" (vc").append(BuildConfig.VERSION_CODE).append(")").append(nl);
-        sb.append("状态: ").append(mActiveText != null ? mActiveText.getText() : "").append(nl);
+        StringBuilder sb = new StringBuilder();
+        sb.append(nl).append("【激活自检】").append(nl);
+        sb.append("状态：").append(mActiveText != null ? mActiveText.getText() : "").append(nl);
         String hb = ClockSecondsConfig.readActiveHeartbeat(getContentResolver());
         long ts = ClockSecondsConfig.parseActiveTs(hb);
         long now = System.currentTimeMillis();
-        sb.append("心跳原始: ").append(hb.isEmpty() ? "(无)" : hb).append(nl);
-        sb.append("心跳版本: ").append(ClockSecondsConfig.parseActiveVersion(hb)).append(nl);
-        sb.append("心跳时间: ").append(ts > 0 ? new java.util.Date(ts).toString() : "(无)").append(nl);
-        sb.append("心跳年龄: ").append(ts > 0 ? ((now - ts) / 1000L) + "s" : "-").append(nl);
+        sb.append("心跳：").append(hb.isEmpty() ? "(无)" : hb).append(nl);
+        sb.append("心跳版本：").append(ClockSecondsConfig.parseActiveVersion(hb)).append(nl);
+        sb.append("心跳年龄：").append(ts > 0 ? ((now - ts) / 1000L) + "s" : "-").append(nl);
         int api = ClockSecondsConfig.getLsposedApiLevel(getContentResolver());
-        sb.append("LSPosed API: ").append(api > 0 ? api : "未知").append(nl);
-        sb.append("包名: ").append(getPackageName()).append(nl);
-        sb.append("设备: ").append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL)
-                .append(" / Android ").append(android.os.Build.VERSION.RELEASE)
-                .append(" (SDK ").append(android.os.Build.VERSION.SDK_INT).append(")").append(nl);
-        sb.append("Build.TAGS: ").append(android.os.Build.TAGS).append(nl);
-        sb.append("su 二进制: ").append(suDetected() ? "检测到" : "未检测到").append(nl);
-        sb.append("LSPosed 管理器: ").append(lsposedManagerDetected() ? "已安装" : "未检测到").append(nl);
+        sb.append("LSPosed API：").append(api > 0 ? api : "未知").append(nl);
+        sb.append("补丁版本：v").append(BuildConfig.VERSION_NAME)
+                .append(" (vc").append(BuildConfig.VERSION_CODE).append(")").append(nl);
+        sb.append("环境：").append(suDetected() ? "检测到 su" : "未检测到 su")
+                .append("；").append(lsposedManagerDetected() ? "LSPosed 管理器已安装" : "未检测到 LSPosed 管理器")
+                .append("；Build.TAGS=").append(Build.TAGS).append(nl);
+        return sb.toString();
+    }
+
+    /** vc614：模块未响应时也生成一份可下载的本地激活诊断文档。 */
+    private String buildLocalDiagnosticJson(boolean timeout) {
+        org.json.JSONObject root = new org.json.JSONObject();
         try {
-            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("ClockSeconds activation", sb));
-            Toast.makeText(this, "激活自检信息已复制，可直接粘贴回传", Toast.LENGTH_SHORT).show();
-        } catch (Throwable t) {
-            Toast.makeText(this, "复制失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
+            root.put("diagnosticType", "activation-only");
+            root.put("moduleResponded", false);
+            root.put("timeout", timeout);
+            root.put("timestamp", new java.util.Date().toString());
+            appendActivationSelfCheck(root);
+        } catch (Throwable ignored) {
+            // 字段失败时仍返回至少一个 JSON
         }
+        return root.toString();
     }
 
     /** 简单探测常见 su 路径（只作为排障提示，不代表 LSPosed 一定生效）。 */
@@ -6079,6 +6109,8 @@ public final class ModuleSettingsActivity extends Activity {
             mDiagJson = json;
             try {
                 JSONObject merged = new JSONObject(json);
+                merged.put("moduleResponded", true);
+                appendActivationSelfCheck(merged);
                 merged.put("widgetCheck", io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.healthJson(this));
                 merged.put("weatherWidgetCheck", io.github.kelebao.colorosclockseconds.widget.WeatherClockWidgetProvider.buildWidgetReport());
                 // vc577: 把本机屏幕/字体与每个组件的真实槽位、缩放系数并进诊断，
@@ -6647,6 +6679,7 @@ public final class ModuleSettingsActivity extends Activity {
                     }
                 }
             }
+            sb.append(activationSummaryText());
             mDiagView.setText(sb.toString());
         } catch (Throwable t) {
             mDiagView.setText("解析失败：" + t + "\n" + json);
