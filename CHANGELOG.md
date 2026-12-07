@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc628] 1.6.48
+
+### 诊断
+- 新增 lockscreenBatteryCheck 专项诊断：运行诊断后会延迟 3 秒只读抓取锁屏/Keyguard 相关电池视图；再次运行诊断并下载即可看到快照。
+- 记录电池视图 res/cls/text/parent/x/y/w/h、attached/visibility/alpha、currentTextColor/paintColor/textSize/background、是否 battery/numberText/chargeBolt、是否 insideKeyguard/keyguardWindow、mappedColor/drawHits/tinted、charging/level/scale/keyguardLocked。
+- 仅观察，不写删锁屏目录，不修改上色/布局/显秒行为。
+
+### 远程用户步骤
+- 打开设置页 → 点「运行诊断」→ 立即按电源键锁屏，等待 3 秒以上 → 解锁 → 再点「运行诊断」→ 点「下载诊断结果」并回传文件。
 ## [vc627] 1.6.47
 
 ### 诊断

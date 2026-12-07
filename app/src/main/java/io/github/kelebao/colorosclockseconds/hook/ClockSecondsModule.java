@@ -357,6 +357,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** vc452: 面板关闭后诊断仍能回看最后一次横屏面板图标快照。 */
     private static volatile org.json.JSONObject sStatusIconPanelSnapshot;
     private static volatile long sStatusIconPanelSnapshotAt;
+    /** vc628: 远程用户按“运行诊断→锁屏”后延迟抓取的锁屏电池数字只读快照。 */
+    private static volatile org.json.JSONObject sLockscreenBatterySnapshot;
+    private static volatile long sLockscreenBatterySnapshotAt;
     private static final WeakHashMap<View, String> STATUS_ICON_SKIP_REASONS =
             new WeakHashMap<View, String>();
     /** vc454: structural classification: icon ROWS are recognised; individual icon names are not. */
@@ -2565,6 +2568,148 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return arr;
     }
 
+    /** vc628: 只读收集一个候选电池/数字视图，不修改任何属性。 */
+    private static org.json.JSONObject lockscreenBatteryItemJson(View v) {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+        int[] loc = new int[2];
+        v.getLocationOnScreen(loc);
+        o.put("res", statusIconResName(v));
+        o.put("cls", v.getClass().getName());
+        o.put("parent", statusIconParentChain(v));
+        o.put("x", loc[0]); o.put("y", loc[1]);
+        o.put("w", v.getWidth()); o.put("h", v.getHeight());
+        o.put("attached", v.isAttachedToWindow());
+        o.put("visibility", v.getVisibility());
+        o.put("alpha", Math.round(v.getAlpha() * 100f) / 100f);
+        o.put("battery", isBatteryIcon(v));
+        o.put("numberText", isBatteryNumberText(v));
+        o.put("chargeBolt", isChargeBoltIconView(v));
+        o.put("insideKeyguard", isInsideKeyguard(v));
+        o.put("keyguardWindow", isKeyguardWindowView(v));
+        if (v instanceof TextView) {
+            TextView tv = (TextView) v;
+            o.put("text", String.valueOf(tv.getText()));
+            o.put("textColor", String.format(java.util.Locale.US, "#%08X", tv.getCurrentTextColor()));
+            o.put("paintColor", String.format(java.util.Locale.US, "#%08X", tv.getPaint().getColor()));
+            o.put("textSize", Math.round(tv.getTextSize()));
+            o.put("background", tv.getBackground() == null ? "" : tv.getBackground().getClass().getName());
+        }
+        Integer sampled = STATUS_ICON_DRAW_COLORS.get(v);
+        o.put("mappedColor", sampled == null ? "" : String.format(java.util.Locale.US, "#%08X", sampled.intValue()));
+        Integer dh = STATUS_ICON_DRAW_HITS.get(v);
+        o.put("drawHits", dh == null ? 0 : dh.intValue());
+        o.put("tinted", STATUS_ICON_TINTED.contains(v));
+        } catch (Throwable ignored) {
+        }
+        return o;
+    }
+
+    private static boolean isKeyguardWindowView(View v) {
+        if (v == null) return false;
+        try {
+            View root = v.getRootView();
+            int type = windowTypeOf(root);
+            if (type == 2004 || type == 2009) return true;
+            String rootClass = root == null ? "" : root.getClass().getName().toLowerCase(Locale.ROOT);
+            String chain = statusIconParentChain(v).toLowerCase(Locale.ROOT);
+            return rootClass.contains("keyguard") || rootClass.contains("lockscreen")
+                    || chain.contains("keyguard") || chain.contains("lockscreen");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void collectLockscreenBatteryViews(View v, java.util.List<View> out,
+            java.util.Set<View> seen, int depth) {
+        if (v == null || depth > 16 || seen.contains(v) || out.size() >= 40) return;
+        seen.add(v);
+        boolean candidate = isBatteryIcon(v) || isBatteryNumberText(v)
+                || isChargeBoltIconView(v);
+        if (candidate && v.getWidth() > 0 && v.getHeight() > 0) out.add(v);
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                collectLockscreenBatteryViews(g.getChildAt(i), out, seen, depth + 1);
+            }
+        }
+    }
+
+    private static void captureLockscreenBatterySnapshot() {
+        try {
+            org.json.JSONObject snap = new org.json.JSONObject();
+            snap.put("at", System.currentTimeMillis());
+            android.content.Context ctx = statusIconContext();
+            if (ctx != null) {
+                android.content.Intent bi = ctx.registerReceiver(null,
+                        new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+                if (bi != null) {
+                    snap.put("charging", bi.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+                            == android.os.BatteryManager.BATTERY_STATUS_CHARGING);
+                    snap.put("level", bi.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1));
+                    snap.put("scale", bi.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1));
+                }
+            }
+            android.app.KeyguardManager km = ctx == null ? null : (android.app.KeyguardManager)
+                    ctx.getSystemService(android.content.Context.KEYGUARD_SERVICE);
+            snap.put("keyguardLocked", km != null && km.isKeyguardLocked());
+
+            java.util.List<View> roots = new java.util.ArrayList<View>();
+            if (sClockView != null && sClockView.getRootView() != null) roots.add(sClockView.getRootView());
+            if (sStatusIconPanelRoot != null && sStatusIconPanelRoot.getRootView() != null) {
+                roots.add(sStatusIconPanelRoot.getRootView());
+            }
+            synchronized (STATUS_ICON_VIEWS) {
+                for (View v : STATUS_ICON_VIEWS) {
+                    if (v != null && v.getRootView() != null && !roots.contains(v.getRootView())) {
+                        roots.add(v.getRootView());
+                    }
+                }
+            }
+            java.util.List<View> out = new java.util.ArrayList<View>();
+            java.util.Set<View> seen = java.util.Collections.newSetFromMap(
+                    new java.util.IdentityHashMap<View, Boolean>());
+            for (View r : roots) collectLockscreenBatteryViews(r, out, seen, 0);
+            org.json.JSONArray arr = new org.json.JSONArray();
+            for (View v : out) arr.put(lockscreenBatteryItemJson(v));
+            snap.put("items", arr);
+            snap.put("count", arr.length());
+            sLockscreenBatterySnapshot = snap;
+            sLockscreenBatterySnapshotAt = snap.getLong("at");
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void scheduleLockscreenBatteryCapture() {
+        try {
+            Handler h = sStatusIconHandler;
+            if (h == null) {
+                h = new Handler(Looper.getMainLooper());
+                sStatusIconHandler = h;
+            }
+            h.postDelayed(new Runnable() {
+                @Override public void run() {
+                    captureLockscreenBatterySnapshot();
+                }
+            }, 3000L);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static org.json.JSONObject lockscreenBatteryDiagnosticJson() {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+        o.put("available", sLockscreenBatterySnapshot != null);
+        o.put("snapshotAt", sLockscreenBatterySnapshotAt);
+        o.put("ageSec", sLockscreenBatterySnapshotAt == 0L ? -1
+                : Math.max(0L, (System.currentTimeMillis() - sLockscreenBatterySnapshotAt) / 1000L));
+        o.put("snapshot", sLockscreenBatterySnapshot == null
+                ? new org.json.JSONObject() : sLockscreenBatterySnapshot);
+        } catch (Throwable ignored) {
+        }
+        return o;
+    }
+
     private static org.json.JSONObject buildDiagnostic(ContentResolver cr) {
         org.json.JSONObject root = new org.json.JSONObject();
         try {
@@ -2575,6 +2720,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     ClockSecondsConfig.MODULE_SECONDS_KEY, -1));
             root.put("effectiveSecondsKey", ClockSecondsConfig.getEffectiveSeconds(cr));
             root.put("secondsStateTrace", secondsStateTraceJson());
+            // vc628: 锁屏电池数字专项诊断（需按“运行诊断→锁屏→再运行诊断”抓取）。
+            root.put("lockscreenBatteryCheck", lockscreenBatteryDiagnosticJson());
             // vc623: 只诊断宽度稳定性，不改变任何布局/渲染行为。
             root.put("clockWidth", clockWidthDiagnosticJson());
             root.put("taskShow", sTaskShow);
@@ -7781,6 +7928,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                     } catch (Throwable ignored) {
                                         // Secure 写入失败不影响回传广播
                                     }
+                                    scheduleLockscreenBatteryCapture();
                                     Intent res = new Intent(ClockSecondsConfig.ACTION_DIAG_RESULT);
                                     res.setPackage(ClockSecondsConfig.MODULE_PACKAGE);
                                     res.putExtra(ClockSecondsConfig.EXTRA_DIAG_JSON, diag.toString());
