@@ -6,7 +6,7 @@
 - vc623 诊断的 notificationAppIcons 采集使用 IdentityHashMap.keySet()，add() 抛 UnsupportedOperationException；vc624 改为 Collections.newSetFromMap(IdentityHashMap)。诊断字段不变，仍不改布局行为。
 
 ### 验证
-- 四包门禁 vc624 / 1.6.44 全绿，i18n 通过；dist/vc624 归档（仅本地提交，不推送/不打 tag/不发 Release）。
+- 四包门禁 vc624 / 1.6.44 全绿，i18n 通过；dist/vc624 归档。PHK110 真机运行诊断下载文件确认 clockWidth 完整输出：text=16:16:44、tw=180、widestTw=210、minWidth=211、layoutWidth=-2、fontFeatures=tnum、cls=StatClock，并采到 notification_icon_area/NotificationIconContainer/StatusBarIconView 坐标；error=null。仅本地提交，不推送/不打 tag/不发 Release。
 ## [vc623] 1.6.43
 
 ### 诊断
