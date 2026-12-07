@@ -8720,13 +8720,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (battIcon) {
                 batteryCharging = isDeviceCharging();
                 noteChargingEvent(batteryCharging, "draw");
-                if (batteryCharging) {
+                // vc630: 不依赖“当前是否充电”这个瞬时状态——拔线瞬间它可能仍是 true。
+                // 对电池本体统一用带行/连通块过滤的 split()，可排除白色填充条；
+                // 闪电视图完全不做字形提取，避免被 extractWhite 原样画成白色。
+                if (!isChargeBoltIconView(v)) {
                     int[] glyphPix = STATUS_ICON_GLYPH_PIXELS.get();
                     if (glyphPix == null || glyphPix.length < w * h) {
                         glyphPix = new int[w * h];
                         STATUS_ICON_GLYPH_PIXELS.set(glyphPix);
                     }
-                    int glyphCount = StatusIconBatteryGlyph.extractWhite(pix, w, h, glyphPix);
+                    int glyphCount = StatusIconBatteryGlyph.split(pix, w, h, glyphPix);
                     batteryGlyphCount = glyphCount;
                     if (glyphCount > 0) {
                         Bitmap gl = scratch[2];
@@ -8734,6 +8737,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         gl.setPixels(glyphPix, 0, w, 0, 0, w, h);
                         glyphLayer = gl;
                     }
+                } else {
+                    batteryGlyphCount = -2;
                 }
                 for (int i = 0; i < w * h; i++) {
                     int p = pix[i];
