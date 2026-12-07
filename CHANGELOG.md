@@ -1,5 +1,13 @@
 # 更新日志（Changelog）
 
+## [vc640] 1.6.60
+
+### 诊断
+- 修复 debug AUTO_DIAG 仍超时：原 CONFIG 权限 receiver 注册若抛异常会跳过后续 AUTO receiver 注册；现在原注册包 try/catch，AUTO_RUN_DIAGNOSTIC receiver 仍会注册。
+- 仍只诊断，不改上色、显秒、布局。
+
+### 验证
+- 四包门禁与 i18n 通过；仅本地提交，不 push/tag/Release。
 ## [vc639] 1.6.59
 
 ### 诊断

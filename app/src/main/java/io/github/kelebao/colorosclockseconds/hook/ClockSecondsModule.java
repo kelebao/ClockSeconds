@@ -8496,13 +8496,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 // 安全加固（F1）：以 signature 级自定义权限作为 broadcastPermission，
                 // 要求发送方持有该权限（设置页/磁贴同签名天然持有，其它 App 被拒），
                 // 防止任意应用广播代写 Secure/Global。
-                if (Build.VERSION.SDK_INT >= 33) {
-                    context.registerReceiver(receiver, filter,
-                            ClockSecondsConfig.CONFIG_PERMISSION, null,
-                            Context.RECEIVER_EXPORTED);
-                } else {
-                    context.registerReceiver(receiver, filter,
-                            ClockSecondsConfig.CONFIG_PERMISSION, null);
+                try {
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        context.registerReceiver(receiver, filter,
+                                ClockSecondsConfig.CONFIG_PERMISSION, null,
+                                Context.RECEIVER_EXPORTED);
+                    } else {
+                        context.registerReceiver(receiver, filter,
+                                ClockSecondsConfig.CONFIG_PERMISSION, null);
+                    }
+                } catch (Throwable t) {
+                    XposedBridge.log(LOG_PREFIX + "config receiver register failed: " + t);
                 }
                 // vc639: debug 专用无界面诊断入口，绕过 CONFIG signature 门禁；
                 // 只注册 ACTION_AUTO_RUN_DIAGNOSTIC，release 不注册。
