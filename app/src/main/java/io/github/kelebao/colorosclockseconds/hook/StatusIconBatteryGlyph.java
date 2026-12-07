@@ -324,9 +324,9 @@ public final class StatusIconBatteryGlyph {
     /** 高于这个 alpha 的像素（外框描边 122、电量填充 220）直接满色。 */
     public static final int BODY_BRIGHT_FROM = 110;
 
-    /** vc635: 空槽 alpha 上限约 105，提亮未填充条但保留 2× 以上亮度差。 */
-    public static final int BODY_DIM_ALPHA = 110;
-    public static final int BODY_DIM_BOOST = 36;
+    /** vc636: 按用户要求试验空槽 alpha 约 150；填充/描边仍 255，亮度差约 1.7×。 */
+    public static final int BODY_DIM_ALPHA = 150;
+    public static final int BODY_DIM_BOOST = 81;
 
     /**
      * vc595: 电池本体分成「填充/描边」与「空槽」两档，保住电量条。
@@ -345,7 +345,7 @@ public final class StatusIconBatteryGlyph {
     public static int bodyAlpha(int alpha) {
         if (alpha <= 0) return 0;
         if (alpha >= BODY_BRIGHT_FROM) return 0xff;
-        // vc635: 只提亮空槽/未填充部分，填充与描边仍满色；保留 255 vs 105 的亮度差。
+        // vc636: 空槽试提亮到 150；填充与描边仍满色。
         return Math.min(BODY_DIM_ALPHA, alpha + BODY_DIM_BOOST);
     }
 }
