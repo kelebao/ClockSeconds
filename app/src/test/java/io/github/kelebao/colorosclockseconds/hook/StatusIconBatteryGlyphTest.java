@@ -144,14 +144,14 @@ public class StatusIconBatteryGlyphTest {
     public void bodyAlphaKeepsFillLevelContrast() {
         // 真机实测 alpha：空槽 69、描边 122、电量填充 220、数字 255
         assertEquals(0, StatusIconBatteryGlyph.bodyAlpha(0));
-        assertEquals(115, StatusIconBatteryGlyph.bodyAlpha(34));
-        assertEquals(150, StatusIconBatteryGlyph.bodyAlpha(69));
+        assertEquals(85, StatusIconBatteryGlyph.bodyAlpha(34));
+        assertEquals(120, StatusIconBatteryGlyph.bodyAlpha(69));
         assertEquals(255, StatusIconBatteryGlyph.bodyAlpha(122));
         assertEquals(255, StatusIconBatteryGlyph.bodyAlpha(220));
         assertEquals(255, StatusIconBatteryGlyph.bodyAlpha(255));
         // 填充段必须明显亮于空槽，开色后才看得出电量条长短
         assertTrue(StatusIconBatteryGlyph.bodyAlpha(220)
-                >= 1.5f * StatusIconBatteryGlyph.bodyAlpha(69));
+                >= 2.0f * StatusIconBatteryGlyph.bodyAlpha(69));
         int prev = -1;
         for (int a = 0; a <= 255; a++) {
             int cur = StatusIconBatteryGlyph.bodyAlpha(a);
