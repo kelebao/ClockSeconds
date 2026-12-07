@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc638] 1.6.58
+
+### 诊断
+- ColorOS15 未充电电池白块专项：batteryToggleCheck 的 pixelStats 新增白色连通块列表（面积/宽/高/x/y）、whiteBlockCount/whiteBlockPixels，以及 extractWhiteCount / extractWhiteDigitsCount，可直接看出白块为何未被过滤。
+- 新增 debug 专用 AutoDiagReceiver：adb broadcast AUTO_DIAG 自动跑两轮诊断（第一轮抓快照、第二轮导出），并直接写入 Download/ClockSeconds，不再需要屏幕点“运行诊断/下载”。
+- 仅诊断，不改上色、显秒、布局或重建行为。
+
+### 验证
+- 四包门禁与 i18n 通过；仅本地提交，不 push/tag/Release。
 ## [vc637] 1.6.57
 
 ### 修复

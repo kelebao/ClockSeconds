@@ -253,6 +253,9 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     /** 设置页 → SystemUI 跑一次性全量诊断（候选时钟 / 命中区 / 上次触摸结论）。 */
     public static final String ACTION_RUN_DIAGNOSTIC =
             "io.github.kelebao.colorosclockseconds.action.RUN_DIAGNOSTIC";
+    /** vc638: debug 专用无界面自动诊断：跑两轮并把结果写入 Download/ClockSeconds。 */
+    public static final String ACTION_AUTO_DIAG =
+            "io.github.kelebao.colorosclockseconds.action.AUTO_DIAG";
     /** SystemUI → 设置页：回传诊断结果 JSON。 */
     public static final String ACTION_DIAG_RESULT =
             "io.github.kelebao.colorosclockseconds.action.DIAG_RESULT";

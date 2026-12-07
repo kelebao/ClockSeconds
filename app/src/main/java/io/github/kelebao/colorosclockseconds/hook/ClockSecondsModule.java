@@ -2953,6 +2953,78 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    /** vc638: 只读统计中性白连通块，定位 ColorOS15 未充电白块。 */
+    private static org.json.JSONObject batteryWhiteComponentsJson(int[] pix, int w, int h) {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            int n = w * h;
+            boolean[] mask = new boolean[n];
+            for (int i = 0; i < n; i++) {
+                int p = pix[i];
+                int a = (p >>> 24) & 0xff;
+                int r = (p >> 16) & 0xff, g = (p >> 8) & 0xff, b = p & 0xff;
+                int mx = Math.max(r, Math.max(g, b)), mn = Math.min(r, Math.min(g, b));
+                mask[i] = a >= 200 && mx - mn <= 24 && StatusIconBatteryGlyph.luma(p) >= 217;
+            }
+            boolean[] seen = new boolean[n];
+            int[] stack = new int[n];
+            java.util.ArrayList<int[]> comps = new java.util.ArrayList<int[]>();
+            for (int i = 0; i < n; i++) {
+                if (!mask[i] || seen[i]) continue;
+                int top = 0;
+                stack[top++] = i;
+                seen[i] = true;
+                int area = 0, minX = w, maxX = 0, minY = h, maxY = 0;
+                while (top > 0) {
+                    int cur = stack[--top];
+                    int cx = cur % w, cy = cur / w;
+                    area++;
+                    if (cx < minX) minX = cx;
+                    if (cx > maxX) maxX = cx;
+                    if (cy < minY) minY = cy;
+                    if (cy > maxY) maxY = cy;
+                    int[] nb = {cur - 1, cur + 1, cur - w, cur + w};
+                    for (int q = 0; q < 4; q++) {
+                        int j = nb[q];
+                        if (j < 0 || j >= n) continue;
+                        if (q == 0 && cx == 0) continue;
+                        if (q == 1 && cx == w - 1) continue;
+                        if (!mask[j] || seen[j]) continue;
+                        seen[j] = true;
+                        stack[top++] = j;
+                    }
+                }
+                comps.add(new int[]{area, maxX - minX + 1, maxY - minY + 1, minX, minY});
+            }
+            comps.sort((a, b) -> Integer.compare(b[0], a[0]));
+            int blockCount = 0, blockPixels = 0;
+            org.json.JSONArray arr = new org.json.JSONArray();
+            for (int k = 0; k < comps.size(); k++) {
+                int[] c = comps.get(k);
+                if (c[1] >= 8 && c[2] >= 6) {
+                    blockCount++;
+                    blockPixels += c[0];
+                }
+                if (k < 12) {
+                    org.json.JSONObject e = new org.json.JSONObject();
+                    e.put("area", c[0]);
+                    e.put("w", c[1]);
+                    e.put("h", c[2]);
+                    e.put("x", c[3]);
+                    e.put("y", c[4]);
+                    arr.put(e);
+                }
+            }
+            o.put("whiteComponentCount", comps.size());
+            o.put("whiteBlockCount", blockCount);
+            o.put("whiteBlockPixels", blockPixels);
+            o.put("whiteComponents", arr);
+        } catch (Throwable t) {
+            try { o.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
+        }
+        return o;
+    }
+
     private static org.json.JSONObject batteryTogglePixelStatsJson(View v) {
         org.json.JSONObject o = new org.json.JSONObject();
         Bitmap bmp = null;
@@ -3008,6 +3080,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     : Math.round(neutralWhite * 100f / opaque) / 100f);
             o.put("maxRowRunRatio", w == 0 ? 0f
                     : Math.round(maxNeutralRun * 100f / w) / 100f);
+            o.put("whiteComponentStats", batteryWhiteComponentsJson(pix, w, h));
+            try {
+                int n = w * h;
+                int[] raw = pix.clone();
+                int[] rawGlyph = new int[n];
+                o.put("extractWhiteCount", StatusIconBatteryGlyph.extractWhite(
+                        raw, w, h, rawGlyph));
+                int[] digitsPix = pix.clone();
+                int[] digitsGlyph = new int[n];
+                o.put("extractWhiteDigitsCount", StatusIconBatteryGlyph.extractWhiteDigits(
+                        digitsPix, w, h, digitsGlyph));
+            } catch (Throwable ignored) {
+            }
         } catch (Throwable t) {
             try { o.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
         } finally {
