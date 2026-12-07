@@ -314,16 +314,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** vc433: charging bolt is painted as near-black pixels inside the battery View.
      *  Remember the row colour applied there so the diagnostic can prove the bolt is tinted. */
     private static final WeakHashMap<View, Integer> STATUS_ICON_BOLT_COLORS = new WeakHashMap<View, Integer>();
-    /** vc629: 充电切换与电池/闪电绘制诊断（只读记录，不改变行为）。 */
-    private static final WeakHashMap<View, org.json.JSONObject> STATUS_ICON_BATTERY_DRAW_DIAG =
-            new WeakHashMap<View, org.json.JSONObject>();
-    private static final int CHARGING_EVENTS_MAX = 40;
-    private static final Object CHARGING_EVENT_LOCK = new Object();
-    private static final java.util.ArrayDeque<org.json.JSONObject> CHARGING_EVENTS =
-            new java.util.ArrayDeque<org.json.JSONObject>();
-    private static int sLastChargingState = -1;
-    private static long sLastChargingChangeAt;
-    private static int sChargingTransitionCount;
     /** vc476: 充电态 number/TextView 与电池体分离，单独缓存后在绘制时压暗，恢复数字对比。 */
     private static final WeakIdentitySet<View> STATUS_ICON_BATTERY_NUMBERS = new WeakIdentitySet<View>();
     private static final Paint STATUS_ICON_LAYER_PAINT = new Paint();
@@ -2716,91 +2706,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         o.put("snapshot", sLockscreenBatterySnapshot == null
                 ? new org.json.JSONObject() : sLockscreenBatterySnapshot);
         } catch (Throwable ignored) {
-        }
-        return o;
-    }
-
-    /** vc629: 只在充电状态真正变化时入队，供诊断文件判断插拔时序。 */
-    private static void noteChargingEvent(boolean charging, String source) {
-        int state = charging ? 1 : 0;
-        if (sLastChargingState == state) return;
-        sLastChargingState = state;
-        sLastChargingChangeAt = System.currentTimeMillis();
-        sChargingTransitionCount++;
-        try {
-            org.json.JSONObject e = new org.json.JSONObject();
-            e.put("at", sLastChargingChangeAt);
-            e.put("charging", charging);
-            e.put("source", source == null ? "" : source);
-            synchronized (CHARGING_EVENT_LOCK) {
-                if (CHARGING_EVENTS.size() >= CHARGING_EVENTS_MAX) CHARGING_EVENTS.removeFirst();
-                CHARGING_EVENTS.addLast(e);
-            }
-        } catch (Throwable ignored) {
-        }
-    }
-
-    /** vc629: 记录一次电池/闪电绘制的关键分支；不修改 View/Bitmap/Paint。 */
-    private static void noteStatusIconBatteryDraw(View v, int glyphCount, boolean glyphLayerDrawn,
-            boolean charging, boolean shaderNull, int mappedColor, int w, int h) {
-        if (v == null) return;
-        try {
-            org.json.JSONObject e = new org.json.JSONObject();
-            e.put("at", System.currentTimeMillis());
-            e.put("res", statusIconResName(v));
-            e.put("cls", v.getClass().getName());
-            e.put("battery", isBatteryIcon(v));
-            e.put("numberText", isBatteryNumberText(v));
-            e.put("chargeBolt", isChargeBoltIconView(v));
-            e.put("charging", charging);
-            e.put("glyphExtractCount", glyphCount);
-            e.put("glyphLayerDrawn", glyphLayerDrawn);
-            e.put("shaderNull", shaderNull);
-            e.put("fallbackSolid", shaderNull);
-            e.put("mappedColor", String.format(java.util.Locale.US, "#%08X", mappedColor));
-            e.put("w", w);
-            e.put("h", h);
-            Integer dh = STATUS_ICON_DRAW_HITS.get(v);
-            e.put("drawHits", dh == null ? 0 : dh.intValue());
-            STATUS_ICON_BATTERY_DRAW_DIAG.put(v, e);
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private static org.json.JSONObject chargingBatteryCheckJson(List<View> icons) {
-        org.json.JSONObject o = new org.json.JSONObject();
-        try {
-            o.put("charging", isDeviceCharging());
-            o.put("transitionCount", sChargingTransitionCount);
-            o.put("lastChangeAt", sLastChargingChangeAt);
-            org.json.JSONArray events = new org.json.JSONArray();
-            synchronized (CHARGING_EVENT_LOCK) {
-                for (org.json.JSONObject e : CHARGING_EVENTS) events.put(e);
-            }
-            o.put("events", events);
-            org.json.JSONArray arr = new org.json.JSONArray();
-            for (View v : icons) {
-                if (v == null || (!isBatteryIcon(v) && !isBatteryNumberText(v)
-                        && !isChargeBoltIconView(v))) continue;
-                org.json.JSONObject item = new org.json.JSONObject();
-                item.put("res", statusIconResName(v));
-                item.put("cls", v.getClass().getName());
-                item.put("battery", isBatteryIcon(v));
-                item.put("numberText", isBatteryNumberText(v));
-                item.put("chargeBolt", isChargeBoltIconView(v));
-                Integer mapped = STATUS_ICON_DRAW_COLORS.get(v);
-                item.put("mapped", mapped != null);
-                item.put("mappedColor", mapped == null ? ""
-                        : String.format(java.util.Locale.US, "#%08X", mapped.intValue()));
-                Integer dh = STATUS_ICON_DRAW_HITS.get(v);
-                item.put("drawHits", dh == null ? 0 : dh.intValue());
-                org.json.JSONObject diag = STATUS_ICON_BATTERY_DRAW_DIAG.get(v);
-                item.put("drawDiag", diag == null ? new org.json.JSONObject() : diag);
-                arr.put(item);
-            }
-            o.put("items", arr);
-        } catch (Throwable t) {
-            try { o.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
         }
         return o;
     }
@@ -8335,7 +8240,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     return;
                 }
                 sStatusIconInitAttempts = 0;
-                noteChargingEvent(isDeviceCharging(), "ticker");
                 try {
                     applyStatusIconGradientFromClock();
                 } catch (Throwable t) {
@@ -8682,9 +8586,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             Bitmap icon = scratch[0];
             icon.eraseColor(0);
             Bitmap glyphLayer = null;
-            int batteryGlyphCount = -1;
-            boolean batteryCharging = false;
-            boolean batteryDrawView = battIcon || isChargeBoltIconView(v);
             Canvas off = new Canvas(icon);
             STATUS_ICON_DRAW_BYPASS.set(Boolean.TRUE);
             try {
@@ -8718,27 +8619,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // 电池整块会像蒙了一层白，比旁边不透明的 WiFi/信号浅。这里只把电池类图标的非透明
             // 像素 alpha 拉满，外形、位置和整排渐变都不变。
             if (battIcon) {
-                batteryCharging = isDeviceCharging();
-                noteChargingEvent(batteryCharging, "draw");
-                // vc630: 不依赖“当前是否充电”这个瞬时状态——拔线瞬间它可能仍是 true。
-                // 对电池本体统一用带行/连通块过滤的 split()，可排除白色填充条；
-                // 闪电视图完全不做字形提取，避免被 extractWhite 原样画成白色。
-                if (!isChargeBoltIconView(v)) {
+                if (isDeviceCharging()) {
                     int[] glyphPix = STATUS_ICON_GLYPH_PIXELS.get();
                     if (glyphPix == null || glyphPix.length < w * h) {
                         glyphPix = new int[w * h];
                         STATUS_ICON_GLYPH_PIXELS.set(glyphPix);
                     }
-                    int glyphCount = StatusIconBatteryGlyph.split(pix, w, h, glyphPix);
-                    batteryGlyphCount = glyphCount;
+                    int glyphCount = StatusIconBatteryGlyph.extractWhite(pix, w, h, glyphPix);
                     if (glyphCount > 0) {
                         Bitmap gl = scratch[2];
                         gl.eraseColor(0);
                         gl.setPixels(glyphPix, 0, w, 0, 0, w, h);
                         glyphLayer = gl;
                     }
-                } else {
-                    batteryGlyphCount = -2;
                 }
                 for (int i = 0; i < w * h; i++) {
                     int p = pix[i];
@@ -8779,10 +8672,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             canvas.drawBitmap(tinted, 0f, 0f, null);
             if (glyphLayer != null) {
                 canvas.drawBitmap(glyphLayer, 0f, 0f, null);
-            }
-            if (batteryDrawView) {
-                noteStatusIconBatteryDraw(v, batteryGlyphCount, glyphLayer != null,
-                        batteryCharging, sh == null, mappedColor, w, h);
             }
             // G20: hue histogram of the finally composed bitmap — proves the on-canvas
             // battery colour from module internals instead of inferring from mapped colour.
@@ -10526,7 +10415,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("panelSnapshotAgeSec", sStatusIconPanelSnapshotAt == 0L ? -1
                     : Math.max(0L, (System.currentTimeMillis() - sStatusIconPanelSnapshotAt) / 1000L));
             o.put("systemCount", icons.size());
-            o.put("chargingBatteryCheck", chargingBatteryCheckJson(icons));
             org.json.JSONArray skippedArr = new org.json.JSONArray();
             for (java.util.Map.Entry<View, String> e : STATUS_ICON_SKIP_REASONS.entrySet()) {
                 View sv = e.getKey();
