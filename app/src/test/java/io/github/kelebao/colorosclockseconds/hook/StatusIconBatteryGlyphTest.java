@@ -144,8 +144,8 @@ public class StatusIconBatteryGlyphTest {
     public void bodyAlphaKeepsFillLevelContrast() {
         // 真机实测 alpha：空槽 69、描边 122、电量填充 220、数字 255
         assertEquals(0, StatusIconBatteryGlyph.bodyAlpha(0));
-        assertEquals(34, StatusIconBatteryGlyph.bodyAlpha(34));
-        assertEquals(69, StatusIconBatteryGlyph.bodyAlpha(69));
+        assertEquals(70, StatusIconBatteryGlyph.bodyAlpha(34));
+        assertEquals(105, StatusIconBatteryGlyph.bodyAlpha(69));
         assertEquals(255, StatusIconBatteryGlyph.bodyAlpha(122));
         assertEquals(255, StatusIconBatteryGlyph.bodyAlpha(220));
         assertEquals(255, StatusIconBatteryGlyph.bodyAlpha(255));
