@@ -1,5 +1,13 @@
 # 更新日志（Changelog）
 
+## [vc629] 1.6.49
+
+### 诊断
+- 新增 chargingBatteryCheck：记录充电状态切换事件、电池/数字/闪电视图的 res/cls、是否 chargeBolt、是否建立映射、drawHits、glyphExtractCount、glyphLayerDrawn、shaderNull/fallbackSolid 和 mappedColor。
+- 诊断时每秒 ticker 与电池 draw 路径都只读记录充电状态变化；不改上色、不补图、不写系统锁屏目录。
+
+### 用途
+- 用来确认“非充电状态白底”是电池 View 未映射/绘制未命中，还是 shader/fallback 分支异常；确认“闪电白色”是否因 extractWhite 误把闪电当数字字形。
 ## [vc628] 1.6.48
 
 ### 诊断
