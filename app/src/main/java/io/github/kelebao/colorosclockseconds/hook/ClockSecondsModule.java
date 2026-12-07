@@ -290,6 +290,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             java.util.Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
     /** 本轮已成功上色的控件，诊断里区分「抓到了但没上色」。 */
     private static final WeakIdentitySet<View> STATUS_ICON_TINTED = new WeakIdentitySet<View>();
+    /** vc631: 充电切换像素级只读诊断，不改 View/Paint/Settings。 */
+    private static final int BATTERY_TOGGLE_SNAPSHOT_MAX = 30;
+    private static final Object BATTERY_TOGGLE_LOCK = new Object();
+    private static final java.util.ArrayDeque<org.json.JSONObject> BATTERY_TOGGLE_SNAPSHOTS =
+            new java.util.ArrayDeque<org.json.JSONObject>();
+    private static int sLastChargingForDiag = -1;
+    private static long sLastChargingDiagChangeAt;
+    private static int sChargingDiagTransitionCount;
     private static final WeakHashMap<View, Integer> STATUS_ICON_DRAW_COLORS = new WeakHashMap<View, Integer>();
     /** vc457: per-icon draw-hit count. Mapping a colour is NOT proof it reached the screen. */
     private static final WeakHashMap<View, Integer> STATUS_ICON_DRAW_HITS = new WeakHashMap<View, Integer>();
@@ -2710,6 +2718,235 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return o;
     }
 
+    private static org.json.JSONObject batteryToggleChargingJson() {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            android.content.Context ctx = statusIconContext();
+            android.content.Intent i = ctx == null ? null : ctx.registerReceiver(null,
+                    new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+            if (i == null) {
+                o.put("available", false);
+                return o;
+            }
+            int status = i.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1);
+            o.put("available", true);
+            o.put("charging", status == android.os.BatteryManager.BATTERY_STATUS_CHARGING);
+            o.put("status", status);
+            o.put("level", i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1));
+            o.put("scale", i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1));
+            o.put("plugged", i.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, -1));
+            o.put("health", i.getIntExtra(android.os.BatteryManager.EXTRA_HEALTH, -1));
+        } catch (Throwable t) {
+            try { o.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
+        }
+        return o;
+    }
+
+    private static boolean batteryToggleCandidate(View v) {
+        if (v == null) return false;
+        if (isBatteryIcon(v) || isBatteryNumberText(v) || isChargeBoltIconView(v)) return true;
+        try {
+            String rn = statusIconResName(v).toLowerCase(Locale.ROOT);
+            String cn = v.getClass().getName().toLowerCase(Locale.ROOT);
+            return rn.contains("battery") || rn.contains("charge") || rn.contains("bolt")
+                    || rn.contains("percent") || rn.contains("number")
+                    || cn.contains("battery") || cn.contains("charge") || cn.contains("bolt");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void collectBatteryToggleViews(View v, java.util.List<View> out,
+            java.util.Set<View> seen, int depth) {
+        if (v == null || depth > 16 || seen.contains(v) || out.size() >= 40) return;
+        seen.add(v);
+        if (batteryToggleCandidate(v) && v.getWidth() > 0 && v.getHeight() > 0) out.add(v);
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                collectBatteryToggleViews(g.getChildAt(i), out, seen, depth + 1);
+            }
+        }
+    }
+
+    private static org.json.JSONObject batteryTogglePixelStatsJson(View v) {
+        org.json.JSONObject o = new org.json.JSONObject();
+        Bitmap bmp = null;
+        try {
+            int w = v.getWidth(), h = v.getHeight();
+            if (w <= 0 || h <= 0 || w > 180 || h > 120) {
+                o.put("skipped", "size");
+                return o;
+            }
+            bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            STATUS_ICON_DRAW_BYPASS.set(Boolean.TRUE);
+            try {
+                v.draw(c);
+            } finally {
+                STATUS_ICON_DRAW_BYPASS.remove();
+            }
+            int[] pix = new int[w * h];
+            bmp.getPixels(pix, 0, w, 0, 0, w, h);
+            int opaque = 0, neutralWhite = 0, coloredFill = 0, dimBody = 0, brightBody = 0;
+            int maxNeutralRun = 0;
+            for (int y = 0; y < h; y++) {
+                int run = 0;
+                for (int x = 0; x < w; x++) {
+                    int p = pix[y * w + x];
+                    int a = (p >>> 24) & 0xff;
+                    if (a > 0) opaque++;
+                    if (a >= 20 && a < 110) dimBody++;
+                    if (a >= 110) brightBody++;
+                    int r = (p >> 16) & 0xff, g = (p >> 8) & 0xff, b = p & 0xff;
+                    int mx = Math.max(r, Math.max(g, b)), mn = Math.min(r, Math.min(g, b));
+                    int luma = StatusIconBatteryGlyph.luma(p);
+                    boolean neutral = a >= 200 && mx - mn <= 24 && luma >= 217;
+                    if (neutral) {
+                        neutralWhite++;
+                        run++;
+                        if (run > maxNeutralRun) maxNeutralRun = run;
+                    } else {
+                        run = 0;
+                    }
+                    if (a >= 150 && mx - mn > 24) coloredFill++;
+                }
+            }
+            o.put("w", w);
+            o.put("h", h);
+            o.put("opaquePixels", opaque);
+            o.put("neutralWhitePixels", neutralWhite);
+            o.put("coloredFillPixels", coloredFill);
+            o.put("dimBodyPixels", dimBody);
+            o.put("brightBodyPixels", brightBody);
+            o.put("maxNeutralWhiteRowRun", maxNeutralRun);
+            o.put("neutralWhiteRatio", opaque == 0 ? 0f
+                    : Math.round(neutralWhite * 100f / opaque) / 100f);
+            o.put("maxRowRunRatio", w == 0 ? 0f
+                    : Math.round(maxNeutralRun * 100f / w) / 100f);
+        } catch (Throwable t) {
+            try { o.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
+        } finally {
+            if (bmp != null) {
+                try { bmp.recycle(); } catch (Throwable ignored) {}
+            }
+        }
+        return o;
+    }
+
+    private static org.json.JSONObject batteryToggleItemJson(View v) {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            int[] loc = new int[2];
+            v.getLocationOnScreen(loc);
+            o.put("res", statusIconResName(v));
+            o.put("cls", v.getClass().getName());
+            o.put("parent", statusIconParentChain(v));
+            o.put("x", loc[0]);
+            o.put("y", loc[1]);
+            o.put("w", v.getWidth());
+            o.put("h", v.getHeight());
+            o.put("attached", v.isAttachedToWindow());
+            o.put("visibility", v.getVisibility());
+            o.put("alpha", Math.round(v.getAlpha() * 100f) / 100f);
+            o.put("battery", isBatteryIcon(v));
+            o.put("numberText", isBatteryNumberText(v));
+            o.put("chargeBolt", isChargeBoltIconView(v));
+            if (v instanceof TextView) {
+                TextView tv = (TextView) v;
+                o.put("text", String.valueOf(tv.getText()));
+                o.put("textColor", String.format(java.util.Locale.US, "#%08X", tv.getCurrentTextColor()));
+                o.put("paintColor", String.format(java.util.Locale.US, "#%08X", tv.getPaint().getColor()));
+                o.put("textSize", Math.round(tv.getTextSize()));
+                o.put("background", tv.getBackground() == null ? ""
+                        : tv.getBackground().getClass().getName());
+            }
+            Integer mapped = STATUS_ICON_DRAW_COLORS.get(v);
+            o.put("mapped", mapped != null);
+            o.put("mappedColor", mapped == null ? ""
+                    : String.format(java.util.Locale.US, "#%08X", mapped.intValue()));
+            Integer dh = STATUS_ICON_DRAW_HITS.get(v);
+            o.put("drawHits", dh == null ? 0 : dh.intValue());
+            o.put("tinted", STATUS_ICON_TINTED.contains(v));
+            o.put("pixelStats", batteryTogglePixelStatsJson(v));
+        } catch (Throwable t) {
+            try { o.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
+        }
+        return o;
+    }
+
+    private static void captureBatteryToggleSnapshot(String source) {
+        org.json.JSONObject snap = new org.json.JSONObject();
+        try {
+            snap.put("at", System.currentTimeMillis());
+            snap.put("source", source == null ? "" : source);
+            snap.put("chargingState", batteryToggleChargingJson());
+            java.util.List<View> roots = new java.util.ArrayList<View>();
+            if (sClockView != null && sClockView.getRootView() != null) roots.add(sClockView.getRootView());
+            if (sStatusIconPanelRoot != null && sStatusIconPanelRoot.getRootView() != null) {
+                roots.add(sStatusIconPanelRoot.getRootView());
+            }
+            synchronized (STATUS_ICON_VIEWS) {
+                for (View v : STATUS_ICON_VIEWS) {
+                    if (v != null && v.getRootView() != null && !roots.contains(v.getRootView())) {
+                        roots.add(v.getRootView());
+                    }
+                }
+            }
+            java.util.List<View> out = new java.util.ArrayList<View>();
+            java.util.Set<View> seen = java.util.Collections.newSetFromMap(
+                    new java.util.IdentityHashMap<View, Boolean>());
+            for (View r : roots) collectBatteryToggleViews(r, out, seen, 0);
+            org.json.JSONArray arr = new org.json.JSONArray();
+            for (View v : out) arr.put(batteryToggleItemJson(v));
+            snap.put("items", arr);
+            snap.put("count", arr.length());
+            synchronized (BATTERY_TOGGLE_LOCK) {
+                if (BATTERY_TOGGLE_SNAPSHOTS.size() >= BATTERY_TOGGLE_SNAPSHOT_MAX) {
+                    BATTERY_TOGGLE_SNAPSHOTS.removeFirst();
+                }
+                BATTERY_TOGGLE_SNAPSHOTS.addLast(snap);
+            }
+        } catch (Throwable t) {
+            try {
+                org.json.JSONObject err = new org.json.JSONObject();
+                err.put("at", System.currentTimeMillis());
+                err.put("source", source == null ? "" : source);
+                err.put("error", String.valueOf(t));
+                synchronized (BATTERY_TOGGLE_LOCK) {
+                    BATTERY_TOGGLE_SNAPSHOTS.addLast(err);
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void noteChargingForDiagnostics(String source) {
+        org.json.JSONObject state = batteryToggleChargingJson();
+        int s = state.optBoolean("charging", false) ? 1 : 0;
+        if (s == sLastChargingForDiag) return;
+        sLastChargingForDiag = s;
+        sLastChargingDiagChangeAt = System.currentTimeMillis();
+        sChargingDiagTransitionCount++;
+        captureBatteryToggleSnapshot(source);
+    }
+
+    private static org.json.JSONObject batteryToggleCheckJson() {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            o.put("current", batteryToggleChargingJson());
+            o.put("transitionCount", sChargingDiagTransitionCount);
+            o.put("lastChangeAt", sLastChargingDiagChangeAt);
+            org.json.JSONArray arr = new org.json.JSONArray();
+            synchronized (BATTERY_TOGGLE_LOCK) {
+                for (org.json.JSONObject snap : BATTERY_TOGGLE_SNAPSHOTS) arr.put(snap);
+            }
+            o.put("snapshots", arr);
+        } catch (Throwable t) {
+            try { o.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
+        }
+        return o;
+    }
+
     private static org.json.JSONObject buildDiagnostic(ContentResolver cr) {
         org.json.JSONObject root = new org.json.JSONObject();
         try {
@@ -2722,6 +2959,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             root.put("secondsStateTrace", secondsStateTraceJson());
             // vc628: 锁屏电池数字专项诊断（需按“运行诊断→锁屏→再运行诊断”抓取）。
             root.put("lockscreenBatteryCheck", lockscreenBatteryDiagnosticJson());
+            root.put("batteryToggleCheck", batteryToggleCheckJson());
             // vc623: 只诊断宽度稳定性，不改变任何布局/渲染行为。
             root.put("clockWidth", clockWidthDiagnosticJson());
             root.put("taskShow", sTaskShow);
@@ -7928,6 +8166,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                     } catch (Throwable ignored) {
                                         // Secure 写入失败不影响回传广播
                                     }
+                                    captureBatteryToggleSnapshot("diagnostic");
                                     scheduleLockscreenBatteryCapture();
                                     Intent res = new Intent(ClockSecondsConfig.ACTION_DIAG_RESULT);
                                     res.setPackage(ClockSecondsConfig.MODULE_PACKAGE);
@@ -8240,6 +8479,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     return;
                 }
                 sStatusIconInitAttempts = 0;
+                noteChargingForDiagnostics("ticker");
                 try {
                     applyStatusIconGradientFromClock();
                 } catch (Throwable t) {

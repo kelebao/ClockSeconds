@@ -1,5 +1,11 @@
 # 更新日志（Changelog）
 
+## [vc631] 1.6.51
+
+### 诊断
+- 新增电池ToggleCheck：在每秒 ticker 检测充电状态变化，并在诊断时立即抓当前状态；只读记录 charging/status/level/scale/plugged/health。
+- 对 battery/numberText/chargeBolt 候选 View 记录 res/cls/text/color/attach/drawHits/mapped/tinted，并用离屏 Canvas 读取系统原始像素，统计 neutralWhite、coloredFill、dimBody、brightBody、最大中性白行宽，用于判断数字白字与电量填充是否被同一提取规则误判。
+- 本版只诊断，不改任何上色、字形提取、重建或布局行为。
 ## [vc628] 1.6.48
 
 ### 诊断
