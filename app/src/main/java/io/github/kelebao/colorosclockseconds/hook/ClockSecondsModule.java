@@ -131,6 +131,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile float sFontDigitSpreadPx = -1f;
     private static volatile boolean sFontTnumEffective = true;
     private static volatile int sFontSecondsPadCount;
+    private static volatile int sFontUnstableFrames;
     /** 渐变端点色缓存（{@code GRADIENT_COLOR_AUTO} = 跟随首位 / 末位数字）。 */
     private static volatile int sGradientStart = ClockSecondsConfig.GRADIENT_COLOR_AUTO;
     private static volatile int sGradientEnd = ClockSecondsConfig.GRADIENT_COLOR_AUTO;
@@ -2499,6 +2500,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("digitSpreadPx", Math.round(spread * 100f) / 100f);
             o.put("tnumEffective", spread <= 0.6f);
             o.put("fontSecondsPadCount", sFontSecondsPadCount);
+            o.put("fontUnstableFrames", sFontUnstableFrames);
 
             java.util.List<View> icons = new java.util.ArrayList<View>();
             View rootView = clock.getRootView();
@@ -3960,7 +3962,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             float spread = fontDigitSpread(view, widths);
             sFontDigitSpreadPx = spread;
             sFontTnumEffective = spread <= 0.6f;
-            if (sFontTnumEffective) return text;
+            if (sFontTnumEffective) {
+                sFontUnstableFrames = 0;
+                return text;
+            }
+            // 启动/换字体瞬间可能拿到未加载完的 fallback 字体；连续 3 帧不等宽才补偿。
+            if (++sFontUnstableFrames < 3) return text;
             int colon = text.lastIndexOf(':');
             if (colon < 0 || colon + 3 > text.length()) return text;
             float max = 0f;
