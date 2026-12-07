@@ -132,6 +132,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile boolean sFontTnumEffective = true;
     private static volatile int sFontSecondsPadCount;
     private static volatile int sFontUnstableFrames;
+    /** vc627: 显秒开关被谁改变的只读事件环形记录（诊断用）。 */
+    private static final int SECONDS_EVENTS_MAX = 80;
+    private static final Object SECONDS_EVENT_LOCK = new Object();
+    private static final java.util.ArrayDeque<org.json.JSONObject> SECONDS_EVENTS =
+            new java.util.ArrayDeque<org.json.JSONObject>();
     /** 渐变端点色缓存（{@code GRADIENT_COLOR_AUTO} = 跟随首位 / 末位数字）。 */
     private static volatile int sGradientStart = ClockSecondsConfig.GRADIENT_COLOR_AUTO;
     private static volatile int sGradientEnd = ClockSecondsConfig.GRADIENT_COLOR_AUTO;
@@ -2532,11 +2537,44 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return o;
     }
 
+    /** vc627: 只记录事件，不改变任何 Secure/显秒行为。 */
+    private static void noteSecondsEvent(String type, String key, int before, int after,
+            String source) {
+        try {
+            org.json.JSONObject e = new org.json.JSONObject();
+            e.put("at", System.currentTimeMillis());
+            e.put("pid", android.os.Process.myPid());
+            e.put("type", type == null ? "" : type);
+            e.put("key", key == null ? "" : key);
+            e.put("before", before);
+            e.put("after", after);
+            e.put("source", source == null ? "" : source);
+            synchronized (SECONDS_EVENT_LOCK) {
+                if (SECONDS_EVENTS.size() >= SECONDS_EVENTS_MAX) SECONDS_EVENTS.removeFirst();
+                SECONDS_EVENTS.addLast(e);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static org.json.JSONArray secondsStateTraceJson() {
+        org.json.JSONArray arr = new org.json.JSONArray();
+        synchronized (SECONDS_EVENT_LOCK) {
+            for (org.json.JSONObject e : SECONDS_EVENTS) arr.put(e);
+        }
+        return arr;
+    }
+
     private static org.json.JSONObject buildDiagnostic(ContentResolver cr) {
         org.json.JSONObject root = new org.json.JSONObject();
         try {
             root.put("secondsEnabled", sSecondsEnabled);
             root.put("secondsOn", secondsOn());
+            // vc627: 远程诊断用——谁在什么时候把显秒关掉。
+            root.put("moduleSecondsKey", Settings.Secure.getInt(cr,
+                    ClockSecondsConfig.MODULE_SECONDS_KEY, -1));
+            root.put("effectiveSecondsKey", ClockSecondsConfig.getEffectiveSeconds(cr));
+            root.put("secondsStateTrace", secondsStateTraceJson());
             // vc623: 只诊断宽度稳定性，不改变任何布局/渲染行为。
             root.put("clockWidth", clockWidthDiagnosticJson());
             root.put("taskShow", sTaskShow);
@@ -3919,6 +3957,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         ContentResolver resolver = context.getContentResolver();
         boolean enabled = !ClockSecondsConfig.isEnabled(resolver);
+        noteSecondsEvent("toggle", ClockSecondsConfig.MODULE_SECONDS_KEY,
+                sSecondsEnabled ? 1 : 0, enabled ? 1 : 0, "clock_tap");
         ClockSecondsConfig.setEnabled(resolver, enabled);
         sSecondsEnabled = enabled;
         mirrorNativeSeconds(resolver, enabled);
@@ -6174,6 +6214,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
             }
             boolean changed = show != sTaskShow;
+            if (changed) {
+                noteSecondsEvent("task_show", ClockSecondsConfig.TASKS_KEY,
+                        sTaskShow ? 1 : 0, show ? 1 : 0, "task_window");
+            }
             sTaskShow = show;
             scheduleTaskTick(next == Long.MAX_VALUE ? -1L : next - now + 300L);
             if (changed) {
@@ -7307,6 +7351,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     // 激活检测：写入心跳时间戳，供设置页兜底判定模块已注入 SystemUI。
                     ClockSecondsConfig.writeActiveHeartbeat(cr0,
                             BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE);
+                    noteSecondsEvent("module_start", ClockSecondsConfig.MODULE_ACTIVE_KEY,
+                            -1, BuildConfig.VERSION_CODE, "systemui_start");
                 } catch (Throwable ignored) {
                     // 写入失败不影响后续注册
                 }
@@ -7750,6 +7796,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 try {
                                     ClockSecondsConfig.writeActiveHeartbeat(cr,
                                             BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE);
+                                    noteSecondsEvent("ping_heartbeat",
+                                            ClockSecondsConfig.MODULE_ACTIVE_KEY,
+                                            -1, BuildConfig.VERSION_CODE, "ping");
                                 } catch (Throwable ignored2) {
                                     // 心跳写入失败不影响回传
                                 }
@@ -7817,6 +7866,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                     String key = uri != null ? uri.getLastPathSegment() : null;
                                     if (ClockSecondsConfig.MODULE_SECONDS_KEY.equals(key)) {
                                         boolean en = ClockSecondsConfig.isEnabled(ocr);
+                                        noteSecondsEvent("secure_observer",
+                                                ClockSecondsConfig.MODULE_SECONDS_KEY,
+                                                sSecondsEnabled ? 1 : 0, en ? 1 : 0,
+                                                "secure_observer");
                                         sSecondsEnabled = en;
                                         TextView clock = sClockView;
                                         if (clock != null && isClockEnabled(clock)) {
@@ -7879,6 +7932,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      * 显式设值（而非翻转），避免磁贴与设置页两端状态不一致。
      */
     private static void applyEnabledState(ContentResolver cr, boolean enabled) {
+        noteSecondsEvent("set_enabled", ClockSecondsConfig.MODULE_SECONDS_KEY,
+                sSecondsEnabled ? 1 : 0, enabled ? 1 : 0, "broadcast_set_enabled");
         ClockSecondsConfig.setEnabled(cr, enabled);
         sSecondsEnabled = enabled;
         mirrorNativeSeconds(cr, enabled);

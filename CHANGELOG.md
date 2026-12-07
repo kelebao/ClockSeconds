@@ -1,5 +1,13 @@
 # 更新日志（Changelog）
 
+## [vc627] 1.6.47
+
+### 诊断
+- 新增 secondsStateTrace 事件环形记录：记录显秒开关变化的时间、PID、来源（clock_tap / broadcast_set_enabled / secure_observer / task_window / systemui_start / ping）和变化前后值，供远程用户导出诊断文件后判断“谁把显秒关了”。
+- 诊断根新增 moduleSecondsKey、effectiveSecondsKey；仅记录事件，不改变显秒/task/Secure 行为。
+
+### 说明
+- 该版本面向 OriginOS 5 / Android 15 远程诊断；不依赖 ColorOS17 原生显秒控制器。
 ## [vc626] 1.6.46
 
 ### 修复
