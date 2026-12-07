@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc621] 1.6.41
+
+### 修复
+- **通知 app 图标 1px 级残留位移**：vc620 已把 15px 抖动压到 1px，但真机日志仍显示 pin=226、lp=220 不一致。vc621 的布局宽度取缓存测量值与 StatClock.getMinWidth() 的最大值并缓存，pin/lp 统一到 226。
+- 诊断新增 clockLayoutWidthPx，与 cachedClockMinWidthPx/clockLayoutWidthFixCount 一起确认槽位。
+
+### 验证
+- 四包门禁 vc621 / 1.6.41 全绿，i18n 通过；dist/vc621 归档（本轮仅本地提交，不推送/不打 tag/不发 Release）。
+- 真机验证要求 12 秒截图唯一图标布局数为 1，且 WRITE-CHECK 的 pin/lp 全程恒定。
 ## [vc620] 1.6.40
 
 ### 修复

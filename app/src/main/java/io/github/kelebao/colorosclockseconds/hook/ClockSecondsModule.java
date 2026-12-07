@@ -122,6 +122,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** vc619: 全进程共享的时钟槽位最小宽度，避免新建 StatClock 实例重测出不同 pin。 */
     private static volatile int sClockMinWidthPx = -1;
     private static volatile int sClockLayoutWidthFixCount;
+    private static volatile int sClockLayoutWidthPx = -1;
 
     /**
      * ColorOS 16/17 的 Oplus 时钟实现：{@code setTextWithRedOneStyle} 会在每次时钟更新
@@ -1071,9 +1072,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static void enforceClockLayoutWidth(TextView view) {
         if (!isOplusDevice() || view == null || sClockMinWidthPx <= 0) return;
         try {
+            // StatClock 自己的 getMinWidth() 可能大于缓存测量值；取两者最大值，
+            // 避免 pin=226 / lp=220 这种 1px 级边缘位移。
+            int target = Math.max(sClockMinWidthPx, view.getMinWidth());
+            if (target > sClockLayoutWidthPx) sClockLayoutWidthPx = target;
             android.view.ViewGroup.LayoutParams lp = view.getLayoutParams();
-            if (lp != null && lp.width != sClockMinWidthPx) {
-                lp.width = sClockMinWidthPx;
+            if (lp != null && lp.width != sClockLayoutWidthPx) {
+                lp.width = sClockLayoutWidthPx;
                 view.setLayoutParams(lp);
                 sClockLayoutWidthFixCount++;
             }
@@ -2512,6 +2517,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             root.put("lastClockWidthTargetPx", Math.round(sLastClockWidthTargetPx * 100f) / 100f);
             root.put("cachedClockMinWidthPx", sClockMinWidthPx);
             root.put("clockLayoutWidthFixCount", sClockLayoutWidthFixCount);
+            root.put("clockLayoutWidthPx", sClockLayoutWidthPx);
             root.put("taskShow", sTaskShow);
             root.put("taskCount", sTasks.size());
             root.put("gesture", ClockSecondsConfig.getGesture(cr));
