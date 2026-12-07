@@ -2425,11 +2425,104 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    /** vc623: 配置签名——只有这些项变化才应重算时钟槽位；秒数跳动不入签名。 */
+    private static String clockDiagConfigSignature() {
+        android.content.Context ctx = sClockView != null ? sClockView.getContext() : null;
+        float fontScale = 1f;
+        int orientation = -1;
+        boolean hour12 = false;
+        if (ctx != null) {
+            android.content.res.Configuration cfg = ctx.getResources().getConfiguration();
+            fontScale = cfg.fontScale;
+            orientation = cfg.orientation;
+            hour12 = !android.text.format.DateFormat.is24HourFormat(ctx);
+        }
+        return secondsOn() + "|" + sMarkOn + "|" + sMarkMode + "|" + sMarkPosition
+                + "|" + sMarkLayout + "|" + sMarkPercent + "|" + sMarkCustom
+                + "|" + sMarkCustomBefore + "|" + sMarkDateKey + "|" + sClockBoldOn
+                + "|" + fontScale + "|" + orientation + "|" + hour12;
+    }
+
+    private static void collectNotificationIconViews(View v, java.util.List<View> out,
+            java.util.Set<View> seen, int depth) {
+        if (v == null || depth > 12 || seen.contains(v)) return;
+        seen.add(v);
+        if (isNotificationIcon(v) && v.getWidth() > 0 && v.getHeight() > 0) out.add(v);
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                collectNotificationIconViews(g.getChildAt(i), out, seen, depth + 1);
+            }
+        }
+    }
+
+    /** vc623: 时钟宽度与通知 app 图标位置的只读诊断；不改任何 View 属性。 */
+    private static org.json.JSONObject clockWidthDiagnosticJson() {
+        org.json.JSONObject o = new org.json.JSONObject();
+        TextView clock = sClockView;
+        try {
+            o.put("available", clock != null);
+            if (clock == null) return o;
+            o.put("text", clock.getText() == null ? "" : clock.getText().toString());
+            CharSequence base = BASE_TEXT.get(clock);
+            o.put("baseText", base == null ? "" : base.toString());
+            android.text.TextPaint p = clock.getPaint();
+            o.put("tw", p == null || clock.getText() == null ? -1
+                    : Math.round(p.measureText(clock.getText().toString()) * 100f) / 100f);
+            o.put("widestTw", p == null ? -1
+                    : Math.round(p.measureText("88:88:88") * 100f) / 100f);
+            o.put("minWidth", clock.getMinWidth());
+            o.put("maxWidth", clock.getMaxWidth());
+            o.put("width", clock.getWidth());
+            o.put("measuredWidth", clock.getMeasuredWidth());
+            android.view.ViewGroup.LayoutParams lp = clock.getLayoutParams();
+            o.put("layoutWidth", lp == null ? -1 : lp.width);
+            o.put("textScaleX", Math.round(clock.getTextScaleX() * 100f) / 100f);
+            o.put("fontFeatures", clock.getFontFeatureSettings());
+            o.put("res", resourceName(clock));
+            o.put("cls", clock.getClass().getName());
+            o.put("statusBarClock", isStatusBarClock(clock));
+            o.put("oplus", isOplusDevice());
+            o.put("xiaomi", isXiaomiDevice());
+            o.put("configSignature", clockDiagConfigSignature());
+
+            java.util.List<View> icons = new java.util.ArrayList<View>();
+            View rootView = clock.getRootView();
+            if (rootView != null) {
+                collectNotificationIconViews(rootView, icons,
+                        new java.util.IdentityHashMap<View, Boolean>().keySet(), 0);
+            }
+            org.json.JSONArray arr = new org.json.JSONArray();
+            int[] loc = new int[2];
+            for (View iv : icons) {
+                iv.getLocationOnScreen(loc);
+                org.json.JSONObject item = new org.json.JSONObject();
+                item.put("res", statusIconResName(iv));
+                item.put("cls", iv.getClass().getName());
+                item.put("x", loc[0]);
+                item.put("y", loc[1]);
+                item.put("w", iv.getWidth());
+                item.put("h", iv.getHeight());
+                arr.put(item);
+            }
+            o.put("notificationAppIcons", arr);
+        } catch (Throwable t) {
+            try {
+                o.put("available", clock != null);
+                o.put("error", String.valueOf(t));
+            } catch (Throwable ignored2) {
+            }
+        }
+        return o;
+    }
+
     private static org.json.JSONObject buildDiagnostic(ContentResolver cr) {
         org.json.JSONObject root = new org.json.JSONObject();
         try {
             root.put("secondsEnabled", sSecondsEnabled);
             root.put("secondsOn", secondsOn());
+            // vc623: 只诊断宽度稳定性，不改变任何布局/渲染行为。
+            root.put("clockWidth", clockWidthDiagnosticJson());
             root.put("taskShow", sTaskShow);
             root.put("taskCount", sTasks.size());
             root.put("gesture", ClockSecondsConfig.getGesture(cr));

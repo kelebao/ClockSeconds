@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## [vc623] 1.6.43
+
+### 诊断
+- 在 vc616 基线上只增加“时钟宽度/通知 app 图标位置”只读诊断，不改布局行为。运行诊断新增 clockWidth 块：text/baseText/tw/widestTw/minWidth/maxWidth/width/measuredWidth/layoutWidth/textScaleX/fontFeatures/res/cls/statusBarClock/oplus/xiaomi/configSignature/notificationAppIcons。
+- configSignature 记录显秒、前后缀开关/模式/位置/位置排版/字号/自定义文字/日期、加粗、字体缩放、横竖屏、12/24 小时制，用于区分“配置变化应重排”和“秒跳不应重排”。
+- 本版只收集证据，不修复宽度；用于多机型确认秒数变化与图标位移的因果关系。
+
+### 验证
+- 四包门禁 vc623 / 1.6.43 全绿，i18n 通过；dist/vc623 归档（本轮仅本地提交，不推送/不打 tag/不发 Release）。
+
 ## [vc616] 1.6.36
 
 ### 优化
