@@ -8,7 +8,7 @@
 
 ### 验证
 - 四包门禁 vc625 / 1.6.45 全绿，i18n 通过；dist/vc625 归档（仅本地提交，不推送/不打 tag/不发 Release）。
-- 真机要求：系统默认字体下 tnumEffective=true、fontSecondsPadCount=0、行为与 vc616 一致；第三方不等宽字体下秒数变化不再推动通知 app 图标。
+- PHK110 / ColorOS15 真机验证：当前字体实测 digitSpreadPx=15、tnumEffective=false，vc625 触发补偿；连续 12 帧 pin 基本恒为 324、tw 基本恒为 293，通知 app 图标包围盒仅 1 帧 1px 差异，秒数抖动基本消除。ColorOS16 零触发复验待设备重新连接。
 ## [vc624] 1.6.44
 
 ### 修复
