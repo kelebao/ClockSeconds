@@ -104,26 +104,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final String NATIVE_SECONDS_SETTING = "oplus_status_bar_clock_seconds_mode";
     /** 是否检测到并挂上了 ColorOS 17 原生显秒控制器（仅 SystemUI 进程内有效）。 */
     private static volatile boolean sNativeSeconds;
-    /** vc617: 三个原生显秒 hook 是否真的命中方法；类名存在但方法改名时会全部为 false。 */
-    private static volatile boolean sNativeHookFiveMinutes;
-    private static volatile boolean sNativeHookScheduleExpiry;
-    private static volatile boolean sNativeHookModeChanged;
-    /** vc617: 原生显秒键被模块镜像/恢复写的次数，用于区分“系统自己关秒”和“模块没写”。 */
-    private static volatile int sNativeMirrorWriteCount;
-    private static volatile long sLastNativeMirrorAt;
-    /** vc617: 模块显秒总开关被外部改动的次数与最近值。 */
-    private static volatile int sSecondsKeyChangeCount;
-    private static volatile int sLastSecondsKeyChange = -1;
-    private static volatile long sLastSecondsKeyChangeAt;
-    /** vc618: 秒数文本宽度补齐计数与实际补宽，用于诊断通知 app 图标左右位移。 */
-    private static volatile int sClockWidthEqualizedCount;
-    private static volatile float sLastClockWidthPadPx;
-    private static volatile float sLastClockWidthTargetPx;
-    /** vc619: 全进程共享的时钟槽位最小宽度，避免新建 StatClock 实例重测出不同 pin。 */
-    private static volatile int sClockMinWidthPx = -1;
-    private static volatile int sClockLayoutWidthFixCount;
-    private static volatile int sClockLayoutWidthPx = -1;
-    private static volatile String sClockWidthSignature = "";
 
     /**
      * ColorOS 16/17 的 Oplus 时钟实现：{@code setTextWithRedOneStyle} 会在每次时钟更新
@@ -383,16 +363,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile String sStatusIconLastSignature;
     /** vc476: 颜色/预设类广播到达后置位，强制下一轮采集即使签名未变也重绘整行（静态电池 View 不会自己 invalidate）。 */
     private static volatile boolean sStatusIconForceRepaint;
-    /** vc617: 每秒图标 ticker 与强制布局计数，用来诊断“显秒时右侧图标抖动”回归。 */
-    private static volatile boolean sStatusIconTickerInProgress;
-    private static volatile int sStatusIconForceRepaintCount;
-    private static volatile int sStatusIconHueMismatchCount;
-    private static volatile int sStatusIconRootRelayoutCount;
-    private static volatile int sStatusIconTickerRelayoutSkips;
-    private static volatile long sLastStatusIconForceRepaintAt;
-    private static volatile long sLastStatusIconHueMismatchAt;
-    private static volatile int sBatteryGlyphSplitCount;
-    private static volatile int sBatteryGlyphExtractCount;
     // 诊断用：记录最近一次按下的坐标、时间与命中结论（供「运行诊断」一次性输出，无需逐条翻 logcat）。
     private static float sLastTouchX = -1, sLastTouchY = -1;
     private static long sLastTouchTime = 0L;
@@ -834,15 +804,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static void installNativeSecondsHooks(ClassLoader classLoader) {
         try {
             Class<?> controller = Class.forName(NATIVE_SECONDS_CONTROLLER, false, classLoader);
-            sNativeHookFiveMinutes = !XposedBridge.hookAllMethods(controller,
-                    "isOplusFiveMinutesActive", new XC_MethodHook() {
+            XposedBridge.hookAllMethods(controller, "isOplusFiveMinutesActive", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
                     param.setResult(Boolean.TRUE);
                 }
-            }).isEmpty();
-            sNativeHookScheduleExpiry = !XposedBridge.hookAllMethods(controller,
-                    "scheduleExpiryLocked", new XC_MethodHook() {
+            });
+            XposedBridge.hookAllMethods(controller, "scheduleExpiryLocked", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
                     try {
@@ -854,9 +822,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         // 参数异常时交给系统原逻辑
                     }
                 }
-            }).isEmpty();
-            sNativeHookModeChanged = !XposedBridge.hookAllMethods(controller,
-                    "onUserOrModeChanged", new XC_MethodHook() {
+            });
+            XposedBridge.hookAllMethods(controller, "onUserOrModeChanged", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
                     try {
@@ -868,7 +835,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         // 参数异常时交给系统原逻辑
                     }
                 }
-            }).isEmpty();
+            });
             sNativeSeconds = true;
             if (BuildConfig.DEBUG) {
                 XposedBridge.log(LOG_PREFIX + "ColorOS 17 native seconds hooks installed");
@@ -943,26 +910,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      * ColorOS 17：把本模块的显秒开关同步到系统原生显秒键，让系统自身渲染秒。
      * 非 ColorOS 17（{@link #sNativeSeconds} 为假）时直接返回，不影响旧机型。
      */
-    /** vc617: 原生键被系统 5 分钟机制关回 0 时立即恢复；只在模块显秒总开关仍开启时生效。 */
-    private static void enforceNativeSeconds(ContentResolver cr) {
-        if (!sNativeSeconds || cr == null) return;
-        try {
-            int mode = Settings.Secure.getInt(cr, NATIVE_SECONDS_SETTING, -1);
-            if (mode == 1) return;
-            if (!ClockSecondsConfig.isEnabled(cr)) return;
-            mirrorNativeSeconds(cr, true);
-        } catch (Throwable ignored) {
-        }
-    }
-
     private static void mirrorNativeSeconds(ContentResolver cr, boolean enabled) {
         if (!sNativeSeconds || cr == null) {
             return;
         }
         try {
             Settings.Secure.putInt(cr, NATIVE_SECONDS_SETTING, enabled ? 1 : 0);
-            sNativeMirrorWriteCount++;
-            sLastNativeMirrorAt = System.currentTimeMillis();
         } catch (Throwable ignored) {
             // 写入失败不影响我们自己的 setText 显秒
         }
@@ -1046,17 +999,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             try {
                 // 只设 minWidth：给短字符串一个下限，长字符串不会被裁剪
                 // （实测 StatClock 会覆写 getMaxWidth/onMeasure，setMaxWidth 既无效还可能裁剪文本）。
-                // vc619: 先固定字体特性与缩放，再只测一次并缓存宽度。
-                // vc618 实测 StatClock 会在运行中被重建；不同实例测 "88:88:88" 得到 226/211 两种
-                // minWidth，通知 app 图标随之左右跳 15px。必须全进程共用同一个值。
+                int width = (int) Math.ceil(view.getPaint().measureText("88:88:88"))
+                        + view.getCompoundPaddingLeft() + view.getCompoundPaddingRight();
+                view.setMinWidth(width);
+                // vc321：等宽数字（tnum）让每个数字格宽度一致 → 文本宽度恒定、图标不再随秒跳；
+                // 再把整体横向压缩 8%，把 tnum 比比例数字多出来的宽度收回去，观感接近紧凑版。
                 applyTnumKeepingExisting(view);
                 view.setTextScaleX(0.92f);
-                int measured = (int) Math.ceil(view.getPaint().measureText("88:88:88"))
-                        + view.getCompoundPaddingLeft() + view.getCompoundPaddingRight();
-                // 取所有实例的最大值：StatClock 可能在不同实例里给出不同 minWidth。
-                if (measured > sClockMinWidthPx) sClockMinWidthPx = measured;
-                view.setMinWidth(sClockMinWidthPx);
-                enforceClockLayoutWidth(view);
             } catch (Throwable ignored) {
                 // 测量失败不影响核心功能
             }
@@ -1066,52 +1015,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // 不锁宽度（issue #2 教训：锁宽会让 HyperOS 时钟整块消失），只切等宽数字（tnum）。
             // 注意必须「追加」而不是覆盖：MIUI 自己设置了圆角字形等特性，直接覆盖会让数字不圆润、冒号变方。
             applyTnumKeepingExisting(view);
-        }
-    }
-
-    /** vc620: setMinWidth 会被 StatClock 的 onMeasure/getMinWidth 覆盖，直接固定 LayoutParams.width。 */
-    private static void enforceClockLayoutWidth(TextView view) {
-        if (!isOplusDevice() || view == null || sClockMinWidthPx <= 0) return;
-        try {
-            view.setEllipsize(null);
-            int target = sClockLayoutWidthPx > 0
-                    ? sClockLayoutWidthPx : Math.max(sClockMinWidthPx, view.getMinWidth());
-            android.view.ViewGroup.LayoutParams lp = view.getLayoutParams();
-            if (lp != null && lp.width != target) {
-                lp.width = target;
-                view.setLayoutParams(lp);
-                sClockLayoutWidthFixCount++;
-            }
-        } catch (Throwable ignored) {
-        }
-    }
-
-    /** vc622: 配置变化（显秒/前后缀/日期/加粗）才按当前完整文本重算槽位；秒数跳动不重算。 */
-    private static String clockWidthSignature() {
-        return secondsOn() + "|" + sMarkOn + "|" + sMarkMode + "|" + sMarkPosition
-                + "|" + sMarkLayout + "|" + sMarkPercent + "|" + sMarkCustom
-                + "|" + sMarkCustomBefore + "|" + sMarkDateKey + "|" + sClockBoldOn;
-    }
-
-    private static void applyClockWidthForText(TextView view, CharSequence text) {
-        if (!isOplusDevice() || view == null || text == null) return;
-        try {
-            String sig = clockWidthSignature();
-            int needed = (int) Math.ceil(view.getPaint().measureText(text.toString())
-                    + view.getCompoundPaddingLeft() + view.getCompoundPaddingRight());
-            boolean configChanged = !sig.equals(sClockWidthSignature);
-            if (configChanged || needed > sClockLayoutWidthPx) {
-                sClockLayoutWidthPx = Math.max(sClockMinWidthPx > 0 ? sClockMinWidthPx : 0, needed);
-                sClockWidthSignature = sig;
-                view.setEllipsize(null);
-                android.view.ViewGroup.LayoutParams lp = view.getLayoutParams();
-                if (lp != null && lp.width != sClockLayoutWidthPx) {
-                    lp.width = sClockLayoutWidthPx;
-                    view.setLayoutParams(lp);
-                    sClockLayoutWidthFixCount++;
-                }
-            }
-        } catch (Throwable ignored) {
         }
     }
 
@@ -2527,27 +2430,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         try {
             root.put("secondsEnabled", sSecondsEnabled);
             root.put("secondsOn", secondsOn());
-            // vc617: 显秒“用一会儿自己关了”的可诊断证据：原生键、hook 命中、开关被谁改过。
-            root.put("moduleSecondsKey", Settings.Secure.getInt(cr,
-                    ClockSecondsConfig.MODULE_SECONDS_KEY, -1));
-            root.put("effectiveSeconds", ClockSecondsConfig.getEffectiveSeconds(cr));
-            root.put("nativeSecondsClass", sNativeSeconds);
-            root.put("nativeHookFiveMinutes", sNativeHookFiveMinutes);
-            root.put("nativeHookScheduleExpiry", sNativeHookScheduleExpiry);
-            root.put("nativeHookModeChanged", sNativeHookModeChanged);
-            root.put("nativeSecondsMode", Settings.Secure.getInt(cr, NATIVE_SECONDS_SETTING, -1));
-            root.put("nativeMirrorWriteCount", sNativeMirrorWriteCount);
-            root.put("lastNativeMirrorAt", sLastNativeMirrorAt);
-            root.put("secondsKeyChangeCount", sSecondsKeyChangeCount);
-            root.put("lastSecondsKeyChange", sLastSecondsKeyChange);
-            root.put("lastSecondsKeyChangeAt", sLastSecondsKeyChangeAt);
-            root.put("clockWidthEqualizedCount", sClockWidthEqualizedCount);
-            root.put("lastClockWidthPadPx", Math.round(sLastClockWidthPadPx * 100f) / 100f);
-            root.put("lastClockWidthTargetPx", Math.round(sLastClockWidthTargetPx * 100f) / 100f);
-            root.put("cachedClockMinWidthPx", sClockMinWidthPx);
-            root.put("clockLayoutWidthFixCount", sClockLayoutWidthFixCount);
-            root.put("clockLayoutWidthPx", sClockLayoutWidthPx);
-            root.put("clockWidthSignature", sClockWidthSignature);
             root.put("taskShow", sTaskShow);
             root.put("taskCount", sTasks.size());
             root.put("gesture", ClockSecondsConfig.getGesture(cr));
@@ -2721,15 +2603,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             pr.put("textBottom", textBounds.bottom);
             pr.put("text", pickView != null && pickView.getText() != null
                     ? pickView.getText().toString() : "");
-            if (pickView != null) {
-                pr.put("minWidth", pickView.getMinWidth());
-                pr.put("maxWidth", pickView.getMaxWidth());
-                pr.put("textScaleX", Math.round(pickView.getTextScaleX() * 100f) / 100f);
-                pr.put("fontFeatures", pickView.getFontFeatureSettings());
-                android.text.TextPaint tp = pickView.getPaint();
-                pr.put("paintWidthPx", tp == null || pickView.getText() == null ? -1
-                        : Math.round(tp.measureText(pickView.getText().toString()) * 100f) / 100f);
-            }
             root.put("pick", pr);
 
             // vc360：状态栏颜色体检改为通用颜色状态分析，同时给通知栏复用。
@@ -3981,9 +3854,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             float target = p.measureText(widest);
             float shortage = target - p.measureText(body);
-            sLastClockWidthTargetPx = target;
             if (shortage <= 0.6f) {
-                sLastClockWidthPadPx = 0f;
                 return text;
             }
             // 候选空白：宽度各不相同（em/2、em/3、em/4、em/5、em/6、em/10），
@@ -4035,15 +3906,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
             }
             StringBuilder sb2 = new StringBuilder(body);
-            float pad = 0f;
             for (int i = 0; i < cps.length; i++) {
-                pad += best[i] * widths[i];
                 for (int k = 0; k < best[i]; k++) {
                     sb2.append(chars[i]);
                 }
             }
-            sClockWidthEqualizedCount++;
-            sLastClockWidthPadPx = pad;
             return sb2.append(tail).toString();
         } catch (Throwable ignored) {
             return text;
@@ -4060,8 +3927,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      *        即使视图尚未达到 live（alpha<51、尚未完全 laidOut）。只对 shade 角色放开。
      */
     private static void writeTime(TextView view, boolean allowShadeTransition) {
-        // vc620: ROM 可能在时钟更新时重建 LayoutParams；写秒前幂等重断言固定宽度。
-        enforceClockLayoutWidth(view);
         // 面板/大钟在展开收起动画里会被缩放，动画期间每次 setText 都会让动画重新测量 → 视觉抖动。
         // 检测到尺寸正在剧烈变化就跳过这一帧写入（动画结束尺寸稳定后自然恢复）。
         // vc383：QS ticker 的过渡写入不受该限制，否则下拉全程都不走秒。
@@ -4101,8 +3966,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         final int markStart = builtMarkStart[0];
         final int markEnd = builtMarkEnd[0];
         applySuffixGap(view, sb, builtGapStart[0], markStart);
-        // vc622: 显秒/前后缀变化后立刻扩宽，避免固定槽位把文本裁成三个点。
-        applyClockWidthForText(view, sb);
         // ColorOS 专属样式：仅把「小时十位数」标红（如 13 的 1、05 的 0），其余（含秒）保持系统原色。
         // 日期钟的日期/星期是系统原文，不套时间后缀的小字号/弱化色，也不参与逐位上色。
         applyDigitColors(sb, view, timeStart, timeEnd);
@@ -7778,10 +7641,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 try {
                                     String key = uri != null ? uri.getLastPathSegment() : null;
                                     if (ClockSecondsConfig.MODULE_SECONDS_KEY.equals(key)) {
-                                        sSecondsKeyChangeCount++;
-                                        sLastSecondsKeyChange = ClockSecondsConfig.isEnabled(ocr) ? 1 : 0;
-                                        sLastSecondsKeyChangeAt = System.currentTimeMillis();
-                                        boolean en = sLastSecondsKeyChange == 1;
+                                        boolean en = ClockSecondsConfig.isEnabled(ocr);
                                         sSecondsEnabled = en;
                                         TextView clock = sClockView;
                                         if (clock != null && isClockEnabled(clock)) {
@@ -7793,21 +7653,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                                 writeMinuteOnly(clock);
                                             }
                                         }
-                                    } else if (NATIVE_SECONDS_SETTING.equals(key)) {
-                                        enforceNativeSeconds(ocr);
                                     } else if (ClockSecondsConfig.CLOCK_TEST_ENABLED_KEY.equals(key)) {
                                         applyClockTestToActive(ocr);
                                     } else if (ClockSecondsConfig.TASKS_KEY.equals(key)) {
                                         // 任务列表被外部（adb / 设置页直写）改动：重算窗口。
                                         reloadTasks(context);
-                                    } else if (ClockSecondsConfig.MARK_ENABLED_KEY.equals(key)
-                                            || ClockSecondsConfig.MARK_MODE_KEY.equals(key)
-                                            || ClockSecondsConfig.MARK_LAYOUT_KEY.equals(key)
+                                    } else if (ClockSecondsConfig.MARK_LAYOUT_KEY.equals(key)
                                             || ClockSecondsConfig.MARK_POSITION_KEY.equals(key)
                                             || ClockSecondsConfig.MARK_SIZE_KEY.equals(key)
                                             || ClockSecondsConfig.MARK_COLOR_KEY.equals(key)
-                                            || ClockSecondsConfig.MARK_CUSTOM_KEY.equals(key)
-                                            || ClockSecondsConfig.MARK_CUSTOM_BEFORE_KEY.equals(key)) {
+                                            || ClockSecondsConfig.MARK_CUSTOM_KEY.equals(key)) {
                                         // 前后缀排版 / 位置 / 字号 / 自定义文字被外部直写（adb / 测试）：
                                         // 重读配置并立即重写时钟。
                                         sMarkLoaded = false;
@@ -7821,15 +7676,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
                                 ClockSecondsConfig.MODULE_SECONDS_KEY), false, sSecureObserver);
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
-                                NATIVE_SECONDS_SETTING), false, sSecureObserver);
-                        ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
                                 ClockSecondsConfig.CLOCK_TEST_ENABLED_KEY), false, sSecureObserver);
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
                                 ClockSecondsConfig.TASKS_KEY), false, sSecureObserver);
-                        ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
-                                ClockSecondsConfig.MARK_ENABLED_KEY), false, sSecureObserver);
-                        ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
-                                ClockSecondsConfig.MARK_MODE_KEY), false, sSecureObserver);
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
                                 ClockSecondsConfig.MARK_LAYOUT_KEY), false, sSecureObserver);
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
@@ -7840,8 +7689,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 ClockSecondsConfig.MARK_COLOR_KEY), false, sSecureObserver);
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
                                 ClockSecondsConfig.MARK_CUSTOM_KEY), false, sSecureObserver);
-                        ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
-                                ClockSecondsConfig.MARK_CUSTOM_BEFORE_KEY), false, sSecureObserver);
                     } catch (Throwable ignored2) {
                         // 监听注册失败不影响广播路径
                     }
@@ -8015,13 +7862,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     return;
                 }
                 sStatusIconInitAttempts = 0;
-                sStatusIconTickerInProgress = true;
                 try {
                     applyStatusIconGradientFromClock();
                 } catch (Throwable t) {
                     XposedBridge.log(LOG_PREFIX + "status-icon tick failed: " + t);
-                } finally {
-                    sStatusIconTickerInProgress = false;
                 }
                 Handler h = sStatusIconHandler;
                 if (h != null && sStatusIconGradientOn && !sSelfDisabled) {
@@ -8397,29 +8241,18 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // 电池整块会像蒙了一层白，比旁边不透明的 WiFi/信号浅。这里只把电池类图标的非透明
             // 像素 alpha 拉满，外形、位置和整排渐变都不变。
             if (battIcon) {
-                int[] glyphPix = STATUS_ICON_GLYPH_PIXELS.get();
-                if (glyphPix == null || glyphPix.length < w * h) {
-                    glyphPix = new int[w * h];
-                    STATUS_ICON_GLYPH_PIXELS.set(glyphPix);
-                }
                 if (isDeviceCharging()) {
+                    int[] glyphPix = STATUS_ICON_GLYPH_PIXELS.get();
+                    if (glyphPix == null || glyphPix.length < w * h) {
+                        glyphPix = new int[w * h];
+                        STATUS_ICON_GLYPH_PIXELS.set(glyphPix);
+                    }
                     int glyphCount = StatusIconBatteryGlyph.extractWhite(pix, w, h, glyphPix);
                     if (glyphCount > 0) {
                         Bitmap gl = scratch[2];
                         gl.eraseColor(0);
                         gl.setPixels(glyphPix, 0, w, 0, 0, w, h);
                         glyphLayer = gl;
-                        sBatteryGlyphExtractCount += glyphCount;
-                    }
-                } else if (!isChargeBoltIconView(v)) {
-                    // vc617: 恢复 vc594 的非充电字形分离；vc612 误删后数字会被整排渐变压暗。
-                    int glyphCount = StatusIconBatteryGlyph.split(pix, w, h, glyphPix);
-                    if (glyphCount > 0) {
-                        Bitmap gl = scratch[2];
-                        gl.eraseColor(0);
-                        gl.setPixels(glyphPix, 0, w, 0, 0, w, h);
-                        glyphLayer = gl;
-                        sBatteryGlyphSplitCount += glyphCount;
                     }
                 }
                 for (int i = 0; i < w * h; i++) {
@@ -9471,20 +9304,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // 真机证据：换预设后新色已映射，wifi 等普通 View 会重绘，唯独静态电池 View drawHits=0。
         String nextSig = sig.toString();
         boolean changed = !nextSig.equals(sStatusIconLastSignature);
-        boolean forceFlag = sStatusIconForceRepaint;
-        boolean force = forceFlag;
+        boolean force = sStatusIconForceRepaint;
         sStatusIconForceRepaint = false;
-        if (forceFlag) {
-            sStatusIconForceRepaintCount++;
-            sLastStatusIconForceRepaintAt = System.currentTimeMillis();
-        }
         // G20: a hue-class mismatch means the composed on-canvas colour disagrees with
         // the current mapping (panel tile hijack during the shade animation).  Only the
         // force path (recursive invalidate + root requestLayout) actually repaints the
         // static battery, so promote it just like a preset-colour broadcast.
         if (hueMismatch) {
-            sStatusIconHueMismatchCount++;
-            sLastStatusIconHueMismatchAt = System.currentTimeMillis();
             force = true;
             if (BuildConfig.ENABLE_DIAGNOSTICS) {
                 XposedBridge.log(LOG_PREFIX + "SIC-FORCE hue-mismatch -> recursive repaint");
@@ -9507,22 +9333,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             try { v.invalidate(); } catch (Throwable ignored) { }
         }
         if (force) {
-            // vc476: 颜色/预设切换必须整行重排；vc617: 每秒 ticker 里只递归 invalidate，
-            // 不再 requestLayout，否则波浪两色被误判 hue mismatch 时右侧图标每秒抖一次。
+            // vc476: 下拉状态栏之所以能刷新，是因为整行重新布局让“电池容器 + 其子 ImageView”
+            // 都重新 draw；单 invalidate 容器或 root.requestLayout 不够（真机 SIC-ROW 电池 drawHits=0）。
+            // 颜色/预设广播时递归失效容器与子节点，并请求整根布局，等价于用户下拉一次。
             for (View fv : icons) invalidateStatusIconTree(fv, 0);
-            boolean relayout = forceFlag || !sStatusIconTickerInProgress;
-            if (relayout) {
-                try {
-                    View anchorRoot = clock.getRootView();
-                    if (anchorRoot instanceof ViewGroup) {
-                        ((ViewGroup) anchorRoot).invalidate();
-                        anchorRoot.requestLayout();
-                        sStatusIconRootRelayoutCount++;
-                    }
-                } catch (Throwable ignored) {
+            try {
+                View anchorRoot = clock.getRootView();
+                if (anchorRoot instanceof ViewGroup) {
+                    ((ViewGroup) anchorRoot).invalidate();
+                    anchorRoot.requestLayout();
                 }
-            } else {
-                sStatusIconTickerRelayoutSkips++;
+            } catch (Throwable ignored) {
             }
         }
     }
@@ -10194,14 +10015,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("gradDir", STATUS_ICON_GRAD_DIR);
             o.put("tickerScheduled", sStatusIconTickerScheduled);
         o.put("refreshScheduled", sStatusIconRefreshScheduled);
-            o.put("forceRepaintCount", sStatusIconForceRepaintCount);
-            o.put("hueMismatchCount", sStatusIconHueMismatchCount);
-            o.put("rootRelayoutCount", sStatusIconRootRelayoutCount);
-            o.put("tickerRelayoutSkips", sStatusIconTickerRelayoutSkips);
-            o.put("lastForceRepaintAt", sLastStatusIconForceRepaintAt);
-            o.put("lastHueMismatchAt", sLastStatusIconHueMismatchAt);
-            o.put("batteryGlyphSplitPixels", sBatteryGlyphSplitCount);
-            o.put("batteryGlyphExtractPixels", sBatteryGlyphExtractCount);
         o.put("newHits", sStatusIconNewHits);
         o.put("drawHooked", sStatusIconDrawHooked);
         o.put("drawMapped", STATUS_ICON_DRAW_COLORS.size());
