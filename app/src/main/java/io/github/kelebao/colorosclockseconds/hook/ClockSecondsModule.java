@@ -8504,6 +8504,48 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     context.registerReceiver(receiver, filter,
                             ClockSecondsConfig.CONFIG_PERMISSION, null);
                 }
+                // vc639: debug 专用无界面诊断入口，绕过 CONFIG signature 门禁；
+                // 只注册 ACTION_AUTO_RUN_DIAGNOSTIC，release 不注册。
+                if (BuildConfig.DEBUG) {
+                    try {
+                        BroadcastReceiver autoDiag = new BroadcastReceiver() {
+                            @Override
+                            public void onReceive(Context ctx, Intent intent) {
+                                if (!ClockSecondsConfig.ACTION_AUTO_RUN_DIAGNOSTIC.equals(
+                                        intent.getAction())) return;
+                                try {
+                                    ContentResolver cr = ctx.getContentResolver();
+                                    org.json.JSONObject diag = buildDiagnostic(cr);
+                                    try {
+                                        Settings.Secure.putString(cr,
+                                                ClockSecondsConfig.CLOCK_DIAG_KEY,
+                                                diag.toString());
+                                    } catch (Throwable ignored) {
+                                    }
+                                    captureBatteryToggleSnapshot("auto");
+                                    scheduleLockscreenBatteryCapture();
+                                    Intent res = new Intent(
+                                            ClockSecondsConfig.ACTION_DIAG_RESULT);
+                                    res.setPackage(ClockSecondsConfig.MODULE_PACKAGE);
+                                    res.putExtra(ClockSecondsConfig.EXTRA_DIAG_JSON,
+                                            diag.toString());
+                                    ctx.sendBroadcast(res);
+                                } catch (Throwable t) {
+                                    XposedBridge.log(LOG_PREFIX + "AUTO DIAG failed: " + t);
+                                }
+                            }
+                        };
+                        IntentFilter autoFilter = new IntentFilter(
+                                ClockSecondsConfig.ACTION_AUTO_RUN_DIAGNOSTIC);
+                        if (Build.VERSION.SDK_INT >= 33) {
+                            context.registerReceiver(autoDiag, autoFilter,
+                                    null, null, Context.RECEIVER_EXPORTED);
+                        } else {
+                            context.registerReceiver(autoDiag, autoFilter);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
                 if (BuildConfig.DEBUG) {
                     // 自检：本模块 App 是否真的持有该签名权限（应为 GRANTED）。
                     // 若为 DENIED，说明设置页/磁贴的广播会被系统丢弃 → 设置不生效。

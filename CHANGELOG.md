@@ -1,5 +1,13 @@
 # 更新日志（Changelog）
 
+## [vc639] 1.6.59
+
+### 诊断
+- debug 专用无界面 AUTO_DIAG 修复：SystemUI 新增无 CONFIG signature 权限的 AUTO_RUN_DIAGNOSTIC receiver，AutoDiagReceiver 改发该动作；避开 vc638 在 ColorOS15 上 RUN_DIAGNOSTIC 被权限门禁丢弃的问题。
+- 仍只做诊断，不改上色、显秒、布局。
+
+### 验证
+- 四包门禁与 i18n 通过；仅本地提交，不 push/tag/Release。
 ## [vc638] 1.6.58
 
 ### 诊断
