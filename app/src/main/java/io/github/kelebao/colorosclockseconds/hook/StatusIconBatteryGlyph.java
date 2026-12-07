@@ -262,6 +262,56 @@ public final class StatusIconBatteryGlyph {
                 runStart = -1;
             }
         }
+        // vc633: 有些 ROM 的未充电白填充是扁平横条（实测 17–21px 宽、1–8px 高），
+        // 宽度可能低于行阈值，但仍不是数字。数字笔画实测约 18×26px，高窄。
+        // 这里按连通块高度/长宽比剔除扁平横条，保留高窄数字。
+        boolean[] seen = new boolean[n];
+        int[] stack = new int[n];
+        int[] comp = new int[n];
+        for (int i = 0; i < n; i++) {
+            if (glyphOut[i] == 0 || seen[i]) continue;
+            int top = 0;
+            stack[top++] = i;
+            seen[i] = true;
+            int cc = 0;
+            int minX = w, maxX = 0, minY = h, maxY = 0;
+            while (top > 0) {
+                int cur = stack[--top];
+                comp[cc++] = cur;
+                int cx = cur % w;
+                int cy = cur / w;
+                if (cx < minX) minX = cx;
+                if (cx > maxX) maxX = cx;
+                if (cy < minY) minY = cy;
+                if (cy > maxY) maxY = cy;
+                int[] nb = {cur - 1, cur + 1, cur - w, cur + w};
+                for (int q = 0; q < 4; q++) {
+                    int j = nb[q];
+                    if (j < 0 || j >= n) continue;
+                    if (q == 0 && cx == 0) continue;
+                    if (q == 1 && cx == w - 1) continue;
+                    if (glyphOut[j] == 0 || seen[j]) continue;
+                    seen[j] = true;
+                    stack[top++] = j;
+                }
+            }
+            int boxW = maxX - minX + 1;
+            int boxH = maxY - minY + 1;
+            boolean flatStripe = boxH < Math.max(6, (int) (h * 0.16f))
+                    || boxW > boxH * 1.5f;
+            boolean tooLarge = cc > n * 0.08f;
+            boolean tooWide = boxW > Math.max(w, h) * 0.35f;
+            boolean tooTall = boxH > h * 0.85f;
+            if (flatStripe || tooLarge || tooWide || tooTall) {
+                for (int k = 0; k < cc; k++) {
+                    int j = comp[k];
+                    if (glyphOut[j] != 0) {
+                        pix[j] = glyphOut[j];
+                        glyphOut[j] = 0;
+                    }
+                }
+            }
+        }
         count = 0;
         for (int i = 0; i < n; i++) if (glyphOut[i] != 0) count++;
         return count;

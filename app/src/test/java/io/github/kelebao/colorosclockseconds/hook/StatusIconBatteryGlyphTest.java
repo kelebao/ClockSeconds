@@ -287,4 +287,29 @@ public class StatusIconBatteryGlyphTest {
             assertEquals(0, glyph[i]);
         }
     }
+
+    @Test
+    public void extractWhiteDigitsRejectsFlatWhiteStripes() {
+        int w = 91, h = 56;
+        int[] pix = new int[w * h];
+        // 未充电 ROM 的扁平白填充横条（实测 17–21px 宽、1–8px 高）。
+        for (int y = 20; y < 28; y++) {
+            for (int x = 10; x < 31; x++) pix[y * w + x] = 0xDCFFFFFF;
+        }
+        for (int y = 31; y < 36; y++) {
+            for (int x = 10; x < 31; x++) pix[y * w + x] = 0xDCFFFFFF;
+        }
+        // 高窄数字笔画，必须保留并画回白色。
+        for (int y = 20; y < 40; y++) {
+            for (int x = 60; x < 70; x++) pix[y * w + x] = 0xFFFFFFFF;
+            for (int x = 74; x < 84; x++) pix[y * w + x] = 0xFFFFFFFF;
+        }
+        int[] glyph = new int[w * h];
+        int n = StatusIconBatteryGlyph.extractWhiteDigits(pix, w, h, glyph);
+        assertEquals(2 * 20 * 10, n);
+        assertEquals(0, glyph[24 * w + 20]);
+        assertEquals(0xDC, (pix[24 * w + 20] >>> 24) & 0xff);
+        assertEquals(0xFFFFFFFF, glyph[30 * w + 65]);
+        assertEquals(0, (pix[30 * w + 65] >>> 24) & 0xff);
+    }
 }
