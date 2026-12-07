@@ -228,7 +228,47 @@ public final class StatusIconBatteryGlyph {
         return count;
     }
 
+    /**
+     * vc632: 插拔瞬间电池位图会把整条电量填充画成中性白。extractWhite 会把这条填充当字形
+     * 原样画白；split() 的行/连通块/实心块过滤又把真实数字笔画（实心 "8"/"7"）也还回遮罩，
+     * 造成数字与本体同色。这里只保留「宽行填充」过滤：行内中性白连续宽度超过
+     * FILL_ROW_COVERAGE 的整行还回本体，其余中性白像素照常作为数字层画回系统原色。
+     */
+    public static int extractWhiteDigits(int[] pix, int w, int h, int[] glyphOut) {
+        if (pix == null || glyphOut == null || w <= 0 || h <= 0) return 0;
+        int n = w * h;
+        if (pix.length < n || glyphOut.length < n) return 0;
+        int count = extractWhite(pix, w, h, glyphOut);
+        if (count == 0) return 0;
+        int rowLimit = Math.max(4, (int) (w * FILL_ROW_COVERAGE));
+        for (int y = 0; y < h; y++) {
+            int runStart = -1;
+            for (int x = 0; x <= w; x++) {
+                boolean glyph = x < w && glyphOut[y * w + x] != 0;
+                if (glyph) {
+                    if (runStart < 0) runStart = x;
+                    continue;
+                }
+                if (runStart < 0) continue;
+                int runLength = x - runStart;
+                if (runLength >= rowLimit) {
+                    // 只回退这一条宽白段；同一行里的短数字笔画仍然保留。
+                    for (int rx = runStart; rx < x; rx++) {
+                        int i = y * w + rx;
+                        pix[i] = glyphOut[i];
+                        glyphOut[i] = 0;
+                    }
+                }
+                runStart = -1;
+            }
+        }
+        count = 0;
+        for (int i = 0; i < n; i++) if (glyphOut[i] != 0) count++;
+        return count;
+    }
+
     /** 空槽填充的实测 alpha 约 69；外框描边约 122；电量填充约 220；电量数字 255。 */
+
     public static final int BODY_EMPTY_ALPHA = 69;
 
     /** 高于这个 alpha 的像素（外框描边 122、电量填充 220）直接满色。 */

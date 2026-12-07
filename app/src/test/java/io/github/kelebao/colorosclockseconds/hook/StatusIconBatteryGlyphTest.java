@@ -252,4 +252,39 @@ public class StatusIconBatteryGlyphTest {
         assertTrue(glyph[30 * w + 27] != 0);
         assertEquals(0, (pix[30 * w + 27] >>> 24) & 0xff);
     }
+
+    @Test
+    public void extractWhiteDigitsKeepsSolidDigitsAndRejectsWideFill() {
+        int w = 91, h = 56;
+        int[] pix = new int[w * h];
+        // 宽白填充：每行 40px，远超 w * 0.25 的行宽阈值，必须还回本体遮罩。
+        for (int y = 20; y < 40; y++) {
+            for (int x = 10; x < 50; x++) pix[y * w + x] = 0xDCFFFFFF;
+        }
+        // 实心数字笔画：每行 8px，低于阈值，必须保留为系统白色字形层。
+        for (int y = 20; y < 40; y++) {
+            for (int x = 58; x < 66; x++) pix[y * w + x] = 0xFFFFFFFF;
+            for (int x = 72; x < 80; x++) pix[y * w + x] = 0xFFFFFFFF;
+        }
+        int[] glyph = new int[w * h];
+        int n = StatusIconBatteryGlyph.extractWhiteDigits(pix, w, h, glyph);
+        assertEquals(2 * 20 * 8, n);
+        assertEquals(0, glyph[30 * w + 20]);
+        assertEquals(0xDC, (pix[30 * w + 20] >>> 24) & 0xff);
+        assertEquals(0xFFFFFFFF, glyph[30 * w + 60]);
+        assertEquals(0, (pix[30 * w + 60] >>> 24) & 0xff);
+    }
+
+    @Test
+    public void extractWhiteDigitsNeverKeepsWholeWhiteFill() {
+        int w = 91, h = 56;
+        int[] pix = new int[w * h];
+        for (int i = 0; i < pix.length; i++) pix[i] = 0xFFFFFFFF;
+        int[] glyph = new int[w * h];
+        assertEquals(0, StatusIconBatteryGlyph.extractWhiteDigits(pix, w, h, glyph));
+        for (int i = 0; i < pix.length; i++) {
+            assertEquals(0xFFFFFFFF, pix[i]);
+            assertEquals(0, glyph[i]);
+        }
+    }
 }

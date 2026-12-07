@@ -324,6 +324,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final WeakHashMap<View, Integer> STATUS_ICON_BOLT_COLORS = new WeakHashMap<View, Integer>();
     /** vc476: 充电态 number/TextView 与电池体分离，单独缓存后在绘制时压暗，恢复数字对比。 */
     private static final WeakIdentitySet<View> STATUS_ICON_BATTERY_NUMBERS = new WeakIdentitySet<View>();
+    /** vc632: 只读记录电池本体/闪电的字形提取分支与像素数，供导出诊断确认数字层未被误判。 */
+    private static final WeakHashMap<View, org.json.JSONObject> BATTERY_GLYPH_DIAG =
+            new WeakHashMap<View, org.json.JSONObject>();
     private static final Paint STATUS_ICON_LAYER_PAINT = new Paint();
     private static final WeakHashMap<View, Integer> STATUS_ICON_ORIG_TEXT_COLORS = new WeakHashMap<View, Integer>();
     /** vc403：整排共享的色带配置；绘制层按各 View 的 canvas 偏移重建 shader，图标内部也是同一条渐变。 */
@@ -2868,6 +2871,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             Integer dh = STATUS_ICON_DRAW_HITS.get(v);
             o.put("drawHits", dh == null ? 0 : dh.intValue());
             o.put("tinted", STATUS_ICON_TINTED.contains(v));
+            org.json.JSONObject gd = BATTERY_GLYPH_DIAG.get(v);
+            o.put("glyphDiag", gd == null ? new org.json.JSONObject() : gd);
             o.put("pixelStats", batteryTogglePixelStatsJson(v));
         } catch (Throwable t) {
             try { o.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
@@ -8859,19 +8864,33 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // 电池整块会像蒙了一层白，比旁边不透明的 WiFi/信号浅。这里只把电池类图标的非透明
             // 像素 alpha 拉满，外形、位置和整排渐变都不变。
             if (battIcon) {
-                if (isDeviceCharging()) {
+                boolean boltView = isChargeBoltIconView(v);
+                int glyphCount = 0;
+                if (!boltView && isBatteryBodyIcon(v)) {
                     int[] glyphPix = STATUS_ICON_GLYPH_PIXELS.get();
                     if (glyphPix == null || glyphPix.length < w * h) {
                         glyphPix = new int[w * h];
                         STATUS_ICON_GLYPH_PIXELS.set(glyphPix);
                     }
-                    int glyphCount = StatusIconBatteryGlyph.extractWhite(pix, w, h, glyphPix);
+                    // vc632: 不再依赖 isDeviceCharging() 瞬时状态；只把宽白填充还回本体，
+                    // 实心数字笔画照常画回系统白色，避免 vc630 的数字与本体同色回归。
+                    glyphCount = StatusIconBatteryGlyph.extractWhiteDigits(pix, w, h, glyphPix);
                     if (glyphCount > 0) {
                         Bitmap gl = scratch[2];
                         gl.eraseColor(0);
                         gl.setPixels(glyphPix, 0, w, 0, 0, w, h);
                         glyphLayer = gl;
                     }
+                }
+                try {
+                    org.json.JSONObject gd = new org.json.JSONObject();
+                    gd.put("mode", boltView ? "bolt-skip" : "digits-when-neutral-white");
+                    gd.put("glyphCount", glyphCount);
+                    gd.put("bolt", boltView);
+                    gd.put("charging", isDeviceCharging());
+                    gd.put("at", System.currentTimeMillis());
+                    BATTERY_GLYPH_DIAG.put(v, gd);
+                } catch (Throwable ignored) {
                 }
                 for (int i = 0; i < w * h; i++) {
                     int p = pix[i];
