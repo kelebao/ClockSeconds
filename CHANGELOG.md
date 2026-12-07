@@ -1,5 +1,21 @@
 # 更新日志（Changelog）
 
+## [vc643] 1.6.63
+
+### 诊断
+- 修复 ColorOS15 诊断 receiver 不注册：registerConfigReceiver 原来只在首次 TextView.setText 后调用，改为 Application.attach 时也注册；AUTO_DIAG/AUTO_RUN_DIAGNOSTIC 不再依赖时钟 setText 路径。
+- 仍只诊断，不改上色、显秒、布局。
+
+### 验证
+- 四包门禁与 i18n 通过；仅本地提交，不 push/tag/Release。
+## [vc642] 1.6.62
+
+### 诊断
+- 新增 debug 前台 AutoDiagActivity：通过 am start 启动前台空白 Activity，再触发 AUTO_DIAG，避免后台广播/无前台进程导致 SystemUI 诊断 action 不响应。
+- 仍只诊断，不改上色、显秒、布局。
+
+### 验证
+- 四包门禁与 i18n 通过；仅本地提交，不 push/tag/Release。
 ## [vc641] 1.6.61
 
 ### 诊断

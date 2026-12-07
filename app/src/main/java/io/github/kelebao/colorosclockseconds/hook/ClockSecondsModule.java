@@ -523,6 +523,25 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return;
         }
 
+        // vc643: 不依赖首次 setText。SystemUI 进程一 attach 就注册配置/诊断 receiver，
+        // 否则 ColorOS15 上可能一直没有任何 receiver，RUN_DIAGNOSTIC 全部收不到。
+        try {
+            XposedBridge.hookAllMethods(android.app.Application.class, "attach",
+                    new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            try {
+                                if (param.args != null && param.args.length > 0
+                                        && param.args[0] instanceof android.content.Context) {
+                                    registerConfigReceiver((android.content.Context) param.args[0]);
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    });
+        } catch (Throwable ignored) {
+        }
+
         XposedBridge.hookAllMethods(TextView.class, "setText", new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(XC_MethodHook.MethodHookParam param) {

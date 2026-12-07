@@ -15,5 +15,9 @@
                 <action android:name="io.github.kelebao.colorosclockseconds.action.AUTO_DIAG" />
             </intent-filter>
         </receiver>
+        <activity
+            android:name=".settings.AutoDiagActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>
