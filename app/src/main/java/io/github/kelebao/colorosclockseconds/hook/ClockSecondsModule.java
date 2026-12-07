@@ -522,6 +522,49 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (!SYSTEM_UI.equals(lpparam.packageName) || !isSystemUiProcess(lpparam.processName)) {
             return;
         }
+        // vc646: 不依赖任何 Application hook；后台轮询 currentApplication，拿到 SystemUI Context
+        // 后主动注册配置/诊断 receiver。部分 ROM 的 Application.attach 早于模块加载。
+        try {
+            Thread receiverBootstrap = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    for (int i = 0; i < 30; i++) {
+                        try {
+                            Object appObj = Class.forName("android.app.ActivityThread")
+                                    .getMethod("currentApplication").invoke(null);
+                            final android.app.Application app = appObj instanceof android.app.Application
+                                    ? (android.app.Application) appObj : null;
+                            if (app != null) {
+                                final android.content.Context c = app.getApplicationContext();
+                                if (c != null) {
+                                    new android.os.Handler(android.os.Looper.getMainLooper())
+                                            .post(new Runnable() {
+                                                @Override
+                                                public void run() {
+                                                    registerConfigReceiver(c);
+                                                    if (BuildConfig.DEBUG) XposedBridge.log(
+                                                            LOG_PREFIX
+                                                                    + "receiver bootstrap registered"
+                                                                    + " from currentApplication");
+                                                }
+                                            });
+                                    return;
+                                }
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                        try {
+                            Thread.sleep(500L);
+                        } catch (Throwable ignored) {
+                            return;
+                        }
+                    }
+                }
+            }, "ClockSecondsReceiverBootstrap");
+            receiverBootstrap.setDaemon(true);
+            receiverBootstrap.start();
+        } catch (Throwable ignored) {
+        }
 
         // vc643: 不依赖首次 setText。SystemUI 进程一 attach 就注册配置/诊断 receiver，
         // 否则 ColorOS15 上可能一直没有任何 receiver，RUN_DIAGNOSTIC 全部收不到。

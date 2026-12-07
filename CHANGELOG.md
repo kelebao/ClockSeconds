@@ -1,5 +1,13 @@
 # 更新日志（Changelog）
 
+## [vc646] 1.6.66
+
+### 诊断
+- 增加 receiver bootstrap：模块加载后后台轮询 ActivityThread.currentApplication()，拿到 SystemUI Context 后主动 registerConfigReceiver，解决部分 ROM 上 Application.attach/callApplicationOnCreate 早于模块加载、诊断 receiver 永不注册的问题。
+- 仍只诊断，不改上色、显秒、布局。
+
+### 验证
+- 四包门禁与 i18n 通过；仅本地提交，不 push/tag/Release。
 ## [vc645] 1.6.65
 
 ### 诊断
