@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc619] 1.6.39
+
+### 修复
+- **通知 app 图标仍随秒宽左右位移**：vc618 的两帧验证样本不足。用户三帧 15:20:01/03/11 量化显示三个通知 app 图标整体位移 +16px / -14px；SystemUI 日志同时显示 StatClock 的 minWidth 在 226 与 211 之间跳，正是位移来源。vc619 改为全进程缓存同一个时钟槽位最小宽度，并在配置 tnum/缩放后只测一次；撤销 vc618 中未能缩小文本、反而可能撑大文本的 equalizeClockWidth() 调用。
+- 诊断新增 cachedClockMinWidthPx，保留 pick.minWidth/maxWidth/textScaleX/fontFeatures/paintWidthPx 用于确认槽位稳定。
+
+### 验证
+- 四包门禁 vc619 / 1.6.39 全绿，i18n 通过；dist/vc619 归档（本轮仅本地提交，不推送/不打 tag/不发 Release）。
+- 真机验证需覆盖秒数 1、2、3、11 等多帧，而不能只看相邻两秒。
 ## [vc618] 1.6.38
 
 ### 修复

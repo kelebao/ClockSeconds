@@ -119,6 +119,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile int sClockWidthEqualizedCount;
     private static volatile float sLastClockWidthPadPx;
     private static volatile float sLastClockWidthTargetPx;
+    /** vc619: 全进程共享的时钟槽位最小宽度，避免新建 StatClock 实例重测出不同 pin。 */
+    private static volatile int sClockMinWidthPx = -1;
 
     /**
      * ColorOS 16/17 的 Oplus 时钟实现：{@code setTextWithRedOneStyle} 会在每次时钟更新
@@ -1041,13 +1043,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             try {
                 // 只设 minWidth：给短字符串一个下限，长字符串不会被裁剪
                 // （实测 StatClock 会覆写 getMaxWidth/onMeasure，setMaxWidth 既无效还可能裁剪文本）。
-                int width = (int) Math.ceil(view.getPaint().measureText("88:88:88"))
-                        + view.getCompoundPaddingLeft() + view.getCompoundPaddingRight();
-                view.setMinWidth(width);
-                // vc321：等宽数字（tnum）让每个数字格宽度一致 → 文本宽度恒定、图标不再随秒跳；
-                // 再把整体横向压缩 8%，把 tnum 比比例数字多出来的宽度收回去，观感接近紧凑版。
+                // vc619: 先固定字体特性与缩放，再只测一次并缓存宽度。
+                // vc618 实测 StatClock 会在运行中被重建；不同实例测 "88:88:88" 得到 226/211 两种
+                // minWidth，通知 app 图标随之左右跳 15px。必须全进程共用同一个值。
                 applyTnumKeepingExisting(view);
                 view.setTextScaleX(0.92f);
+                if (sClockMinWidthPx <= 0) {
+                    sClockMinWidthPx = (int) Math.ceil(view.getPaint().measureText("88:88:88"))
+                            + view.getCompoundPaddingLeft() + view.getCompoundPaddingRight();
+                }
+                view.setMinWidth(sClockMinWidthPx);
             } catch (Throwable ignored) {
                 // 测量失败不影响核心功能
             }
@@ -1664,12 +1669,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             markEnd = text.length();
         }
         int timeEndAbs = timeStart + timeText.length();
-        // vc618: ColorOS 通知 app 图标跟随时钟文本实际宽度；tnum 在某些 StatClock 上未生效，
-        // 秒数 1→2 的宽度差仍会推图标。把整串补到“全 8”宽度，图标槽位就能稳定。
-        // 只在状态栏显秒路径启用，避免影响 QS 大钟/悬浮窗/预览。
-        if (withSeconds && isStatusBarClock(view)) {
-            text = equalizeClockWidth(view, text);
-        }
         if (!text.endsWith("​")) {
             text = text + "​";
         }
@@ -2495,6 +2494,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             root.put("clockWidthEqualizedCount", sClockWidthEqualizedCount);
             root.put("lastClockWidthPadPx", Math.round(sLastClockWidthPadPx * 100f) / 100f);
             root.put("lastClockWidthTargetPx", Math.round(sLastClockWidthTargetPx * 100f) / 100f);
+            root.put("cachedClockMinWidthPx", sClockMinWidthPx);
             root.put("taskShow", sTaskShow);
             root.put("taskCount", sTasks.size());
             root.put("gesture", ClockSecondsConfig.getGesture(cr));
