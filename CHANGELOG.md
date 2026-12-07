@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc620] 1.6.40
+
+### 修复
+- **通知 app 图标位移最终修复**：vc619 的 minWidth 缓存仍被 StatClock 的 onMeasure/getMinWidth 绕过，15 秒日志显示 pin 在 226/211/196 间跳。vc620 直接把状态栏时钟 LayoutParams.width 固定为全进程缓存的最大宽度（取各实例最大值，只放宽不收缩），并在每次写秒前幂等重断言；不再用文本补空格或 setMinWidth 猜测。
+- 诊断新增 clockLayoutWidthFixCount；cachedClockMinWidthPx 与 pick.minWidth 用于确认槽位与布局宽度稳定。
+
+### 验证
+- 四包门禁 vc620 / 1.6.40 全绿，i18n 通过；dist/vc620 归档（本轮仅本地提交，不推送/不打 tag/不发 Release）。
+- 真机验证需连续 15 秒覆盖秒数 1/2/3/11 等多帧，要求所有通知 app 图标包围盒一致且 WRITE-CHECK pin 恒定。
 ## [vc619] 1.6.39
 
 ### 修复

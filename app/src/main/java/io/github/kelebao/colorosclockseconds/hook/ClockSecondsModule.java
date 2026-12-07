@@ -121,6 +121,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile float sLastClockWidthTargetPx;
     /** vc619: 全进程共享的时钟槽位最小宽度，避免新建 StatClock 实例重测出不同 pin。 */
     private static volatile int sClockMinWidthPx = -1;
+    private static volatile int sClockLayoutWidthFixCount;
 
     /**
      * ColorOS 16/17 的 Oplus 时钟实现：{@code setTextWithRedOneStyle} 会在每次时钟更新
@@ -1048,11 +1049,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 // minWidth，通知 app 图标随之左右跳 15px。必须全进程共用同一个值。
                 applyTnumKeepingExisting(view);
                 view.setTextScaleX(0.92f);
-                if (sClockMinWidthPx <= 0) {
-                    sClockMinWidthPx = (int) Math.ceil(view.getPaint().measureText("88:88:88"))
-                            + view.getCompoundPaddingLeft() + view.getCompoundPaddingRight();
-                }
+                int measured = (int) Math.ceil(view.getPaint().measureText("88:88:88"))
+                        + view.getCompoundPaddingLeft() + view.getCompoundPaddingRight();
+                // 取所有实例的最大值：StatClock 可能在不同实例里给出不同 minWidth。
+                if (measured > sClockMinWidthPx) sClockMinWidthPx = measured;
                 view.setMinWidth(sClockMinWidthPx);
+                enforceClockLayoutWidth(view);
             } catch (Throwable ignored) {
                 // 测量失败不影响核心功能
             }
@@ -1062,6 +1064,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // 不锁宽度（issue #2 教训：锁宽会让 HyperOS 时钟整块消失），只切等宽数字（tnum）。
             // 注意必须「追加」而不是覆盖：MIUI 自己设置了圆角字形等特性，直接覆盖会让数字不圆润、冒号变方。
             applyTnumKeepingExisting(view);
+        }
+    }
+
+    /** vc620: setMinWidth 会被 StatClock 的 onMeasure/getMinWidth 覆盖，直接固定 LayoutParams.width。 */
+    private static void enforceClockLayoutWidth(TextView view) {
+        if (!isOplusDevice() || view == null || sClockMinWidthPx <= 0) return;
+        try {
+            android.view.ViewGroup.LayoutParams lp = view.getLayoutParams();
+            if (lp != null && lp.width != sClockMinWidthPx) {
+                lp.width = sClockMinWidthPx;
+                view.setLayoutParams(lp);
+                sClockLayoutWidthFixCount++;
+            }
+        } catch (Throwable ignored) {
         }
     }
 
@@ -2495,6 +2511,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             root.put("lastClockWidthPadPx", Math.round(sLastClockWidthPadPx * 100f) / 100f);
             root.put("lastClockWidthTargetPx", Math.round(sLastClockWidthTargetPx * 100f) / 100f);
             root.put("cachedClockMinWidthPx", sClockMinWidthPx);
+            root.put("clockLayoutWidthFixCount", sClockLayoutWidthFixCount);
             root.put("taskShow", sTaskShow);
             root.put("taskCount", sTasks.size());
             root.put("gesture", ClockSecondsConfig.getGesture(cr));
@@ -4007,6 +4024,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      *        即使视图尚未达到 live（alpha<51、尚未完全 laidOut）。只对 shade 角色放开。
      */
     private static void writeTime(TextView view, boolean allowShadeTransition) {
+        // vc620: ROM 可能在时钟更新时重建 LayoutParams；写秒前幂等重断言固定宽度。
+        enforceClockLayoutWidth(view);
         // 面板/大钟在展开收起动画里会被缩放，动画期间每次 setText 都会让动画重新测量 → 视觉抖动。
         // 检测到尺寸正在剧烈变化就跳过这一帧写入（动画结束尺寸稳定后自然恢复）。
         // vc383：QS ticker 的过渡写入不受该限制，否则下拉全程都不走秒。
