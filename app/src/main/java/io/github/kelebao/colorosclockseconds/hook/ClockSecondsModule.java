@@ -127,6 +127,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile boolean sGradientOn;
     /** vc550：状态栏时间加粗开关缓存（默认关，与颜色同批重读）。 */
     private static volatile boolean sClockBoldOn = false;
+    /** vc625: 字体能力检测——只有第三方字体数字不等宽时才补偿秒数段。 */
+    private static volatile float sFontDigitSpreadPx = -1f;
+    private static volatile boolean sFontTnumEffective = true;
+    private static volatile int sFontSecondsPadCount;
     /** 渐变端点色缓存（{@code GRADIENT_COLOR_AUTO} = 跟随首位 / 末位数字）。 */
     private static volatile int sGradientStart = ClockSecondsConfig.GRADIENT_COLOR_AUTO;
     private static volatile int sGradientEnd = ClockSecondsConfig.GRADIENT_COLOR_AUTO;
@@ -1559,6 +1563,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         String timeText = hhmm + (withSeconds
                 ? String.format(Locale.US, ":%02d", (int) ((System.currentTimeMillis() / 1000) % 60))
                 : "");
+        // vc625: 只在 ColorOS 状态栏显秒时按字体能力补偿秒数段；默认字体/其它 ROM 原样返回。
+        if (withSeconds && isStatusBarClock(view) && isOplusDevice()) {
+            timeText = equalizeSecondsDigits(view, timeText);
+        }
         int timeEnd = timeText.length();
         boolean qs = isQsClock(view);
         String label = "";
@@ -2440,7 +2448,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return secondsOn() + "|" + sMarkOn + "|" + sMarkMode + "|" + sMarkPosition
                 + "|" + sMarkLayout + "|" + sMarkPercent + "|" + sMarkCustom
                 + "|" + sMarkCustomBefore + "|" + sMarkDateKey + "|" + sClockBoldOn
-                + "|" + fontScale + "|" + orientation + "|" + hour12;
+                + "|" + fontScale + "|" + orientation + "|" + hour12
+                + "|" + (sClockView == null ? "" : String.valueOf(sClockView.getTypeface()));
     }
 
     private static void collectNotificationIconViews(View v, java.util.List<View> out,
@@ -2485,6 +2494,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("oplus", isOplusDevice());
             o.put("xiaomi", isXiaomiDevice());
             o.put("configSignature", clockDiagConfigSignature());
+            o.put("typeface", String.valueOf(clock.getTypeface()));
+            float spread = fontDigitSpread(clock, null);
+            o.put("digitSpreadPx", Math.round(spread * 100f) / 100f);
+            o.put("tnumEffective", spread <= 0.6f);
+            o.put("fontSecondsPadCount", sFontSecondsPadCount);
 
             java.util.List<View> icons = new java.util.ArrayList<View>();
             View rootView = clock.getRootView();
@@ -3921,6 +3935,67 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     // ==================================================================
     // 文本覆写（保留系统原文本，追加的秒继承时钟文字色，仅追加秒）
     // ==================================================================
+
+    /** vc625: 实测当前字体 0~9 的最大/最小数字宽度差；0 表示真正等宽。 */
+    private static float fontDigitSpread(TextView view, float[] widthsOut) {
+        if (view == null) return 0f;
+        android.text.TextPaint p = view.getPaint();
+        if (p == null) return 0f;
+        float max = 0f;
+        float min = Float.MAX_VALUE;
+        for (int i = 0; i < 10; i++) {
+            float w = p.measureText(String.valueOf((char) ('0' + i)));
+            if (widthsOut != null) widthsOut[i] = w;
+            if (w > max) max = w;
+            if (w < min) min = w;
+        }
+        return max - min;
+    }
+
+    /** vc625: 只给秒数段的不等宽数字补不可见细空格；保留用户字形和原有颜色 Span。 */
+    private static String equalizeSecondsDigits(TextView view, String text) {
+        if (view == null || text == null || text.isEmpty()) return text;
+        try {
+            float[] widths = new float[10];
+            float spread = fontDigitSpread(view, widths);
+            sFontDigitSpreadPx = spread;
+            sFontTnumEffective = spread <= 0.6f;
+            if (sFontTnumEffective) return text;
+            int colon = text.lastIndexOf(':');
+            if (colon < 0 || colon + 3 > text.length()) return text;
+            float max = 0f;
+            for (float w : widths) if (w > max) max = w;
+            String[] cps = { "\u200A", "\u2009", "\u2006", "\u2005", "\u2004", "\u2002" };
+            float[] cw = new float[cps.length];
+            android.text.TextPaint p = view.getPaint();
+            if (p != null) {
+                for (int i = 0; i < cps.length; i++) cw[i] = p.measureText(cps[i]);
+            }
+            StringBuilder sb = new StringBuilder(text.length() + 16);
+            sb.append(text, 0, colon + 1);
+            for (int i = colon + 1; i < text.length(); i++) {
+                char ch = text.charAt(i);
+                sb.append(ch);
+                if (ch < '0' || ch > '9') continue;
+                float need = max - widths[ch - '0'];
+                int guard = 0;
+                while (need > 0.6f && guard++ < 12) {
+                    int best = -1;
+                    for (int k = 0; k < cps.length; k++) {
+                        if (cw[k] <= 0f || cw[k] > need + 0.6f) continue;
+                        if (best < 0 || cw[k] > cw[best]) best = k;
+                    }
+                    if (best < 0) break;
+                    sb.append(cps[best]);
+                    need -= cw[best];
+                }
+            }
+            sFontSecondsPadCount++;
+            return sb.toString();
+        } catch (Throwable ignored) {
+            return text;
+        }
+    }
 
     /**
      * vc319：把整串时钟文本的渲染宽度补齐到定值（ColorOS 专供）。

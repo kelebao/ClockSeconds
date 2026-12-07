@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc625] 1.6.45
+
+### 修复
+- **第三方字体导致通知 app 图标抖动**：在 ColorOS 状态栏显秒路径增加字体能力检测，实测 0~9 的最大/最小数字宽度差；差值≤0.6px 的默认/有效 tnum 字体直接跳过，完全保持 vc616 行为。只有数字不等宽时才对秒数段每个数字补不可见细空格，把 :ss 宽度补到当前字体最大数字宽度，不改 HH:mm、不改前后缀、不改字形、不换字体。
+- 诊断 clockWidth 新增 typeface、digitSpreadPx、tnumEffective、fontSecondsPadCount；configSignature 加入字体指纹。
+
+### 验证
+- 四包门禁 vc625 / 1.6.45 全绿，i18n 通过；dist/vc625 归档（仅本地提交，不推送/不打 tag/不发 Release）。
+- 真机要求：系统默认字体下 tnumEffective=true、fontSecondsPadCount=0、行为与 vc616 一致；第三方不等宽字体下秒数变化不再推动通知 app 图标。
 ## [vc624] 1.6.44
 
 ### 修复
