@@ -123,6 +123,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile int sClockMinWidthPx = -1;
     private static volatile int sClockLayoutWidthFixCount;
     private static volatile int sClockLayoutWidthPx = -1;
+    private static volatile String sClockWidthSignature = "";
 
     /**
      * ColorOS 16/17 的 Oplus 时钟实现：{@code setTextWithRedOneStyle} 会在每次时钟更新
@@ -1072,15 +1073,43 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static void enforceClockLayoutWidth(TextView view) {
         if (!isOplusDevice() || view == null || sClockMinWidthPx <= 0) return;
         try {
-            // StatClock 自己的 getMinWidth() 可能大于缓存测量值；取两者最大值，
-            // 避免 pin=226 / lp=220 这种 1px 级边缘位移。
-            int target = Math.max(sClockMinWidthPx, view.getMinWidth());
-            if (target > sClockLayoutWidthPx) sClockLayoutWidthPx = target;
+            view.setEllipsize(null);
+            int target = sClockLayoutWidthPx > 0
+                    ? sClockLayoutWidthPx : Math.max(sClockMinWidthPx, view.getMinWidth());
             android.view.ViewGroup.LayoutParams lp = view.getLayoutParams();
-            if (lp != null && lp.width != sClockLayoutWidthPx) {
-                lp.width = sClockLayoutWidthPx;
+            if (lp != null && lp.width != target) {
+                lp.width = target;
                 view.setLayoutParams(lp);
                 sClockLayoutWidthFixCount++;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** vc622: 配置变化（显秒/前后缀/日期/加粗）才按当前完整文本重算槽位；秒数跳动不重算。 */
+    private static String clockWidthSignature() {
+        return secondsOn() + "|" + sMarkOn + "|" + sMarkMode + "|" + sMarkPosition
+                + "|" + sMarkLayout + "|" + sMarkPercent + "|" + sMarkCustom
+                + "|" + sMarkCustomBefore + "|" + sMarkDateKey + "|" + sClockBoldOn;
+    }
+
+    private static void applyClockWidthForText(TextView view, CharSequence text) {
+        if (!isOplusDevice() || view == null || text == null) return;
+        try {
+            String sig = clockWidthSignature();
+            int needed = (int) Math.ceil(view.getPaint().measureText(text.toString())
+                    + view.getCompoundPaddingLeft() + view.getCompoundPaddingRight());
+            boolean configChanged = !sig.equals(sClockWidthSignature);
+            if (configChanged || needed > sClockLayoutWidthPx) {
+                sClockLayoutWidthPx = Math.max(sClockMinWidthPx > 0 ? sClockMinWidthPx : 0, needed);
+                sClockWidthSignature = sig;
+                view.setEllipsize(null);
+                android.view.ViewGroup.LayoutParams lp = view.getLayoutParams();
+                if (lp != null && lp.width != sClockLayoutWidthPx) {
+                    lp.width = sClockLayoutWidthPx;
+                    view.setLayoutParams(lp);
+                    sClockLayoutWidthFixCount++;
+                }
             }
         } catch (Throwable ignored) {
         }
@@ -2518,6 +2547,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             root.put("cachedClockMinWidthPx", sClockMinWidthPx);
             root.put("clockLayoutWidthFixCount", sClockLayoutWidthFixCount);
             root.put("clockLayoutWidthPx", sClockLayoutWidthPx);
+            root.put("clockWidthSignature", sClockWidthSignature);
             root.put("taskShow", sTaskShow);
             root.put("taskCount", sTasks.size());
             root.put("gesture", ClockSecondsConfig.getGesture(cr));
@@ -4071,6 +4101,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         final int markStart = builtMarkStart[0];
         final int markEnd = builtMarkEnd[0];
         applySuffixGap(view, sb, builtGapStart[0], markStart);
+        // vc622: 显秒/前后缀变化后立刻扩宽，避免固定槽位把文本裁成三个点。
+        applyClockWidthForText(view, sb);
         // ColorOS 专属样式：仅把「小时十位数」标红（如 13 的 1、05 的 0），其余（含秒）保持系统原色。
         // 日期钟的日期/星期是系统原文，不套时间后缀的小字号/弱化色，也不参与逐位上色。
         applyDigitColors(sb, view, timeStart, timeEnd);
@@ -7768,11 +7800,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                     } else if (ClockSecondsConfig.TASKS_KEY.equals(key)) {
                                         // 任务列表被外部（adb / 设置页直写）改动：重算窗口。
                                         reloadTasks(context);
-                                    } else if (ClockSecondsConfig.MARK_LAYOUT_KEY.equals(key)
+                                    } else if (ClockSecondsConfig.MARK_ENABLED_KEY.equals(key)
+                                            || ClockSecondsConfig.MARK_MODE_KEY.equals(key)
+                                            || ClockSecondsConfig.MARK_LAYOUT_KEY.equals(key)
                                             || ClockSecondsConfig.MARK_POSITION_KEY.equals(key)
                                             || ClockSecondsConfig.MARK_SIZE_KEY.equals(key)
                                             || ClockSecondsConfig.MARK_COLOR_KEY.equals(key)
-                                            || ClockSecondsConfig.MARK_CUSTOM_KEY.equals(key)) {
+                                            || ClockSecondsConfig.MARK_CUSTOM_KEY.equals(key)
+                                            || ClockSecondsConfig.MARK_CUSTOM_BEFORE_KEY.equals(key)) {
                                         // 前后缀排版 / 位置 / 字号 / 自定义文字被外部直写（adb / 测试）：
                                         // 重读配置并立即重写时钟。
                                         sMarkLoaded = false;
@@ -7792,6 +7827,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
                                 ClockSecondsConfig.TASKS_KEY), false, sSecureObserver);
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
+                                ClockSecondsConfig.MARK_ENABLED_KEY), false, sSecureObserver);
+                        ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
+                                ClockSecondsConfig.MARK_MODE_KEY), false, sSecureObserver);
+                        ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
                                 ClockSecondsConfig.MARK_LAYOUT_KEY), false, sSecureObserver);
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
                                 ClockSecondsConfig.MARK_POSITION_KEY), false, sSecureObserver);
@@ -7801,6 +7840,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 ClockSecondsConfig.MARK_COLOR_KEY), false, sSecureObserver);
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
                                 ClockSecondsConfig.MARK_CUSTOM_KEY), false, sSecureObserver);
+                        ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
+                                ClockSecondsConfig.MARK_CUSTOM_BEFORE_KEY), false, sSecureObserver);
                     } catch (Throwable ignored2) {
                         // 监听注册失败不影响广播路径
                     }
