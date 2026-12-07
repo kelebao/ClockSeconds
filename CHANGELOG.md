@@ -7,7 +7,7 @@
 - 诊断根新增 moduleSecondsKey、effectiveSecondsKey；仅记录事件，不改变显秒/task/Secure 行为。
 
 ### 说明
-- 该版本面向 OriginOS 5 / Android 15 远程诊断；不依赖 ColorOS17 原生显秒控制器。
+- 该版本面向 OriginOS 5 / Android 15 远程诊断；不依赖 ColorOS17 原生显秒控制器。本地 ColorOS16 导出验证：moduleSecondsKey=1、effectiveSecondsKey=-1，secondsStateTrace 含 module_start/ping_heartbeat 事件，字段正常出现。
 ## [vc626] 1.6.46
 
 ### 修复
