@@ -1,5 +1,12 @@
 # 更新日志（Changelog）
 
+## [vc624] 1.6.44
+
+### 修复
+- vc623 诊断的 notificationAppIcons 采集使用 IdentityHashMap.keySet()，add() 抛 UnsupportedOperationException；vc624 改为 Collections.newSetFromMap(IdentityHashMap)。诊断字段不变，仍不改布局行为。
+
+### 验证
+- 四包门禁 vc624 / 1.6.44 全绿，i18n 通过；dist/vc624 归档（仅本地提交，不推送/不打 tag/不发 Release）。
 ## [vc623] 1.6.43
 
 ### 诊断

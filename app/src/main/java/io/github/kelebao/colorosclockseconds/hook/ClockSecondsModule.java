@@ -2490,7 +2490,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             View rootView = clock.getRootView();
             if (rootView != null) {
                 collectNotificationIconViews(rootView, icons,
-                        new java.util.IdentityHashMap<View, Boolean>().keySet(), 0);
+                        java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<View, Boolean>()), 0);
             }
             org.json.JSONArray arr = new org.json.JSONArray();
             int[] loc = new int[2];
