@@ -93,7 +93,13 @@ public final class AutoDiagReceiver extends BroadcastReceiver {
         } catch (Throwable t) {
             Log.w(TAG, "register result receiver failed", t);
         }
-        sendRun(app);
+        // vc641: 与设置页按钮一致，先等 SystemUI setText hook 完成 receiver 注册再发。
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!finished) sendRun(app);
+            }
+        }, 3000L);
         handler.postDelayed(timeout, TIMEOUT_MS);
     }
 

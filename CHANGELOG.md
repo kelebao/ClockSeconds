@@ -1,5 +1,13 @@
 # 更新日志（Changelog）
 
+## [vc641] 1.6.61
+
+### 诊断
+- AUTO_DIAG 改与设置页一致：启动后延迟 3 秒再发第一次 RUN_DIAGNOSTIC，给 SystemUI setText hook 完成 receiver 注册的时间；第二次仍在收到首个结果后发送。
+- 仍只诊断，不改上色、显秒、布局。
+
+### 验证
+- 四包门禁与 i18n 通过；仅本地提交，不 push/tag/Release。
 ## [vc640] 1.6.60
 
 ### 诊断
