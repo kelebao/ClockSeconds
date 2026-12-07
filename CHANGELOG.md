@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc634] 1.6.54
+
+### 诊断
+- 小米/HyperOS 锁屏电池专项：锁屏抓取补加 WindowManagerGlobal 全部窗口根，记录 roots（class/windowType/keyguardWindow/w/h/attached）；每个电池候选视图增加 rootClass、windowType、离屏 pixelStats 和最多 80 个节点的 subtree，覆盖 MiuiBatteryMeterView / MiuiHollowBatteryMeterIconView 等 MIUI 结构。
+- vivo/OriginOS 显秒专项：新增 clockEventTrace，记录每次 ACTION_DOWN/UP/CANCEL/POINTER_UP 的坐标、hit、gesture、pendingTap、时钟 rect/hitArea，以及每次 clock_tap toggle 的触发视图、时间、调用栈和 keyguard/panel 状态。
+- 仅诊断，不改上色、显秒、布局或重建行为。
+
+### 验证
+- 四包门禁与 i18n 通过；仅本地提交，不 push/tag/Release。
 ## [vc633] 1.6.53
 
 ### 修复

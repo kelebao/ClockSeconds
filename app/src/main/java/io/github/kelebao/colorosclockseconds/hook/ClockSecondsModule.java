@@ -327,6 +327,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** vc632: 只读记录电池本体/闪电的字形提取分支与像素数，供导出诊断确认数字层未被误判。 */
     private static final WeakHashMap<View, org.json.JSONObject> BATTERY_GLYPH_DIAG =
             new WeakHashMap<View, org.json.JSONObject>();
+    /** vc634: 只读记录时钟触摸/clock_tap，定位误关显秒。 */
+    private static final int CLOCK_EVENT_TRACE_MAX = 100;
+    private static final Object CLOCK_EVENT_LOCK = new Object();
+    private static final java.util.ArrayDeque<org.json.JSONObject> CLOCK_EVENT_TRACE =
+            new java.util.ArrayDeque<org.json.JSONObject>();
     private static final Paint STATUS_ICON_LAYER_PAINT = new Paint();
     private static final WeakHashMap<View, Integer> STATUS_ICON_ORIG_TEXT_COLORS = new WeakHashMap<View, Integer>();
     /** vc403：整排共享的色带配置；绘制层按各 View 的 canvas 偏移重建 shader，图标内部也是同一条渐变。 */
@@ -2579,6 +2584,157 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return arr;
     }
 
+    /** vc634: 只读记录时钟触摸与 clock_tap 触发上下文。 */
+    private static void noteClockEvent(String kind, MotionEvent ev, boolean hit, int gesture, String extra) {
+        try {
+            org.json.JSONObject e = new org.json.JSONObject();
+            e.put("kind", kind);
+            e.put("at", System.currentTimeMillis());
+            if (ev != null) {
+                e.put("actionRaw", ev.getAction());
+                e.put("actionMasked", ev.getActionMasked());
+                e.put("eventTime", ev.getEventTime());
+                e.put("downTime", ev.getDownTime());
+                e.put("x", Math.round(ev.getRawX() * 10f) / 10f);
+                e.put("y", Math.round(ev.getRawY() * 10f) / 10f);
+            }
+            e.put("hit", hit);
+            e.put("gesture", gesture);
+            e.put("pendingTap", sPendingTap);
+            e.put("lastTapAgeMs", sLastTapTime == 0L ? -1L
+                    : Math.max(0L, System.currentTimeMillis() - sLastTapTime));
+            e.put("lastToggleAgeMs", sLastToggleAt == 0L ? -1L
+                    : Math.max(0L, System.currentTimeMillis() - sLastToggleAt));
+            if (sClockView != null) {
+                e.put("clockRes", statusIconResName(sClockView));
+                e.put("clockCls", sClockView.getClass().getName());
+                e.put("clockText", String.valueOf(sClockView.getText()));
+                e.put("clockRect", sClockRect == null ? "" : sClockRect.flattenToString());
+            }
+            try { e.put("hitArea", tappableClockArea().flattenToString()); } catch (Throwable ignored) {}
+            if (extra != null && !extra.isEmpty()) e.put("extra", extra);
+            synchronized (CLOCK_EVENT_LOCK) {
+                if (CLOCK_EVENT_TRACE.size() >= CLOCK_EVENT_TRACE_MAX) CLOCK_EVENT_TRACE.removeFirst();
+                CLOCK_EVENT_TRACE.addLast(e);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void noteClockTap(View view, boolean enabledAfter) {
+        try {
+            org.json.JSONObject e = new org.json.JSONObject();
+            e.put("kind", "toggle");
+            e.put("at", System.currentTimeMillis());
+            e.put("enabledAfter", enabledAfter);
+            if (view != null) {
+                e.put("clockRes", statusIconResName(view));
+                e.put("clockCls", view.getClass().getName());
+                if (view instanceof TextView) e.put("clockText", String.valueOf(((TextView) view).getText()));
+                e.put("clockRect", sClockRect == null ? "" : sClockRect.flattenToString());
+                e.put("insideKeyguard", isInsideKeyguard(view));
+                try {
+                    e.put("gesture", ClockSecondsConfig.getGesture(
+                            view.getContext().getContentResolver()));
+                } catch (Throwable ignored) {
+                }
+            }
+            e.put("lastTouchX", (int) sLastTouchX);
+            e.put("lastTouchY", (int) sLastTouchY);
+            e.put("lastTouchTime", sLastTouchTime);
+            e.put("lastHit", sLastHit);
+            e.put("pendingTap", sPendingTap);
+            e.put("panelMode", sStatusIconPanelMode);
+            try { e.put("hitArea", tappableClockArea().flattenToString()); } catch (Throwable ignored) {}
+            StackTraceElement[] st = Thread.currentThread().getStackTrace();
+            StringBuilder sb = new StringBuilder();
+            for (int i = 2; i < st.length && i < 14; i++) {
+                if (sb.length() > 0) sb.append(" <- ");
+                sb.append(st[i].getClassName()).append('.').append(st[i].getMethodName())
+                        .append(':').append(st[i].getLineNumber());
+            }
+            e.put("stack", sb.toString());
+            synchronized (CLOCK_EVENT_LOCK) {
+                if (CLOCK_EVENT_TRACE.size() >= CLOCK_EVENT_TRACE_MAX) CLOCK_EVENT_TRACE.removeFirst();
+                CLOCK_EVENT_TRACE.addLast(e);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static org.json.JSONArray clockEventTraceJson() {
+        org.json.JSONArray arr = new org.json.JSONArray();
+        synchronized (CLOCK_EVENT_LOCK) {
+            for (org.json.JSONObject e : CLOCK_EVENT_TRACE) arr.put(e);
+        }
+        return arr;
+    }
+
+    /** vc634: 只读枚举 WindowManagerGlobal 的全部窗口根，补抓 keyguard 窗口。 */
+    private static void addAllWindowRoots(java.util.List<View> roots) {
+        try {
+            Class<?> c = Class.forName("android.view.WindowManagerGlobal");
+            Object inst = c.getMethod("getInstance").invoke(null);
+            for (String fieldName : new String[]{"mViews", "mRoots"}) {
+                try {
+                    java.lang.reflect.Field f = c.getDeclaredField(fieldName);
+                    f.setAccessible(true);
+                    Object val = f.get(inst);
+                    if (!(val instanceof java.util.List)) continue;
+                    for (Object o : (java.util.List<?>) val) {
+                        View v = null;
+                        if (o instanceof View) {
+                            v = (View) o;
+                        } else if (o != null) {
+                            try {
+                                java.lang.reflect.Method m = o.getClass().getMethod("getView");
+                                Object x = m.invoke(o);
+                                if (x instanceof View) v = (View) x;
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                        if (v == null) continue;
+                        View root = v.getRootView();
+                        if (root != null && !roots.contains(root)) roots.add(root);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void appendViewSubtree(View v, int depth,
+            org.json.JSONArray arr, int[] count) {
+        if (v == null || depth > 6 || count[0] >= 80) return;
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("cls", v.getClass().getName());
+            o.put("res", statusIconResName(v));
+            o.put("w", v.getWidth());
+            o.put("h", v.getHeight());
+            o.put("visibility", v.getVisibility());
+            o.put("alpha", Math.round(v.getAlpha() * 100f) / 100f);
+            o.put("depth", depth);
+            if (v instanceof TextView) {
+                TextView tv = (TextView) v;
+                o.put("text", String.valueOf(tv.getText()));
+                o.put("textColor", String.format(java.util.Locale.US, "#%08X", tv.getCurrentTextColor()));
+                o.put("textSize", Math.round(tv.getTextSize()));
+                o.put("background", tv.getBackground() == null ? "" : tv.getBackground().getClass().getName());
+            }
+            arr.put(o);
+            count[0]++;
+            if (v instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++) {
+                    appendViewSubtree(g.getChildAt(i), depth + 1, arr, count);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** vc628: 只读收集一个候选电池/数字视图，不修改任何属性。 */
     private static org.json.JSONObject lockscreenBatteryItemJson(View v) {
         org.json.JSONObject o = new org.json.JSONObject();
@@ -2611,6 +2767,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         Integer dh = STATUS_ICON_DRAW_HITS.get(v);
         o.put("drawHits", dh == null ? 0 : dh.intValue());
         o.put("tinted", STATUS_ICON_TINTED.contains(v));
+        View root = v.getRootView();
+        o.put("rootClass", root == null ? "" : root.getClass().getName());
+        o.put("windowType", windowTypeOf(root));
+        o.put("pixelStats", batteryTogglePixelStatsJson(v));
+        org.json.JSONArray sub = new org.json.JSONArray();
+        appendViewSubtree(v, 0, sub, new int[]{0});
+        o.put("subtree", sub);
         } catch (Throwable ignored) {
         }
         return o;
@@ -2677,6 +2840,24 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     }
                 }
             }
+            // vc634: 补抓 WindowManagerGlobal 的全部窗口根，MIUI/HyperOS 的 keyguard 电池可能不在状态栏根里。
+            addAllWindowRoots(roots);
+            org.json.JSONArray rootArr = new org.json.JSONArray();
+            for (View r : roots) {
+                try {
+                    org.json.JSONObject ro = new org.json.JSONObject();
+                    ro.put("cls", r.getClass().getName());
+                    ro.put("windowType", windowTypeOf(r));
+                    ro.put("keyguardWindow", isKeyguardWindowView(r));
+                    ro.put("w", r.getWidth());
+                    ro.put("h", r.getHeight());
+                    ro.put("attached", r.isAttachedToWindow());
+                    rootArr.put(ro);
+                } catch (Throwable ignored) {
+                }
+            }
+            snap.put("roots", rootArr);
+            snap.put("rootCount", rootArr.length());
             java.util.List<View> out = new java.util.ArrayList<View>();
             java.util.Set<View> seen = java.util.Collections.newSetFromMap(
                     new java.util.IdentityHashMap<View, Boolean>());
@@ -2962,6 +3143,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     ClockSecondsConfig.MODULE_SECONDS_KEY, -1));
             root.put("effectiveSecondsKey", ClockSecondsConfig.getEffectiveSeconds(cr));
             root.put("secondsStateTrace", secondsStateTraceJson());
+            // vc634: 时钟触摸与 clock_tap 触发上下文，定位误关显秒。
+            root.put("clockEventTrace", clockEventTraceJson());
             // vc628: 锁屏电池数字专项诊断（需按“运行诊断→锁屏→再运行诊断”抓取）。
             root.put("lockscreenBatteryCheck", lockscreenBatteryDiagnosticJson());
             root.put("batteryToggleCheck", batteryToggleCheckJson());
@@ -3352,6 +3535,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 sLastTouchY = y;
                 sLastTouchTime = System.currentTimeMillis();
                 sLastHit = hit;
+                // vc634: 只读记录每次按下，便于远程复现误关显秒。
+                noteClockEvent("down", ev, hit, gesture, null);
                 if (BuildConfig.DEBUG) {
                     XposedBridge.log(LOG_PREFIX + "touch DOWN at (" + x + "," + y + ") rect="
                             + sClockRect + " area=" + hitArea + " hit=" + hit);
@@ -3389,12 +3574,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     }
                 }
             } else if (action == MotionEvent.ACTION_CANCEL) {
+                noteClockEvent("cancel", ev, sLastHit, gesture, null);
                 sPendingTap = false;
                 if (sLongPressTask != null) {
                     sTouchHandler.removeCallbacks(sLongPressTask);
                     sLongPressTask = null;
                 }
             } else if (raw == MotionEvent.ACTION_POINTER_UP) {
+                noteClockEvent("pointer_up", ev, sLastHit, gesture, null);
                 // 多指中一根抬起：清理长按任务防误弹，但保持 pending（主手势未结束）。
                 if (sLongPressTask != null) {
                     sTouchHandler.removeCallbacks(sLongPressTask);
@@ -3408,6 +3595,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     sTouchHandler.removeCallbacks(sLongPressTask);
                     sLongPressTask = null;
                 }
+                noteClockEvent("up", ev, sLastHit, gesture,
+                        wasPending ? "pending" : "not_pending");
                 if (wasPending) {
                     if (gesture == ClockSecondsConfig.GESTURE_CLICK) {
                         long dt = ev.getEventTime() - sDownTime;
@@ -4347,6 +4536,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         ContentResolver resolver = context.getContentResolver();
         boolean enabled = !ClockSecondsConfig.isEnabled(resolver);
+        // vc634: 记录触发 toggle 的时钟视图、坐标、手势和调用栈。
+        noteClockTap(view, enabled);
         noteSecondsEvent("toggle", ClockSecondsConfig.MODULE_SECONDS_KEY,
                 sSecondsEnabled ? 1 : 0, enabled ? 1 : 0, "clock_tap");
         ClockSecondsConfig.setEnabled(resolver, enabled);
