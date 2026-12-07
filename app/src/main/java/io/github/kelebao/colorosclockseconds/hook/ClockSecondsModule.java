@@ -541,6 +541,29 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     });
         } catch (Throwable ignored) {
         }
+        // vc644: Application.attach 在部分 ROM 上早于模块 hook 安装；再挂 Instrumentation.createApplication。
+        try {
+            XposedBridge.hookAllMethods(android.app.Instrumentation.class, "callApplicationOnCreate",
+                    new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            try {
+                                if (param.args != null && param.args.length > 0
+                                        && param.args[0] instanceof android.app.Application) {
+                                    android.content.Context c =
+                                            ((android.app.Application) param.args[0]).getApplicationContext();
+                                    if (c != null) {
+                                        registerConfigReceiver(c);
+                                        if (BuildConfig.DEBUG) XposedBridge.log(LOG_PREFIX
+                                                + "AUTO/DIAG receiver register from callApplicationOnCreate");
+                                    }
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    });
+        } catch (Throwable ignored) {
+        }
 
         XposedBridge.hookAllMethods(TextView.class, "setText", new XC_MethodHook() {
             @Override
@@ -573,14 +596,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         // 探针绝不影响主流程
                     }
                 }
-                if (WRITING_CLOCK.get()
-                        || !(param.thisObject instanceof TextView)) {
+                if (!(param.thisObject instanceof TextView)) {
+                    return;
+                }
+                // vc645: 注册必须发生在 WRITING_CLOCK 判断之前；否则首次 setText 若是模块自己写入，
+                // 会一直 return，配置/诊断 receiver 永远不注册。
+                try {
+                    registerConfigReceiver(view.getContext());
+                } catch (Throwable ignored) {
+                }
+                if (WRITING_CLOCK.get()) {
                     return;
                 }
                 try {
-                    // 配置写入通道与"是否识别到时钟"解耦：任意 TextView 触发时注册一次，
-                    // 这样即使某些厂商的时钟 id 没被识别，设置页改颜色/手势也能写进去。
-                    registerConfigReceiver(view.getContext());
                     // 状态（显秒 / 通知栏开关 / 识别名）在第一次 setText 前加载好，
                     // 否则面板时钟的接管理由要等状态栏时钟先跑一次 configureClockView 才成立。
                     ensureStateLoaded(view);

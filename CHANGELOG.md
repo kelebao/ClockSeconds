@@ -1,5 +1,21 @@
 # 更新日志（Changelog）
 
+## [vc645] 1.6.65
+
+### 诊断
+- 修复 receiver 永不注册：registerConfigReceiver 提前到 WRITING_CLOCK 判断之前，任何 TextView.setText 都先注册配置/诊断 receiver，避免首次 setText 是模块自身写入时一直跳过。
+- 仍只诊断，不改上色、显秒、布局。
+
+### 验证
+- 四包门禁与 i18n 通过；仅本地提交，不 push/tag/Release。
+## [vc644] 1.6.64
+
+### 诊断
+- 再增加更早的 SystemUI receiver 注册点：hook Instrumentation.callApplicationOnCreate，在 Application 创建时调用 registerConfigReceiver，并记录注册日志；用于解决 ColorOS15 上 AUTO/诊断 receiver 始终未注册的问题。
+- 仍只诊断，不改上色、显秒、布局。
+
+### 验证
+- 四包门禁与 i18n 通过；仅本地提交，不 push/tag/Release。
 ## [vc643] 1.6.63
 
 ### 诊断
