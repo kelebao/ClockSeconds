@@ -6,7 +6,7 @@
 - vc625 在 ColorOS16 默认字体上出现初始化一帧 fontSecondsPadCount=1：字体尚未加载完成时误判不等宽。vc626 增加连续 3 帧不稳定门槛，稳定字体立即清零并跳过补偿，确保默认字体零触发。
 
 ### 验证
-- 四包门禁 vc626 / 1.6.46 全绿，i18n 通过；dist/vc626 归档（仅本地提交，不推送/不打 tag/不发 Release）。
+- 四包门禁 vc626 / 1.6.46 全绿，i18n 通过；dist/vc626 归档。ColorOS16 默认字体诊断：digitSpreadPx=0、tnumEffective=true、fontSecondsPadCount=0、fontUnstableFrames=0，零触发。ColorOS15 不等宽字体 12 帧：通知 app 图标位置从原先 15px 级跳变降到最多 1–2px 边缘差异，未再出现左右大跳。仅本地提交，不推送/不打 tag/不发 Release。
 ## [vc625] 1.6.45
 
 ### 修复
