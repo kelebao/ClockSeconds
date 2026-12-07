@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc618] 1.6.38
+
+### 修复
+- **状态栏通知 app 图标随秒数左右位移**：用户确认抖动对象是状态栏通知 app 图标，不是系统图标；根因是时钟文本实际宽度随 1→2 等秒数字符变化。恢复 vc321 引入后一直未调用的 equalizeClockWidth()，状态栏显秒时把整串文本补齐到“全 8”宽度；tnum 与 0.92 缩放保留。
+- 诊断新增 clockWidthEqualizedCount、lastClockWidthPadPx、lastClockWidthTargetPx，pick 块新增 minWidth/maxWidth/textScaleX/fontFeatures/paintWidthPx。
+
+### 验证
+- 四包门禁 vc618 / 1.6.38 全绿，i18n 通过；dist/vc618 归档（本轮仅本地提交，不推送/不打 tag/不发 Release）。
+- 真机复验待用户：开显秒后观察通知 app 图标是否仍随 1→2 位移，并回传运行诊断。
 ## [vc617] 1.6.37
 
 ### 修复

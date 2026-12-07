@@ -115,6 +115,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile int sSecondsKeyChangeCount;
     private static volatile int sLastSecondsKeyChange = -1;
     private static volatile long sLastSecondsKeyChangeAt;
+    /** vc618: 秒数文本宽度补齐计数与实际补宽，用于诊断通知 app 图标左右位移。 */
+    private static volatile int sClockWidthEqualizedCount;
+    private static volatile float sLastClockWidthPadPx;
+    private static volatile float sLastClockWidthTargetPx;
 
     /**
      * ColorOS 16/17 的 Oplus 时钟实现：{@code setTextWithRedOneStyle} 会在每次时钟更新
@@ -1660,6 +1664,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             markEnd = text.length();
         }
         int timeEndAbs = timeStart + timeText.length();
+        // vc618: ColorOS 通知 app 图标跟随时钟文本实际宽度；tnum 在某些 StatClock 上未生效，
+        // 秒数 1→2 的宽度差仍会推图标。把整串补到“全 8”宽度，图标槽位就能稳定。
+        // 只在状态栏显秒路径启用，避免影响 QS 大钟/悬浮窗/预览。
+        if (withSeconds && isStatusBarClock(view)) {
+            text = equalizeClockWidth(view, text);
+        }
         if (!text.endsWith("​")) {
             text = text + "​";
         }
@@ -2482,6 +2492,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             root.put("secondsKeyChangeCount", sSecondsKeyChangeCount);
             root.put("lastSecondsKeyChange", sLastSecondsKeyChange);
             root.put("lastSecondsKeyChangeAt", sLastSecondsKeyChangeAt);
+            root.put("clockWidthEqualizedCount", sClockWidthEqualizedCount);
+            root.put("lastClockWidthPadPx", Math.round(sLastClockWidthPadPx * 100f) / 100f);
+            root.put("lastClockWidthTargetPx", Math.round(sLastClockWidthTargetPx * 100f) / 100f);
             root.put("taskShow", sTaskShow);
             root.put("taskCount", sTasks.size());
             root.put("gesture", ClockSecondsConfig.getGesture(cr));
@@ -2655,6 +2668,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             pr.put("textBottom", textBounds.bottom);
             pr.put("text", pickView != null && pickView.getText() != null
                     ? pickView.getText().toString() : "");
+            if (pickView != null) {
+                pr.put("minWidth", pickView.getMinWidth());
+                pr.put("maxWidth", pickView.getMaxWidth());
+                pr.put("textScaleX", Math.round(pickView.getTextScaleX() * 100f) / 100f);
+                pr.put("fontFeatures", pickView.getFontFeatureSettings());
+                android.text.TextPaint tp = pickView.getPaint();
+                pr.put("paintWidthPx", tp == null || pickView.getText() == null ? -1
+                        : Math.round(tp.measureText(pickView.getText().toString()) * 100f) / 100f);
+            }
             root.put("pick", pr);
 
             // vc360：状态栏颜色体检改为通用颜色状态分析，同时给通知栏复用。
@@ -3906,7 +3928,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             float target = p.measureText(widest);
             float shortage = target - p.measureText(body);
+            sLastClockWidthTargetPx = target;
             if (shortage <= 0.6f) {
+                sLastClockWidthPadPx = 0f;
                 return text;
             }
             // 候选空白：宽度各不相同（em/2、em/3、em/4、em/5、em/6、em/10），
@@ -3958,11 +3982,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
             }
             StringBuilder sb2 = new StringBuilder(body);
+            float pad = 0f;
             for (int i = 0; i < cps.length; i++) {
+                pad += best[i] * widths[i];
                 for (int k = 0; k < best[i]; k++) {
                     sb2.append(chars[i]);
                 }
             }
+            sClockWidthEqualizedCount++;
+            sLastClockWidthPadPx = pad;
             return sb2.append(tail).toString();
         } catch (Throwable ignored) {
             return text;
