@@ -104,6 +104,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final String NATIVE_SECONDS_SETTING = "oplus_status_bar_clock_seconds_mode";
     /** 是否检测到并挂上了 ColorOS 17 原生显秒控制器（仅 SystemUI 进程内有效）。 */
     private static volatile boolean sNativeSeconds;
+    /** vc617: 三个原生显秒 hook 是否真的命中方法；类名存在但方法改名时会全部为 false。 */
+    private static volatile boolean sNativeHookFiveMinutes;
+    private static volatile boolean sNativeHookScheduleExpiry;
+    private static volatile boolean sNativeHookModeChanged;
+    /** vc617: 原生显秒键被模块镜像/恢复写的次数，用于区分“系统自己关秒”和“模块没写”。 */
+    private static volatile int sNativeMirrorWriteCount;
+    private static volatile long sLastNativeMirrorAt;
+    /** vc617: 模块显秒总开关被外部改动的次数与最近值。 */
+    private static volatile int sSecondsKeyChangeCount;
+    private static volatile int sLastSecondsKeyChange = -1;
+    private static volatile long sLastSecondsKeyChangeAt;
 
     /**
      * ColorOS 16/17 的 Oplus 时钟实现：{@code setTextWithRedOneStyle} 会在每次时钟更新
@@ -363,6 +374,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile String sStatusIconLastSignature;
     /** vc476: 颜色/预设类广播到达后置位，强制下一轮采集即使签名未变也重绘整行（静态电池 View 不会自己 invalidate）。 */
     private static volatile boolean sStatusIconForceRepaint;
+    /** vc617: 每秒图标 ticker 与强制布局计数，用来诊断“显秒时右侧图标抖动”回归。 */
+    private static volatile boolean sStatusIconTickerInProgress;
+    private static volatile int sStatusIconForceRepaintCount;
+    private static volatile int sStatusIconHueMismatchCount;
+    private static volatile int sStatusIconRootRelayoutCount;
+    private static volatile int sStatusIconTickerRelayoutSkips;
+    private static volatile long sLastStatusIconForceRepaintAt;
+    private static volatile long sLastStatusIconHueMismatchAt;
+    private static volatile int sBatteryGlyphSplitCount;
+    private static volatile int sBatteryGlyphExtractCount;
     // 诊断用：记录最近一次按下的坐标、时间与命中结论（供「运行诊断」一次性输出，无需逐条翻 logcat）。
     private static float sLastTouchX = -1, sLastTouchY = -1;
     private static long sLastTouchTime = 0L;
@@ -804,13 +825,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static void installNativeSecondsHooks(ClassLoader classLoader) {
         try {
             Class<?> controller = Class.forName(NATIVE_SECONDS_CONTROLLER, false, classLoader);
-            XposedBridge.hookAllMethods(controller, "isOplusFiveMinutesActive", new XC_MethodHook() {
+            sNativeHookFiveMinutes = !XposedBridge.hookAllMethods(controller,
+                    "isOplusFiveMinutesActive", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
                     param.setResult(Boolean.TRUE);
                 }
-            });
-            XposedBridge.hookAllMethods(controller, "scheduleExpiryLocked", new XC_MethodHook() {
+            }).isEmpty();
+            sNativeHookScheduleExpiry = !XposedBridge.hookAllMethods(controller,
+                    "scheduleExpiryLocked", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
                     try {
@@ -822,8 +845,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         // 参数异常时交给系统原逻辑
                     }
                 }
-            });
-            XposedBridge.hookAllMethods(controller, "onUserOrModeChanged", new XC_MethodHook() {
+            }).isEmpty();
+            sNativeHookModeChanged = !XposedBridge.hookAllMethods(controller,
+                    "onUserOrModeChanged", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
                     try {
@@ -835,7 +859,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         // 参数异常时交给系统原逻辑
                     }
                 }
-            });
+            }).isEmpty();
             sNativeSeconds = true;
             if (BuildConfig.DEBUG) {
                 XposedBridge.log(LOG_PREFIX + "ColorOS 17 native seconds hooks installed");
@@ -910,12 +934,26 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      * ColorOS 17：把本模块的显秒开关同步到系统原生显秒键，让系统自身渲染秒。
      * 非 ColorOS 17（{@link #sNativeSeconds} 为假）时直接返回，不影响旧机型。
      */
+    /** vc617: 原生键被系统 5 分钟机制关回 0 时立即恢复；只在模块显秒总开关仍开启时生效。 */
+    private static void enforceNativeSeconds(ContentResolver cr) {
+        if (!sNativeSeconds || cr == null) return;
+        try {
+            int mode = Settings.Secure.getInt(cr, NATIVE_SECONDS_SETTING, -1);
+            if (mode == 1) return;
+            if (!ClockSecondsConfig.isEnabled(cr)) return;
+            mirrorNativeSeconds(cr, true);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static void mirrorNativeSeconds(ContentResolver cr, boolean enabled) {
         if (!sNativeSeconds || cr == null) {
             return;
         }
         try {
             Settings.Secure.putInt(cr, NATIVE_SECONDS_SETTING, enabled ? 1 : 0);
+            sNativeMirrorWriteCount++;
+            sLastNativeMirrorAt = System.currentTimeMillis();
         } catch (Throwable ignored) {
             // 写入失败不影响我们自己的 setText 显秒
         }
@@ -2430,6 +2468,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         try {
             root.put("secondsEnabled", sSecondsEnabled);
             root.put("secondsOn", secondsOn());
+            // vc617: 显秒“用一会儿自己关了”的可诊断证据：原生键、hook 命中、开关被谁改过。
+            root.put("moduleSecondsKey", Settings.Secure.getInt(cr,
+                    ClockSecondsConfig.MODULE_SECONDS_KEY, -1));
+            root.put("effectiveSeconds", ClockSecondsConfig.getEffectiveSeconds(cr));
+            root.put("nativeSecondsClass", sNativeSeconds);
+            root.put("nativeHookFiveMinutes", sNativeHookFiveMinutes);
+            root.put("nativeHookScheduleExpiry", sNativeHookScheduleExpiry);
+            root.put("nativeHookModeChanged", sNativeHookModeChanged);
+            root.put("nativeSecondsMode", Settings.Secure.getInt(cr, NATIVE_SECONDS_SETTING, -1));
+            root.put("nativeMirrorWriteCount", sNativeMirrorWriteCount);
+            root.put("lastNativeMirrorAt", sLastNativeMirrorAt);
+            root.put("secondsKeyChangeCount", sSecondsKeyChangeCount);
+            root.put("lastSecondsKeyChange", sLastSecondsKeyChange);
+            root.put("lastSecondsKeyChangeAt", sLastSecondsKeyChangeAt);
             root.put("taskShow", sTaskShow);
             root.put("taskCount", sTasks.size());
             root.put("gesture", ClockSecondsConfig.getGesture(cr));
@@ -7641,7 +7693,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 try {
                                     String key = uri != null ? uri.getLastPathSegment() : null;
                                     if (ClockSecondsConfig.MODULE_SECONDS_KEY.equals(key)) {
-                                        boolean en = ClockSecondsConfig.isEnabled(ocr);
+                                        sSecondsKeyChangeCount++;
+                                        sLastSecondsKeyChange = ClockSecondsConfig.isEnabled(ocr) ? 1 : 0;
+                                        sLastSecondsKeyChangeAt = System.currentTimeMillis();
+                                        boolean en = sLastSecondsKeyChange == 1;
                                         sSecondsEnabled = en;
                                         TextView clock = sClockView;
                                         if (clock != null && isClockEnabled(clock)) {
@@ -7653,6 +7708,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                                 writeMinuteOnly(clock);
                                             }
                                         }
+                                    } else if (NATIVE_SECONDS_SETTING.equals(key)) {
+                                        enforceNativeSeconds(ocr);
                                     } else if (ClockSecondsConfig.CLOCK_TEST_ENABLED_KEY.equals(key)) {
                                         applyClockTestToActive(ocr);
                                     } else if (ClockSecondsConfig.TASKS_KEY.equals(key)) {
@@ -7675,6 +7732,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         };
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
                                 ClockSecondsConfig.MODULE_SECONDS_KEY), false, sSecureObserver);
+                        ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
+                                NATIVE_SECONDS_SETTING), false, sSecureObserver);
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
                                 ClockSecondsConfig.CLOCK_TEST_ENABLED_KEY), false, sSecureObserver);
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
@@ -7862,10 +7921,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     return;
                 }
                 sStatusIconInitAttempts = 0;
+                sStatusIconTickerInProgress = true;
                 try {
                     applyStatusIconGradientFromClock();
                 } catch (Throwable t) {
                     XposedBridge.log(LOG_PREFIX + "status-icon tick failed: " + t);
+                } finally {
+                    sStatusIconTickerInProgress = false;
                 }
                 Handler h = sStatusIconHandler;
                 if (h != null && sStatusIconGradientOn && !sSelfDisabled) {
@@ -8241,18 +8303,29 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // 电池整块会像蒙了一层白，比旁边不透明的 WiFi/信号浅。这里只把电池类图标的非透明
             // 像素 alpha 拉满，外形、位置和整排渐变都不变。
             if (battIcon) {
+                int[] glyphPix = STATUS_ICON_GLYPH_PIXELS.get();
+                if (glyphPix == null || glyphPix.length < w * h) {
+                    glyphPix = new int[w * h];
+                    STATUS_ICON_GLYPH_PIXELS.set(glyphPix);
+                }
                 if (isDeviceCharging()) {
-                    int[] glyphPix = STATUS_ICON_GLYPH_PIXELS.get();
-                    if (glyphPix == null || glyphPix.length < w * h) {
-                        glyphPix = new int[w * h];
-                        STATUS_ICON_GLYPH_PIXELS.set(glyphPix);
-                    }
                     int glyphCount = StatusIconBatteryGlyph.extractWhite(pix, w, h, glyphPix);
                     if (glyphCount > 0) {
                         Bitmap gl = scratch[2];
                         gl.eraseColor(0);
                         gl.setPixels(glyphPix, 0, w, 0, 0, w, h);
                         glyphLayer = gl;
+                        sBatteryGlyphExtractCount += glyphCount;
+                    }
+                } else if (!isChargeBoltIconView(v)) {
+                    // vc617: 恢复 vc594 的非充电字形分离；vc612 误删后数字会被整排渐变压暗。
+                    int glyphCount = StatusIconBatteryGlyph.split(pix, w, h, glyphPix);
+                    if (glyphCount > 0) {
+                        Bitmap gl = scratch[2];
+                        gl.eraseColor(0);
+                        gl.setPixels(glyphPix, 0, w, 0, 0, w, h);
+                        glyphLayer = gl;
+                        sBatteryGlyphSplitCount += glyphCount;
                     }
                 }
                 for (int i = 0; i < w * h; i++) {
@@ -9304,13 +9377,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // 真机证据：换预设后新色已映射，wifi 等普通 View 会重绘，唯独静态电池 View drawHits=0。
         String nextSig = sig.toString();
         boolean changed = !nextSig.equals(sStatusIconLastSignature);
-        boolean force = sStatusIconForceRepaint;
+        boolean forceFlag = sStatusIconForceRepaint;
+        boolean force = forceFlag;
         sStatusIconForceRepaint = false;
+        if (forceFlag) {
+            sStatusIconForceRepaintCount++;
+            sLastStatusIconForceRepaintAt = System.currentTimeMillis();
+        }
         // G20: a hue-class mismatch means the composed on-canvas colour disagrees with
         // the current mapping (panel tile hijack during the shade animation).  Only the
         // force path (recursive invalidate + root requestLayout) actually repaints the
         // static battery, so promote it just like a preset-colour broadcast.
         if (hueMismatch) {
+            sStatusIconHueMismatchCount++;
+            sLastStatusIconHueMismatchAt = System.currentTimeMillis();
             force = true;
             if (BuildConfig.ENABLE_DIAGNOSTICS) {
                 XposedBridge.log(LOG_PREFIX + "SIC-FORCE hue-mismatch -> recursive repaint");
@@ -9333,17 +9413,22 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             try { v.invalidate(); } catch (Throwable ignored) { }
         }
         if (force) {
-            // vc476: 下拉状态栏之所以能刷新，是因为整行重新布局让“电池容器 + 其子 ImageView”
-            // 都重新 draw；单 invalidate 容器或 root.requestLayout 不够（真机 SIC-ROW 电池 drawHits=0）。
-            // 颜色/预设广播时递归失效容器与子节点，并请求整根布局，等价于用户下拉一次。
+            // vc476: 颜色/预设切换必须整行重排；vc617: 每秒 ticker 里只递归 invalidate，
+            // 不再 requestLayout，否则波浪两色被误判 hue mismatch 时右侧图标每秒抖一次。
             for (View fv : icons) invalidateStatusIconTree(fv, 0);
-            try {
-                View anchorRoot = clock.getRootView();
-                if (anchorRoot instanceof ViewGroup) {
-                    ((ViewGroup) anchorRoot).invalidate();
-                    anchorRoot.requestLayout();
+            boolean relayout = forceFlag || !sStatusIconTickerInProgress;
+            if (relayout) {
+                try {
+                    View anchorRoot = clock.getRootView();
+                    if (anchorRoot instanceof ViewGroup) {
+                        ((ViewGroup) anchorRoot).invalidate();
+                        anchorRoot.requestLayout();
+                        sStatusIconRootRelayoutCount++;
+                    }
+                } catch (Throwable ignored) {
                 }
-            } catch (Throwable ignored) {
+            } else {
+                sStatusIconTickerRelayoutSkips++;
             }
         }
     }
@@ -10015,6 +10100,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("gradDir", STATUS_ICON_GRAD_DIR);
             o.put("tickerScheduled", sStatusIconTickerScheduled);
         o.put("refreshScheduled", sStatusIconRefreshScheduled);
+            o.put("forceRepaintCount", sStatusIconForceRepaintCount);
+            o.put("hueMismatchCount", sStatusIconHueMismatchCount);
+            o.put("rootRelayoutCount", sStatusIconRootRelayoutCount);
+            o.put("tickerRelayoutSkips", sStatusIconTickerRelayoutSkips);
+            o.put("lastForceRepaintAt", sLastStatusIconForceRepaintAt);
+            o.put("lastHueMismatchAt", sLastStatusIconHueMismatchAt);
+            o.put("batteryGlyphSplitPixels", sBatteryGlyphSplitCount);
+            o.put("batteryGlyphExtractPixels", sBatteryGlyphExtractCount);
         o.put("newHits", sStatusIconNewHits);
         o.put("drawHooked", sStatusIconDrawHooked);
         o.put("drawMapped", STATUS_ICON_DRAW_COLORS.size());
