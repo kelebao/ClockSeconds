@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc654] 1.6.74
+
+### 诊断
+- lockscreenBatteryCheck 的每个候选新增 glyphProbe：只读离屏渲染后统计 opaquePixels、glyphCandidates 与 extractWhiteDigits glyphCount，用来确认锁屏电量数字是否真的在位图里且可被现有字形分离逻辑保留。
+- 不改任何视觉/绘制/上色行为。
+
+### 验证
+- 四包门禁、i18n 与单测通过；真实锁屏导出诊断确认 glyphProbe 待用户复测。仅本地提交，不 push/tag/Release。
+
 ## [vc653] 1.6.73
 
 ### 修复

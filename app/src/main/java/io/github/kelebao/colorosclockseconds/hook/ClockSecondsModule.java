@@ -2771,6 +2771,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         o.put("rootClass", root == null ? "" : root.getClass().getName());
         o.put("windowType", windowTypeOf(root));
         o.put("pixelStats", batteryTogglePixelStatsJson(v));
+        o.put("glyphProbe", lockscreenGlyphProbeJson(v));
         org.json.JSONArray sub = new org.json.JSONArray();
         appendViewSubtree(v, 0, sub, new int[]{0});
         o.put("subtree", sub);
@@ -3011,6 +3012,44 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 collectBatteryToggleViews(g.getChildAt(i), out, seen, depth + 1);
             }
         }
+    }
+
+    /** vc654: 只读探针：锁屏电池位图里数字像素是否真的可被 extractWhiteDigits 分离。 */
+    private static org.json.JSONObject lockscreenGlyphProbeJson(View v) {
+        org.json.JSONObject o = new org.json.JSONObject();
+        Bitmap bmp = null;
+        try {
+            int w = v.getWidth(), h = v.getHeight();
+            if (w <= 0 || h <= 0 || w > 180 || h > 120) {
+                o.put("skipped", "size");
+                return o;
+            }
+            bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            STATUS_ICON_DRAW_BYPASS.set(Boolean.TRUE);
+            try { v.draw(c); } finally { STATUS_ICON_DRAW_BYPASS.remove(); }
+            int[] pix = new int[w * h];
+            bmp.getPixels(pix, 0, w, 0, 0, w, h);
+            int opaque = 0, candidates = 0;
+            for (int i = 0; i < pix.length; i++) {
+                if (((pix[i] >>> 24) & 0xff) > 0) opaque++;
+                if (StatusIconBatteryGlyph.isGlyphCandidate(pix[i], i % w, i / w, w, h)) candidates++;
+            }
+            int[] glyph = new int[w * h];
+            int glyphCount = StatusIconBatteryGlyph.extractWhiteDigits(pix, w, h, glyph);
+            o.put("w", w);
+            o.put("h", h);
+            o.put("opaquePixels", opaque);
+            o.put("glyphCandidates", candidates);
+            o.put("glyphCount", glyphCount);
+        } catch (Throwable t) {
+            try { o.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
+        } finally {
+            if (bmp != null) {
+                try { bmp.recycle(); } catch (Throwable ignored) {}
+            }
+        }
+        return o;
     }
 
     private static org.json.JSONObject batteryTogglePixelStatsJson(View v) {
