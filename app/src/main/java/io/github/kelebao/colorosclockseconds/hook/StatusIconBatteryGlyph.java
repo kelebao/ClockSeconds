@@ -18,8 +18,8 @@ package io.github.kelebao.colorosclockseconds.hook;
  */
 public final class StatusIconBatteryGlyph {
 
-    /** 字形像素的 alpha 下限：本体 69、描边约 153、数字 255，取 200 可把两者分开。 */
-    public static final int GLYPH_MIN_ALPHA = 200;
+    /** vc649: 字形像素 alpha 下限。半透明白填充实测约 220，真实白色数字是 255。 */
+    public static final int GLYPH_MIN_ALPHA = 240;
 
     /** 字形像素亮度下限（0..255）；电量填充绿色约 121、灰底约 106。 */
     public static final int GLYPH_MIN_LUMA = 217;

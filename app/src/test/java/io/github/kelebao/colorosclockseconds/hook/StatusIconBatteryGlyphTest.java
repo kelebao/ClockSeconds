@@ -312,4 +312,24 @@ public class StatusIconBatteryGlyphTest {
         assertEquals(0xFFFFFFFF, glyph[30 * w + 65]);
         assertEquals(0, (pix[30 * w + 65] >>> 24) & 0xff);
     }
+
+    @Test
+    public void extractWhiteDigitsRejectsWideFillSplitByDarkDigits() {
+        int w = 91, h = 56;
+        int[] pix = new int[w * h];
+        for (int y = 20; y < 40; y++) {
+            for (int x = 10; x < 50; x++) pix[y * w + x] = 0xDCFFFFFF;
+            // 深色数字把宽白填充切成两段短 run，旧的最长连续段判据会漏掉。
+            for (int x = 29; x < 33; x++) pix[y * w + x] = 0xFF101010;
+            // 真实白色数字笔画：每行 8px，应保留。
+            for (int x = 60; x < 68; x++) pix[y * w + x] = 0xFFFFFFFF;
+        }
+        int[] glyph = new int[w * h];
+        int n = StatusIconBatteryGlyph.extractWhiteDigits(pix, w, h, glyph);
+        assertEquals(20 * 8, n);
+        assertEquals(0, glyph[30 * w + 20]);
+        assertEquals(0xDC, (pix[30 * w + 20] >>> 24) & 0xff);
+        assertEquals(0xFFFFFFFF, glyph[30 * w + 63]);
+        assertEquals(0, (pix[30 * w + 63] >>> 24) & 0xff);
+    }
 }
