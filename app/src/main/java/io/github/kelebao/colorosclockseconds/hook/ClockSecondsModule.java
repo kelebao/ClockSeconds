@@ -2892,6 +2892,46 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    /** vc653: 诊断请求后延迟抓锁屏，并回传包含本次 lockscreenBatteryCheck 的第二份结果。 */
+    private static void scheduleLockscreenDiagnosticResult() {
+        try {
+            Handler h = sStatusIconHandler;
+            if (h == null) {
+                h = new Handler(Looper.getMainLooper());
+                sStatusIconHandler = h;
+            }
+            h.postDelayed(new Runnable() {
+                @Override public void run() {
+                    captureLockscreenBatterySnapshot();
+                    sendDiagnosticResult();
+                }
+            }, 3000L);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void sendDiagnosticResult() {
+        try {
+            android.content.Context ctx = statusIconContext();
+            if (ctx == null) return;
+            org.json.JSONObject diag = buildDiagnostic(ctx.getContentResolver());
+            try {
+                Settings.Secure.putString(ctx.getContentResolver(),
+                        ClockSecondsConfig.CLOCK_DIAG_KEY, diag.toString());
+            } catch (Throwable ignored) {
+            }
+            Intent res = new Intent(ClockSecondsConfig.ACTION_DIAG_RESULT);
+            res.setPackage(ClockSecondsConfig.MODULE_PACKAGE);
+            res.putExtra(ClockSecondsConfig.EXTRA_DIAG_JSON, diag.toString());
+            ctx.sendBroadcast(res);
+            if (BuildConfig.DEBUG) {
+                XposedBridge.log(LOG_PREFIX + "DIAG refreshed: " + diag.toString());
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(LOG_PREFIX + "DIAG refresh failed: " + t);
+        }
+    }
+
     private static void scheduleLockscreenBatteryCapture() {
         try {
             Handler h = sStatusIconHandler;
@@ -8385,7 +8425,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                         // Secure 写入失败不影响回传广播
                                     }
                                     captureBatteryToggleSnapshot("diagnostic");
-                                    scheduleLockscreenBatteryCapture();
+                                    // vc653: 先回一份快照结果；3 秒后再抓一次锁屏并回传第二次结果，
+                                    // 避免诊断文件里的 lockscreenBatteryCheck 是上一次的旧快照。
+                                    scheduleLockscreenDiagnosticResult();
                                     Intent res = new Intent(ClockSecondsConfig.ACTION_DIAG_RESULT);
                                     res.setPackage(ClockSecondsConfig.MODULE_PACKAGE);
                                     res.putExtra(ClockSecondsConfig.EXTRA_DIAG_JSON, diag.toString());

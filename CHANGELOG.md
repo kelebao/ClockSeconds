@@ -1,5 +1,13 @@
 # 更新日志（Changelog）
 
+## [vc653] 1.6.73
+
+### 修复
+- 修复诊断结果里的 lockscreenBatteryCheck 是旧快照的问题：RUN_DIAGNOSTIC 先回传初始结果，3 秒后重新抓取锁屏并回传第二份 DIAG_RESULT，使快照的 keyguardLocked/坐标/drawHits/tinted 与本次诊断对应。
+
+### 验证
+- 四包门禁、i18n 与单测通过；设备 logcat 已出现第二份 DIAG refreshed；App 文件级锁屏快照仍需再点一次诊断复验。仅本地提交，不 push/tag/Release。
+
 ## [vc652] 1.6.72
 
 ### 修复
