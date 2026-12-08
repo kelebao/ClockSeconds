@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## [vc662] 1.6.82
+
+### 诊断
+- 新增只读 `clockWidth.writeTrace`：每次时钟写入记录 `viewId`、父容器 id、文本与细空格数量、`pin/w/mw/lp/tw`、`fontFeatures`、`digitSpreadPx`、`tnumEffective`，用于定位第三方比例字体下 10~19 秒图标抖动。
+- `WRITE-CHECK` 日志同步增加 `viewId`、`parentId`、`pad`。
+- 仅诊断，不改宽度补偿、布局、显秒或上色行为。
+
+### 验证
+- 四包门禁、i18n 与单测通过；真机 10~19 秒日志待复验。仅本地提交，不 push/tag/Release。
+
 ## [vc661] 1.6.81
 
 ### 修复

@@ -336,6 +336,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile String sLastClockEventSignature = "";
     private static volatile long sLastClockEventSignatureAt = 0L;
     private static volatile org.json.JSONObject sLastClockMotion = null;
+    /** vc662: 只读记录每次时钟写入的视图身份与宽度，定位 10~19 图标抖动。 */
+    private static final int CLOCK_WIDTH_TRACE_MAX = 160;
+    private static final Object CLOCK_WIDTH_TRACE_LOCK = new Object();
+    private static final java.util.ArrayDeque<org.json.JSONObject> CLOCK_WIDTH_TRACE =
+            new java.util.ArrayDeque<org.json.JSONObject>();
     /** vc660: App 内部滚动事件日志；远程用户无需 adb，导出诊断时一并带出。 */
     private static final String CLOCK_LOG_DIR = "clockEventLog";
     private static final String CLOCK_LOG_FILE = "events.jsonl";
@@ -2517,6 +2522,56 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /** vc623: 时钟宽度与通知 app 图标位置的只读诊断；不改任何 View 属性。 */
+    private static int clockPadCharCount(CharSequence text) {
+        if (text == null) return 0;
+        int n = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == 0x2002 || c == 0x2004 || c == 0x2005
+                    || c == 0x2006 || c == 0x2009 || c == 0x200A) n++;
+        }
+        return n;
+    }
+
+    private static void noteClockWidthWrite(TextView view, CharSequence text) {
+        if (!BuildConfig.ENABLE_DIAGNOSTICS || view == null || text == null) return;
+        try {
+            org.json.JSONObject e = new org.json.JSONObject();
+            e.put("at", System.currentTimeMillis());
+            e.put("viewId", System.identityHashCode(view));
+            android.view.ViewParent p = view.getParent();
+            e.put("parentId", p == null ? 0 : System.identityHashCode(p));
+            e.put("res", resourceName(view));
+            e.put("cls", view.getClass().getName());
+            e.put("text", String.valueOf(text));
+            e.put("textLen", text.length());
+            e.put("padCount", clockPadCharCount(text));
+            e.put("pin", view.getMinWidth());
+            e.put("w", view.getWidth());
+            e.put("mw", view.getMeasuredWidth());
+            android.view.ViewGroup.LayoutParams lp = view.getLayoutParams();
+            e.put("lp", lp == null ? -1 : lp.width);
+            e.put("tw", Math.round(view.getPaint().measureText(String.valueOf(text)) * 100f) / 100f);
+            e.put("fontFeatures", view.getFontFeatureSettings());
+            float spread = fontDigitSpread(view, null);
+            e.put("digitSpreadPx", Math.round(spread * 100f) / 100f);
+            e.put("tnumEffective", spread <= 0.6f);
+            synchronized (CLOCK_WIDTH_TRACE_LOCK) {
+                if (CLOCK_WIDTH_TRACE.size() >= CLOCK_WIDTH_TRACE_MAX) CLOCK_WIDTH_TRACE.removeFirst();
+                CLOCK_WIDTH_TRACE.addLast(e);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static org.json.JSONArray clockWidthTraceJson() {
+        org.json.JSONArray arr = new org.json.JSONArray();
+        synchronized (CLOCK_WIDTH_TRACE_LOCK) {
+            for (org.json.JSONObject e : CLOCK_WIDTH_TRACE) arr.put(e);
+        }
+        return arr;
+    }
+
     private static org.json.JSONObject clockWidthDiagnosticJson() {
         org.json.JSONObject o = new org.json.JSONObject();
         TextView clock = sClockView;
@@ -2551,6 +2606,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("tnumEffective", spread <= 0.6f);
             o.put("fontSecondsPadCount", sFontSecondsPadCount);
             o.put("fontUnstableFrames", sFontUnstableFrames);
+            o.put("viewId", System.identityHashCode(clock));
+            o.put("writeTrace", clockWidthTraceJson());
 
             java.util.List<View> icons = new java.util.ArrayList<View>();
             View rootView = clock.getRootView();
@@ -5054,6 +5111,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // 渐变自愈（二）：连续多次确认自定义 span 被 ROM 的 setText 吞掉后才降级（单次失败可能只是
         // 该视图尚未布局/未 attach，不能据此永久降级，否则正常 ROM 会被误判成「渐变不可靠」）。
         noteGradientResult(view);
+        if (BuildConfig.ENABLE_DIAGNOSTICS) {
+            noteClockWidthWrite(view, view.getText());
+        }
         if (isQsClock(view)) {
             rememberQsColorState(view, view.getContext().getContentResolver(), "write");
         }
@@ -5071,6 +5131,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     + " bg=" + Integer.toHexString(view.getCurrentTextColor())
                     + " spannable=" + spannable + " cls=" + view.getClass().getSimpleName()
                     + " stored=[" + view.getText() + "]"
+                    + " viewId=" + System.identityHashCode(view)
+                    + " parentId=" + (view.getParent() == null ? 0 : System.identityHashCode(view.getParent()))
+                    + " pad=" + clockPadCharCount(view.getText())
                     + " pin=[" + view.getMinWidth() + "," + view.getMaxWidth() + "]"
                     + " w=" + view.getWidth() + "/mw=" + view.getMeasuredWidth()
                     + " lp=" + (view.getLayoutParams() == null ? -1 : view.getLayoutParams().width)
