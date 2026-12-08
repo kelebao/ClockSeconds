@@ -327,6 +327,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final Object SIC_ROW_TRACE_LOCK = new Object();
     private static final java.util.ArrayDeque<org.json.JSONObject> SIC_ROW_TRACE =
             new java.util.ArrayDeque<org.json.JSONObject>();
+    /** vc673: 状态栏行边界 2 秒滑动窗口；避免成员采集抖动，也避免启动瞬态被永久锁定。 */
+    private static final Object SIC_ROW_BOUNDS_LOCK = new Object();
+    private static final long SIC_ROW_WINDOW_MS = 2000L;
+    private static final int SIC_ROW_SAMPLE_MAX = 64;
+    private static final long[] sRowSampleAt = new long[SIC_ROW_SAMPLE_MAX];
+    private static final int[] sRowSampleLeft = new int[SIC_ROW_SAMPLE_MAX];
+    private static final int[] sRowSampleRight = new int[SIC_ROW_SAMPLE_MAX];
+    private static int sRowSampleCount = 0;
+    private static int sRowSampleRightKey = -1;
     /** vc476: 充电态 number/TextView 与电池体分离，单独缓存后在绘制时压暗，恢复数字对比。 */
     private static final WeakIdentitySet<View> STATUS_ICON_BATTERY_NUMBERS = new WeakIdentitySet<View>();
     /** vc632: 只读记录电池本体/闪电的字形提取分支与像素数，供导出诊断确认数字层未被误判。 */
@@ -10404,6 +10413,42 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return;
         }
         if (rowBottom <= rowTop) rowBottom = rowTop + 1;
+
+        // vc673: 同一排的两套成员采集会让 left 在 744/752、828 间跳，band 随之变化。
+        // 仅在非面板、ColorOS 状态栏做 2 秒滑动窗口：窗口内取最小 left / 最大 right。
+        // 这样 744 持续出现时 band 固定；启动瞬态 670 也会在 2 秒后自然过期，不会永久锁定。
+        if (!sStatusIconPanelMode && isOplusDevice()) {
+            synchronized (SIC_ROW_BOUNDS_LOCK) {
+                long now = android.os.SystemClock.uptimeMillis();
+                if (sRowSampleRightKey != rowRight) {
+                    sRowSampleCount = 0;
+                    sRowSampleRightKey = rowRight;
+                }
+                int kept = 0;
+                for (int i = 0; i < sRowSampleCount; i++) {
+                    if (now - sRowSampleAt[i] > SIC_ROW_WINDOW_MS) continue;
+                    sRowSampleAt[kept] = sRowSampleAt[i];
+                    sRowSampleLeft[kept] = sRowSampleLeft[i];
+                    sRowSampleRight[kept] = sRowSampleRight[i];
+                    kept++;
+                }
+                sRowSampleCount = kept;
+                if (sRowSampleCount < SIC_ROW_SAMPLE_MAX) {
+                    sRowSampleAt[sRowSampleCount] = now;
+                    sRowSampleLeft[sRowSampleCount] = rowLeft;
+                    sRowSampleRight[sRowSampleCount] = rowRight;
+                    sRowSampleCount++;
+                }
+                int stableLeft = rowLeft;
+                int stableRight = rowRight;
+                for (int i = 0; i < sRowSampleCount; i++) {
+                    stableLeft = Math.min(stableLeft, sRowSampleLeft[i]);
+                    stableRight = Math.max(stableRight, sRowSampleRight[i]);
+                }
+                rowLeft = stableLeft;
+                rowRight = stableRight;
+            }
+        }
 
         int[] colors = digitColors(clock);
         int sysText = ClockSecondsConfig.getSystemTextColor(
