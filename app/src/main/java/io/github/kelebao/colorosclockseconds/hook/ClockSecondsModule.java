@@ -678,9 +678,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     TextView view = (TextView) param.thisObject;
                     if (isBatteryTextLike(view)) {
                         view.setBackgroundColor(android.graphics.Color.TRANSPARENT);
-                        // vc612: 充电时百分比可能在电池外，深色字会淹在黑底里；
-                        // 保持白色，未充电时仍是深色字压在浅色填充上。
-                        int wantedColor = isDeviceCharging() ? 0xFFFFFFFF : 0xFF101010;
+                        // vc612: 状态栏百分比未充电时仍是深色字压在浅色填充上；
+                        // vc658: AOD 的电量数字在深色 AOD 面板里，单独强制白字，
+                        // 其他电池文字规则保持不变，避免影响 ColorOS 状态栏/充电显示。
+                        int wantedColor = isAodBatteryDigit(view)
+                                ? 0xFFFFFFFF
+                                : (isDeviceCharging() ? 0xFFFFFFFF : 0xFF101010);
                         if (view.getCurrentTextColor() != wantedColor) {
                             view.setTextColor(wantedColor);
                         }
@@ -8856,6 +8859,26 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** vc412: battery icon paints its percentage inside the body. Flat SRC_IN tinting
      *  replaces body and digits with one color, so the number disappears. Keep the
      *  original luminance and multiply the row gradient over it instead. */
+    /** vc658: 精准识别 MIUI/HyperOS AOD 的电量数字 TextView，不扩大到状态栏百分比或其他百分比文字。 */
+    private static boolean isAodBatteryDigit(View v) {
+        if (!(v instanceof android.widget.TextView)) return false;
+        try {
+            String rn = statusIconResName(v).toLowerCase(java.util.Locale.ROOT);
+            if (!rn.contains("aod") || !rn.contains("battery") || !rn.contains("digital")) return false;
+            CharSequence txt = ((android.widget.TextView) v).getText();
+            if (txt == null) return false;
+            String s = txt.toString().trim();
+            if (!s.endsWith("%") || s.length() < 2 || s.length() > 5) return false;
+            for (int i = 0; i < s.length() - 1; i++) {
+                char c = s.charAt(i);
+                if (c < '0' || c > '9') return false;
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static boolean isBatteryTextLike(View v) {
         try {
             String rn = statusIconResName(v).toLowerCase(java.util.Locale.ROOT);
