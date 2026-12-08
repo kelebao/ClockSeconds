@@ -8719,7 +8719,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final ThreadLocal<Boolean> STATUS_ICON_DRAW_BYPASS = new ThreadLocal<Boolean>();
     private static final java.util.Set<Class<?>> STATUS_ICON_HOOKED_CLASSES =
             new java.util.HashSet<Class<?>>();
-
     /** vc412: battery icon paints its percentage inside the body. Flat SRC_IN tinting
      *  replaces body and digits with one color, so the number disappears. Keep the
      *  original luminance and multiply the row gradient over it instead. */
@@ -9776,14 +9775,34 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (c.getSimpleName().contains("TextView")) {
             return;
         }
+        boolean battery = isBatteryIcon(v);
         synchronized (STATUS_ICON_HOOKED_CLASSES) {
             if (STATUS_ICON_HOOKED_CLASSES.contains(c)) return;
             STATUS_ICON_HOOKED_CLASSES.add(c);
         }
         try {
-            XposedBridge.hookAllMethods(c, "draw", STATUS_ICON_DRAW_CALLBACK);
+            // vc648: ColorOS16 StatBatteryMeterView draws the whole battery in dispatchDraw();
+            // it declares no draw()/onDraw(), so the old class hook was a silent no-op
+            // (SIC-ROW battery drawHits=0, white empty slot stayed system-painted).
+            if (battery && declaresCanvasMethod(c, "dispatchDraw")) {
+                XposedBridge.hookAllMethods(c, "dispatchDraw", STATUS_ICON_DRAW_CALLBACK);
+                if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                    XposedBridge.log(LOG_PREFIX + "SIC-BATTERY-HOOK dispatchDraw " + c.getName());
+                }
+            } else {
+                XposedBridge.hookAllMethods(c, "draw", STATUS_ICON_DRAW_CALLBACK);
+            }
         } catch (Throwable t) {
             XposedBridge.log(LOG_PREFIX + "status-icon class hook failed: " + c.getName() + " -> " + t);
+        }
+    }
+
+    private static boolean declaresCanvasMethod(Class<?> c, String name) {
+        try {
+            c.getDeclaredMethod(name, android.graphics.Canvas.class);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 
