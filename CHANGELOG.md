@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## [vc670] 1.6.90
+
+### 诊断
+- 新增只读 `statusIconCheck.rowTrace`：最近 120 次图标行的 `left/right/band/top/bottom`、电池 anchor/leaf 的 id/资源名/宽高，以及成员 `viewId/res/cls/x/y/w/h`。
+- logcat 新增 `SIC-ROW2`，直接显示每次行宽与 anchor/leaf，用于定位 `243x56`/`91x56` band 交替。
+- 仅诊断，不改颜色、布局、电池路径或显秒逻辑。
+
+### 验证
+- 四包门禁、i18n 与单测通过；真机行 trace 待复验。仅本地提交，不 push/tag/Release。
+
 ## [vc662] 1.6.82
 
 ### 诊断

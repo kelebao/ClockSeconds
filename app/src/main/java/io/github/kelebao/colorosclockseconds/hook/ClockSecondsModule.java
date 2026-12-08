@@ -322,6 +322,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** vc433: charging bolt is painted as near-black pixels inside the battery View.
      *  Remember the row colour applied there so the diagnostic can prove the bolt is tinted. */
     private static final WeakHashMap<View, Integer> STATUS_ICON_BOLT_COLORS = new WeakHashMap<View, Integer>();
+    /** vc670: 只读记录每次图标行 anchor/成员/宽度，定位 243/91 band 交替。 */
+    private static final int SIC_ROW_TRACE_MAX = 120;
+    private static final Object SIC_ROW_TRACE_LOCK = new Object();
+    private static final java.util.ArrayDeque<org.json.JSONObject> SIC_ROW_TRACE =
+            new java.util.ArrayDeque<org.json.JSONObject>();
     /** vc476: 充电态 number/TextView 与电池体分离，单独缓存后在绘制时压暗，恢复数字对比。 */
     private static final WeakIdentitySet<View> STATUS_ICON_BATTERY_NUMBERS = new WeakIdentitySet<View>();
     /** vc632: 只读记录电池本体/闪电的字形提取分支与像素数，供导出诊断确认数字层未被误判。 */
@@ -10444,6 +10449,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         final float gradPeriod = period;
         final int band = rowRight - rowLeft;
         final int height = Math.max(1, rowBottom - rowTop);
+        noteStatusIconRow(icons, batteryAnchor, batteryLeaf,
+                rowLeft, rowRight, rowTop, rowBottom, band, height);
         STATUS_ICON_GRAD_STOPS = stops;
         // 单色绕回只按 x 方向从秒数色过渡到首位色，不用时间渐变的方向设置。
         STATUS_ICON_GRAD_DIR = sGradientOn ? sGradientDir : ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL;
@@ -11242,6 +11249,78 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /** 测试包诊断：元素类名 / 资源名 / 坐标 / 类型 / 采样 t / 是否成功上色。 */
+    private static void noteStatusIconRow(java.util.List<View> icons, View anchor, View leaf,
+                                          int left, int right, int top, int bottom,
+                                          int band, int height) {
+        if (!BuildConfig.ENABLE_DIAGNOSTICS) return;
+        try {
+            org.json.JSONObject e = new org.json.JSONObject();
+            e.put("at", System.currentTimeMillis());
+            e.put("panel", sStatusIconPanelMode);
+            e.put("count", icons == null ? 0 : icons.size());
+            e.put("left", left);
+            e.put("right", right);
+            e.put("top", top);
+            e.put("bottom", bottom);
+            e.put("band", band);
+            e.put("height", height);
+            if (anchor != null) {
+                int[] a = new int[2];
+                anchor.getLocationOnScreen(a);
+                e.put("anchorId", System.identityHashCode(anchor));
+                e.put("anchorRes", statusIconResName(anchor));
+                e.put("anchorCls", anchor.getClass().getName());
+                e.put("anchorX", a[0]);
+                e.put("anchorW", anchor.getWidth());
+                e.put("anchorH", anchor.getHeight());
+            }
+            if (leaf != null) {
+                e.put("leafId", System.identityHashCode(leaf));
+                e.put("leafRes", statusIconResName(leaf));
+                e.put("leafW", leaf.getWidth());
+                e.put("leafH", leaf.getHeight());
+            }
+            org.json.JSONArray arr = new org.json.JSONArray();
+            if (icons != null) {
+                int[] l = new int[2];
+                for (View v : icons) {
+                    if (v == null) continue;
+                    v.getLocationOnScreen(l);
+                    org.json.JSONObject m = new org.json.JSONObject();
+                    m.put("id", System.identityHashCode(v));
+                    m.put("res", statusIconResName(v));
+                    m.put("cls", v.getClass().getName());
+                    m.put("x", l[0]);
+                    m.put("y", l[1]);
+                    m.put("w", v.getWidth());
+                    m.put("h", v.getHeight());
+                    m.put("battery", isBatteryIcon(v));
+                    m.put("number", isBatteryNumberText(v));
+                    arr.put(m);
+                }
+            }
+            e.put("members", arr);
+            synchronized (SIC_ROW_TRACE_LOCK) {
+                if (SIC_ROW_TRACE.size() >= SIC_ROW_TRACE_MAX) SIC_ROW_TRACE.removeFirst();
+                SIC_ROW_TRACE.addLast(e);
+            }
+            XposedBridge.log(LOG_PREFIX + "SIC-ROW2 count=" + (icons == null ? 0 : icons.size())
+                    + " left=" + left + " right=" + right + " band=" + band
+                    + " anchor=" + (anchor == null ? "null" : statusIconResName(anchor)
+                    + "/" + anchor.getClass().getSimpleName() + "/h" + anchor.getHeight())
+                    + " leaf=" + (leaf == null ? "null" : statusIconResName(leaf) + "/h" + leaf.getHeight()));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static org.json.JSONArray statusIconRowTraceJson() {
+        org.json.JSONArray arr = new org.json.JSONArray();
+        synchronized (SIC_ROW_TRACE_LOCK) {
+            for (org.json.JSONObject e : SIC_ROW_TRACE) arr.put(e);
+        }
+        return arr;
+    }
+
     private static org.json.JSONObject statusIconDiagnosticJson() {
         org.json.JSONObject o = new org.json.JSONObject();
         // 诊断时立刻按当前可见图标重采一次，避免只包含进程启动瞬间的旧快照。
@@ -11277,6 +11356,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("panelSnapshotAgeSec", sStatusIconPanelSnapshotAt == 0L ? -1
                     : Math.max(0L, (System.currentTimeMillis() - sStatusIconPanelSnapshotAt) / 1000L));
             o.put("systemCount", icons.size());
+            o.put("rowTrace", statusIconRowTraceJson());
             org.json.JSONArray skippedArr = new org.json.JSONArray();
             for (java.util.Map.Entry<View, String> e : STATUS_ICON_SKIP_REASONS.entrySet()) {
                 View sv = e.getKey();
