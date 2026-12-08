@@ -746,11 +746,8 @@ public final class ModuleSettingsActivity extends Activity {
         ticker.removeCallbacks(hideHint);
         mBatteryTestHandler.removeCallbacks(mBatteryTestTick);
         unregisterConfigObserver();
-        try {
-            unregisterReceiver(mDiagReceiver);
-        } catch (Throwable ignored) {
-            // 未注册或已注销，忽略
-        }
+        // vc652: 诊断接收器跨 pause 保留到 onDestroy，锁屏后仍能收到 SystemUI 回传结果。
+        // 原实现 onPause 即注销，点诊断后锁屏会丢结果，8 秒后误显示“诊断超时”。
         if (BuildConfig.ENABLE_DIAGNOSTICS) {
             try {
                 unregisterReceiver(mRefreshReceiver);
@@ -1257,6 +1254,11 @@ public final class ModuleSettingsActivity extends Activity {
             mUpdateCheckHandle = null;
         }
         mPingHandler.removeCallbacks(mDiagSendRunnable);
+        try {
+            unregisterReceiver(mDiagReceiver);
+        } catch (Throwable ignored) {
+            // 未注册或已注销，忽略
+        }
         if (mPressPool != null) {
             mPressPool.release();
             mPressPool = null;
