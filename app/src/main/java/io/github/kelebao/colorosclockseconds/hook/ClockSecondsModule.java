@@ -336,6 +336,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile String sLastClockEventSignature = "";
     private static volatile long sLastClockEventSignatureAt = 0L;
     private static volatile org.json.JSONObject sLastClockMotion = null;
+    /** vc660: App 内部滚动事件日志；远程用户无需 adb，导出诊断时一并带出。 */
+    private static final String CLOCK_LOG_DIR = "clockEventLog";
+    private static final String CLOCK_LOG_FILE = "events.jsonl";
+    private static final int CLOCK_LOG_MAX_BYTES = 1024 * 1024;
+    private static final int CLOCK_LOG_DIAG_LINES = 500;
     private static final Paint STATUS_ICON_LAYER_PAINT = new Paint();
     private static final WeakHashMap<View, Integer> STATUS_ICON_ORIG_TEXT_COLORS = new WeakHashMap<View, Integer>();
     /** vc403：整排共享的色带配置；绘制层按各 View 的 canvas 偏移重建 shader，图标内部也是同一条渐变。 */
@@ -2576,12 +2581,79 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             e.put("before", before);
             e.put("after", after);
             e.put("source", source == null ? "" : source);
+            if ("toggle".equals(type) || "set_enabled".equals(type)
+                    || "secure_observer".equals(type) || "task_show".equals(type)
+                    || "module_start".equals(type)) {
+                appendClockEventLog(e);
+            }
             synchronized (SECONDS_EVENT_LOCK) {
                 if (SECONDS_EVENTS.size() >= SECONDS_EVENTS_MAX) SECONDS_EVENTS.removeFirst();
                 SECONDS_EVENTS.addLast(e);
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    private static java.io.File clockEventLogFile() {
+        try {
+            android.content.Context ctx = statusIconContext();
+            if (ctx == null) return null;
+            android.content.Context app = ctx.createPackageContext(
+                    ClockSecondsConfig.MODULE_PACKAGE,
+                    android.content.Context.CONTEXT_IGNORE_SECURITY);
+            java.io.File dir = app.getDir(CLOCK_LOG_DIR, android.content.Context.MODE_PRIVATE);
+            return new java.io.File(dir, CLOCK_LOG_FILE);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static void appendClockEventLog(org.json.JSONObject e) {
+        try {
+            java.io.File f = clockEventLogFile();
+            if (f == null) return;
+            java.io.File dir = f.getParentFile();
+            if (f.exists() && f.length() > CLOCK_LOG_MAX_BYTES) {
+                java.io.File bak = new java.io.File(dir, "events.bak.jsonl");
+                if (bak.exists()) bak.delete();
+                f.renameTo(bak);
+            }
+            java.io.FileOutputStream os = new java.io.FileOutputStream(f, true);
+            try {
+                os.write((e.toString() + "\n").getBytes("UTF-8"));
+            } finally {
+                os.close();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static org.json.JSONObject clockEventLogJson() {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            java.io.File f = clockEventLogFile();
+            o.put("available", f != null && f.exists());
+            if (f == null || !f.exists()) return o;
+            java.util.List<String> lines = new java.util.ArrayList<String>();
+            java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader(f));
+            try {
+                String line;
+                while ((line = br.readLine()) != null) lines.add(line);
+            } finally {
+                br.close();
+            }
+            o.put("linesTotal", lines.size());
+            int from = Math.max(0, lines.size() - CLOCK_LOG_DIAG_LINES);
+            org.json.JSONArray arr = new org.json.JSONArray();
+            for (int i = from; i < lines.size(); i++) {
+                try { arr.put(new org.json.JSONObject(lines.get(i))); } catch (Throwable ignored) {}
+            }
+            o.put("events", arr);
+            o.put("linesIncluded", arr.length());
+        } catch (Throwable t) {
+            try { o.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
+        }
+        return o;
     }
 
     private static org.json.JSONArray secondsStateTraceJson() {
@@ -2637,6 +2709,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     sLastClockEventSignatureAt = now;
                     sLastClockMotion = motion;
                 }
+                appendClockEventLog(e);
             }
             e.put("hit", hit);
             e.put("gesture", gesture);
@@ -2697,6 +2770,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         .append(':').append(st[i].getLineNumber());
             }
             e.put("stack", sb.toString());
+            appendClockEventLog(e);
             synchronized (CLOCK_EVENT_LOCK) {
                 if (CLOCK_EVENT_TRACE.size() >= CLOCK_EVENT_TRACE_MAX) CLOCK_EVENT_TRACE.removeFirst();
                 CLOCK_EVENT_TRACE.addLast(e);
@@ -3310,6 +3384,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             root.put("secondsStateTrace", secondsStateTraceJson());
             // vc634: 时钟触摸与 clock_tap 触发上下文，定位误关显秒。
             root.put("clockEventTrace", clockEventTraceJson());
+            // vc660: App 内部滚动事件日志并入诊断文件，远程用户无需 adb 抓 logcat。
+            root.put("clockEventLog", clockEventLogJson());
             // vc628: 锁屏电池数字专项诊断（需按“运行诊断→锁屏→再运行诊断”抓取）。
             root.put("lockscreenBatteryCheck", lockscreenBatteryDiagnosticJson());
             root.put("batteryToggleCheck", batteryToggleCheckJson());

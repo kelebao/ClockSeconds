@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## [vc660] 1.6.80
+
+### 诊断
+- 关键显秒/时钟事件滚动写入 App 内部 `clockEventLog/events.jsonl`，上限 1MB，超出后转存备份；只记录 toggle、set_enabled、secure_observer、task_show、module_start 与时钟触摸/点击，不记录 ping 心跳。
+- 用户点现有“下载诊断结果”时，事件日志作为 `clockEventLog` 字段并入同一个诊断文件；不新增按钮，远程用户无需 adb 抓 logcat。
+- 仅诊断，不改显秒/上色/点击/手势行为。
+
+### 验证
+- 四包门禁、i18n 与单测通过；用户正常使用后导出诊断待分析。仅本地提交，不 push/tag/Release。
+
 ## [vc659] 1.6.79
 
 ### 诊断
