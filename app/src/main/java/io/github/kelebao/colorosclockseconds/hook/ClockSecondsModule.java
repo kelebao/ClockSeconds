@@ -9056,7 +9056,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (battIcon) {
                 boolean boltView = isChargeBoltIconView(v);
                 int glyphCount = 0;
-                if (!boltView && isBatteryBodyIcon(v)) {
+                if (!boltView && isBatteryIcon(v)) {
                     int[] glyphPix = STATUS_ICON_GLYPH_PIXELS.get();
                     if (glyphPix == null || glyphPix.length < w * h) {
                         glyphPix = new int[w * h];
