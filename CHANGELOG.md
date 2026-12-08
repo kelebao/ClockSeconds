@@ -1,5 +1,16 @@
 # 更新日志（Changelog）
 
+## [vc659] 1.6.79
+
+### 诊断
+- `clockEventTrace` 新增 MotionEvent 物理字段：pressure、size、touchMajor、touchMinor、deviceId、source/sourceName、flags、pointerCount、motionClass；用于判断显秒被关闭时是真实触摸还是注入事件。
+- 同一 MotionEvent 沿 View 树多次进入 `dispatchTouchEvent` 时只记录一次，避免一次触摸被误记为多次点击。
+- `clock_tap` 事件附带 `lastMotion` 摘要，保留原有调用栈与坐标热区字段。
+- 仅诊断，不改显秒/上色/点击/手势行为。
+
+### 验证
+- 四包门禁、i18n 与单测通过；用户复现后导出新诊断待分析。仅本地提交，不 push/tag/Release。
+
 ## [vc658] 1.6.78
 
 ### 修复

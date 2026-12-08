@@ -332,6 +332,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final Object CLOCK_EVENT_LOCK = new Object();
     private static final java.util.ArrayDeque<org.json.JSONObject> CLOCK_EVENT_TRACE =
             new java.util.ArrayDeque<org.json.JSONObject>();
+    /** vc659: 同一 MotionEvent 会沿 View 树多次进入 dispatchTouchEvent，诊断只记一次。 */
+    private static volatile String sLastClockEventSignature = "";
+    private static volatile long sLastClockEventSignatureAt = 0L;
+    private static volatile org.json.JSONObject sLastClockMotion = null;
     private static final Paint STATUS_ICON_LAYER_PAINT = new Paint();
     private static final WeakHashMap<View, Integer> STATUS_ICON_ORIG_TEXT_COLORS = new WeakHashMap<View, Integer>();
     /** vc403：整排共享的色带配置；绘制层按各 View 的 canvas 偏移重建 shader，图标内部也是同一条渐变。 */
@@ -2589,26 +2593,58 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /** vc634: 只读记录时钟触摸与 clock_tap 触发上下文。 */
+    private static String clockMotionSourceName(int source) {
+        if (source == android.view.InputDevice.SOURCE_TOUCHSCREEN) return "touchscreen";
+        if (source == android.view.InputDevice.SOURCE_MOUSE) return "mouse";
+        if (source == android.view.InputDevice.SOURCE_STYLUS) return "stylus";
+        if (source == 0) return "unknown";
+        return "0x" + Integer.toHexString(source);
+    }
+
     private static void noteClockEvent(String kind, MotionEvent ev, boolean hit, int gesture, String extra) {
         try {
             org.json.JSONObject e = new org.json.JSONObject();
             e.put("kind", kind);
-            e.put("at", System.currentTimeMillis());
+            long now = System.currentTimeMillis();
+            e.put("at", now);
             if (ev != null) {
-                e.put("actionRaw", ev.getAction());
-                e.put("actionMasked", ev.getActionMasked());
-                e.put("eventTime", ev.getEventTime());
-                e.put("downTime", ev.getDownTime());
-                e.put("x", Math.round(ev.getRawX() * 10f) / 10f);
-                e.put("y", Math.round(ev.getRawY() * 10f) / 10f);
+                org.json.JSONObject motion = new org.json.JSONObject();
+                motion.put("actionRaw", ev.getAction());
+                motion.put("actionMasked", ev.getActionMasked());
+                motion.put("eventTime", ev.getEventTime());
+                motion.put("downTime", ev.getDownTime());
+                motion.put("x", Math.round(ev.getRawX() * 10f) / 10f);
+                motion.put("y", Math.round(ev.getRawY() * 10f) / 10f);
+                motion.put("pressure", ev.getPressure(0));
+                motion.put("size", ev.getSize(0));
+                motion.put("touchMajor", ev.getTouchMajor(0));
+                motion.put("touchMinor", ev.getTouchMinor(0));
+                motion.put("deviceId", ev.getDeviceId());
+                motion.put("source", ev.getSource());
+                motion.put("sourceName", clockMotionSourceName(ev.getSource()));
+                motion.put("flags", ev.getFlags());
+                motion.put("pointerCount", ev.getPointerCount());
+                motion.put("motionClass", ev.getClass().getName());
+                e.put("motion", motion);
+                String signature = kind + "|" + ev.getEventTime() + "|" + ev.getDownTime()
+                        + "|" + ev.getActionMasked() + "|" + motion.optString("x")
+                        + "|" + motion.optString("y") + "|" + ev.getDeviceId()
+                        + "|" + ev.getSource();
+                synchronized (CLOCK_EVENT_LOCK) {
+                    if (signature.equals(sLastClockEventSignature)
+                            && now - sLastClockEventSignatureAt < 50L) return;
+                    sLastClockEventSignature = signature;
+                    sLastClockEventSignatureAt = now;
+                    sLastClockMotion = motion;
+                }
             }
             e.put("hit", hit);
             e.put("gesture", gesture);
             e.put("pendingTap", sPendingTap);
             e.put("lastTapAgeMs", sLastTapTime == 0L ? -1L
-                    : Math.max(0L, System.currentTimeMillis() - sLastTapTime));
+                    : Math.max(0L, now - sLastTapTime));
             e.put("lastToggleAgeMs", sLastToggleAt == 0L ? -1L
-                    : Math.max(0L, System.currentTimeMillis() - sLastToggleAt));
+                    : Math.max(0L, now - sLastToggleAt));
             if (sClockView != null) {
                 e.put("clockRes", statusIconResName(sClockView));
                 e.put("clockCls", sClockView.getClass().getName());
@@ -2649,6 +2685,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             e.put("lastHit", sLastHit);
             e.put("pendingTap", sPendingTap);
             e.put("panelMode", sStatusIconPanelMode);
+            synchronized (CLOCK_EVENT_LOCK) {
+                if (sLastClockMotion != null) e.put("lastMotion", sLastClockMotion);
+            }
             try { e.put("hitArea", tappableClockArea().flattenToString()); } catch (Throwable ignored) {}
             StackTraceElement[] st = Thread.currentThread().getStackTrace();
             StringBuilder sb = new StringBuilder();
