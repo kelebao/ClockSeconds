@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## [vc655] 1.6.75
+
+### 诊断
+- 锁屏电池 glyphProbe 增加亮度字段：opaque 像素平均 luma、暗/亮像素数、TextView 文字色/文字 luma、ColorDrawable 背景色/背景 luma、系统屏幕亮度与亮度模式。
+- DEBUG 构建新增 SIC-AOD-TEXT 日志：当锁屏/AOD 电池百分比 TextView 的 textColor/background 被改动时记录方法、旧值、新值和调用栈，用于定位“谁在改”。
+- 仅诊断，不改任何视觉或上色行为。
+
+### 验证
+- 四包门禁、i18n 与单测通过；用户手机亮度/改动来源诊断待该用户安装 vc655 后导出复验。仅本地提交，不 push/tag/Release。
+
 ## [vc654] 1.6.74
 
 ### 诊断

@@ -792,6 +792,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
         // vc401：状态栏图标整排渐变——1s 兜底扫描 + 广播即时刷新，不绑定固定图标名。
         installStatusIconDrawHook();
+        installLockscreenBatteryTextHook();
         installStatusIconTicker();
 
         // DEBUG 抓凶探针：若有模块不走 setText 而是直接对时钟文本 removeSpan 洗色，
@@ -3030,10 +3031,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             try { v.draw(c); } finally { STATUS_ICON_DRAW_BYPASS.remove(); }
             int[] pix = new int[w * h];
             bmp.getPixels(pix, 0, w, 0, 0, w, h);
-            int opaque = 0, candidates = 0;
+            int opaque = 0, candidates = 0, lumaSum = 0, darkPixels = 0, lightPixels = 0;
             for (int i = 0; i < pix.length; i++) {
-                if (((pix[i] >>> 24) & 0xff) > 0) opaque++;
-                if (StatusIconBatteryGlyph.isGlyphCandidate(pix[i], i % w, i / w, w, h)) candidates++;
+                int p0 = pix[i];
+                if (((p0 >>> 24) & 0xff) == 0) continue;
+                opaque++;
+                int l = StatusIconBatteryGlyph.luma(p0);
+                lumaSum += l;
+                if (l < 80) darkPixels++;
+                if (l > 200) lightPixels++;
+                if (StatusIconBatteryGlyph.isGlyphCandidate(p0, i % w, i / w, w, h)) candidates++;
             }
             int[] glyph = new int[w * h];
             int glyphCount = StatusIconBatteryGlyph.extractWhiteDigits(pix, w, h, glyph);
@@ -3042,6 +3049,29 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("opaquePixels", opaque);
             o.put("glyphCandidates", candidates);
             o.put("glyphCount", glyphCount);
+            o.put("avgOpaqueLuma", opaque == 0 ? 0 : Math.round(lumaSum * 1f / opaque));
+            o.put("darkPixels", darkPixels);
+            o.put("lightPixels", lightPixels);
+            if (v instanceof TextView) {
+                int tc = ((TextView) v).getCurrentTextColor();
+                o.put("textColor", String.format(java.util.Locale.US, "#%08X", tc));
+                o.put("textLuma", StatusIconBatteryGlyph.luma(tc));
+            }
+            if (v.getBackground() instanceof android.graphics.drawable.ColorDrawable) {
+                int bc = ((android.graphics.drawable.ColorDrawable) v.getBackground()).getColor();
+                o.put("backgroundColor", String.format(java.util.Locale.US, "#%08X", bc));
+                o.put("backgroundLuma", StatusIconBatteryGlyph.luma(bc));
+            }
+            try {
+                android.content.Context ctx = statusIconContext();
+                if (ctx != null) {
+                    o.put("screenBrightness", Settings.System.getInt(
+                            ctx.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, -1));
+                    o.put("screenBrightnessMode", Settings.System.getInt(
+                            ctx.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE, -1));
+                }
+            } catch (Throwable ignored) {
+            }
         } catch (Throwable t) {
             try { o.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
         } finally {
@@ -9906,6 +9936,51 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return true;
         } catch (Throwable ignored) {
             return false;
+        }
+    }
+
+    /** vc655: DEBUG 只读探针：谁在改锁屏/AOD 电池百分比文字颜色或背景，记录调用栈。 */
+    private static final java.util.WeakHashMap<View, Long> LOCKSCREEN_TEXT_CHANGE_AT =
+            new java.util.WeakHashMap<View, Long>();
+    private static final XC_MethodHook LOCKSCREEN_BATTERY_TEXT_HOOK = new XC_MethodHook() {
+        @Override
+        protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
+            try {
+                if (!(param.thisObject instanceof TextView)) return;
+                TextView tv = (TextView) param.thisObject;
+                String res = statusIconResName(tv).toLowerCase(Locale.ROOT);
+                String cls = tv.getClass().getName().toLowerCase(Locale.ROOT);
+                if (!(res.contains("battery") || res.contains("aod") || cls.contains("battery"))) return;
+                if (tv.getWidth() <= 0 || tv.getHeight() <= 0) return;
+                long now = System.currentTimeMillis();
+                Long last = LOCKSCREEN_TEXT_CHANGE_AT.get(tv);
+                if (last != null && now - last.longValue() < 800L) return;
+                LOCKSCREEN_TEXT_CHANGE_AT.put(tv, Long.valueOf(now));
+                StringBuilder sb = new StringBuilder("SIC-AOD-TEXT method=")
+                        .append(param.method.getName())
+                        .append(" old=#").append(String.format(java.util.Locale.US, "%08X", tv.getCurrentTextColor()))
+                        .append(" arg=").append(param.args != null && param.args.length > 0
+                                ? String.valueOf(param.args[0]) : "")
+                        .append(" res=").append(res)
+                        .append(" caller=");
+                StackTraceElement[] st = new Throwable().getStackTrace();
+                for (int i = 2; i < st.length && i < 10; i++) {
+                    if (i > 2) sb.append(" <- ");
+                    sb.append(st[i].getClassName()).append('#').append(st[i].getMethodName());
+                }
+                XposedBridge.log(LOG_PREFIX + sb.toString());
+            } catch (Throwable ignored) {
+            }
+        }
+    };
+
+    private static void installLockscreenBatteryTextHook() {
+        if (!BuildConfig.ENABLE_DIAGNOSTICS) return;
+        try {
+            XposedBridge.hookAllMethods(TextView.class, "setTextColor", LOCKSCREEN_BATTERY_TEXT_HOOK);
+            XposedBridge.hookAllMethods(TextView.class, "setBackgroundColor", LOCKSCREEN_BATTERY_TEXT_HOOK);
+            XposedBridge.hookAllMethods(TextView.class, "setBackground", LOCKSCREEN_BATTERY_TEXT_HOOK);
+        } catch (Throwable ignored) {
         }
     }
 
