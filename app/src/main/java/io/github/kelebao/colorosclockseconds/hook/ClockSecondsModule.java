@@ -2935,6 +2935,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     private static void scheduleLockscreenBatteryCapture() {
+        scheduleLockscreenBatteryCapture(3000L);
+    }
+
+    private static void scheduleLockscreenBatteryCapture(long delayMs) {
         try {
             Handler h = sStatusIconHandler;
             if (h == null) {
@@ -2945,7 +2949,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 @Override public void run() {
                     captureLockscreenBatterySnapshot();
                 }
-            }, 3000L);
+            }, delayMs);
         } catch (Throwable ignored) {
         }
     }
@@ -3031,16 +3035,25 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             try { v.draw(c); } finally { STATUS_ICON_DRAW_BYPASS.remove(); }
             int[] pix = new int[w * h];
             bmp.getPixels(pix, 0, w, 0, 0, w, h);
-            int opaque = 0, candidates = 0, lumaSum = 0, darkPixels = 0, lightPixels = 0;
+            int opaque = 0, candidates = 0, lowAlphaCandidates = 0;
+            int lumaSum = 0, darkPixels = 0, lightPixels = 0;
             for (int i = 0; i < pix.length; i++) {
                 int p0 = pix[i];
-                if (((p0 >>> 24) & 0xff) == 0) continue;
+                int a0 = (p0 >>> 24) & 0xff;
+                if (a0 == 0) continue;
                 opaque++;
                 int l = StatusIconBatteryGlyph.luma(p0);
                 lumaSum += l;
                 if (l < 80) darkPixels++;
                 if (l > 200) lightPixels++;
                 if (StatusIconBatteryGlyph.isGlyphCandidate(p0, i % w, i / w, w, h)) candidates++;
+                // MIUI 数字常见 alpha 200~239；vc649 的 240 门槛会漏掉，单独记数供诊断判断。
+                if (a0 >= 200 && a0 < 240 && l >= 217) {
+                    int rr = (p0 >> 16) & 0xff, gg = (p0 >> 8) & 0xff, bb = p0 & 0xff;
+                    int mx = Math.max(rr, Math.max(gg, bb));
+                    int mn = Math.min(rr, Math.min(gg, bb));
+                    if (mx - mn <= 24) lowAlphaCandidates++;
+                }
             }
             int[] glyph = new int[w * h];
             int glyphCount = StatusIconBatteryGlyph.extractWhiteDigits(pix, w, h, glyph);
@@ -3048,6 +3061,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("h", h);
             o.put("opaquePixels", opaque);
             o.put("glyphCandidates", candidates);
+            o.put("glyphCandidatesLowAlpha", lowAlphaCandidates);
             o.put("glyphCount", glyphCount);
             o.put("avgOpaqueLuma", opaque == 0 ? 0 : Math.round(lumaSum * 1f / opaque));
             o.put("darkPixels", darkPixels);
@@ -8109,6 +8123,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // 收广播后主动补一次前后缀，避免「必须切界面才出现」。
         filter.addAction(Intent.ACTION_USER_PRESENT);
         filter.addAction(Intent.ACTION_SCREEN_ON);
+        // vc656: AOD 在息屏后才出现，补 SCREEN_OFF 触发锁屏/AOD 电池捕获。
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
                 BroadcastReceiver receiver = new BroadcastReceiver() {
                     @Override
                     public void onReceive(Context ctx, Intent intent) {
@@ -8120,6 +8136,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 reapplyMarkAfterUnlock();
                                 // vc651: 锁屏/AOD 电池文字高对比度，亮屏后自动取样并应用。
                                 scheduleLockscreenBatteryCapture();
+                                return;
+                            }
+                            if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                                // vc656: AOD 电量数字息屏后才显示；延后取样，既能抓证据也能应用高对比。
+                                scheduleLockscreenBatteryCapture(1200L);
                                 return;
                             }
                             if (Intent.ACTION_TIME_CHANGED.equals(action)

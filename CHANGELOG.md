@@ -1,5 +1,17 @@
 # 更新日志（Changelog）
 
+## [vc656] 1.6.76
+
+### 诊断
+- SCREEN_OFF 后 1.2 秒自动抓一次锁屏/AOD 电池，避免 AOD 数字尚未显示时错过。
+- glyphProbe 新增 glyphCandidatesLowAlpha，记录 alpha 200~239 的中性白数字候选，判断 MIUI 数字是否被 vc649 的 240 门槛过滤。
+
+### 修复
+- 锁屏/AOD 电池百分比 TextView 在捕获时套用高对比白字+深色阴影；该改动独立，便于无效时撤销。
+
+### 验证
+- 四包门禁、i18n 与单测通过；用户手机 AOD 修复效果待复验。仅本地提交，不 push/tag/Release。
+
 ## [vc655] 1.6.75
 
 ### 诊断
