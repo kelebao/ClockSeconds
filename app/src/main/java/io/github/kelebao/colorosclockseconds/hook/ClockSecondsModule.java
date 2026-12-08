@@ -706,12 +706,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     TextView view = (TextView) param.thisObject;
                     if (isBatteryTextLike(view)) {
                         view.setBackgroundColor(android.graphics.Color.TRANSPARENT);
-                        // vc612: 状态栏百分比未充电时仍是深色字压在浅色填充上；
-                        // vc658: AOD 的电量数字在深色 AOD 面板里，单独强制白字，
-                        // 其他电池文字规则保持不变，避免影响 ColorOS 状态栏/充电显示。
-                        int wantedColor = isAodBatteryDigit(view)
-                                ? 0xFFFFFFFF
-                                : (isDeviceCharging() ? 0xFFFFFFFF : 0xFF101010);
+                        // vc679: 状态栏外部百分比不是独立颜色项，它和整排图标同属一套
+                        // 渐变/单色；tintStatusIcon 已经负责上色，这里再强制白/黑会打架。
+                        // AOD/锁屏仍保留白字，避免深色 AOD 面板上看不清。
+                        if (!isAodBatteryDigit(view) && !isKeyguardWindowView(view)) {
+                            return;
+                        }
+                        int wantedColor = 0xFFFFFFFF;
                         if (view.getCurrentTextColor() != wantedColor) {
                             view.setTextColor(wantedColor);
                         }
