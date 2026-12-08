@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc657] 1.6.77
+
+### 回退
+- 撤销 vc651 引入、vc656 仍保留的锁屏/AOD 电池百分比 TextView 高对比白字+阴影修复线；M154FF vc656 诊断显示 `aod_battery_digital` 仍为 `#FF101010`（textLuma=16、背景 luma=0、屏幕亮度 62），修复线无效。
+- 保留 SCREEN_OFF 后延迟抓 AOD、`glyphCandidatesLowAlpha`、`SIC-AOD-TEXT` 等诊断字段，诊断行为不变。
+
+### 验证
+- 四包门禁、i18n 与单测通过；仅本地提交，不 push/tag/Release。
+
 ## [vc656] 1.6.76
 
 ### 诊断

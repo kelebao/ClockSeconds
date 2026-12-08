@@ -2864,7 +2864,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             java.util.Set<View> seen = java.util.Collections.newSetFromMap(
                     new java.util.IdentityHashMap<View, Boolean>());
             for (View r : roots) collectLockscreenBatteryViews(r, out, seen, 0);
-            applyLockscreenBatteryContrast(out);
             org.json.JSONArray arr = new org.json.JSONArray();
             for (View v : out) arr.put(lockscreenBatteryItemJson(v));
             snap.put("items", arr);
@@ -2872,25 +2871,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             sLockscreenBatterySnapshot = snap;
             sLockscreenBatterySnapshotAt = snap.getLong("at");
         } catch (Throwable ignored) {
-        }
-    }
-
-    /** vc651: 锁屏/AOD 的电量数字是系统文字，默认黑字在深色锁屏上可能看不清；给百分比文字加高对比白字和阴影。 */
-    private static void applyLockscreenBatteryContrast(java.util.List<View> views) {
-        for (View v : views) {
-            if (!(v instanceof TextView)) continue;
-            try {
-                String res = statusIconResName(v).toLowerCase(Locale.ROOT);
-                String text = String.valueOf(((TextView) v).getText()).trim();
-                if (!(res.contains("battery") || res.contains("aod") || text.endsWith("%"))) continue;
-                if (v.getWidth() <= 0 || v.getHeight() <= 0) continue;
-                TextView tv = (TextView) v;
-                tv.setTextColor(android.graphics.Color.WHITE);
-                float d = tv.getResources().getDisplayMetrics().density;
-                tv.setShadowLayer(Math.max(1f, d * 1.5f), 0f, 0f, 0xB0000000);
-                tv.invalidate();
-            } catch (Throwable ignored) {
-            }
         }
     }
 
