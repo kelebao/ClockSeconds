@@ -6641,6 +6641,54 @@ public final class ModuleSettingsActivity extends Activity {
                 sb.append("\n");
             }
 
+            // vc651: 锁屏/AOD 电池专项诊断。普通 statusIconCheck 只覆盖状态栏，锁屏候选在 lockscreenBatteryCheck。
+            JSONObject lockBat = d.optJSONObject("lockscreenBatteryCheck");
+            if (lockBat != null) {
+                sb.append("【锁屏电池诊断】\n");
+                sb.append("可用：").append(lockBat.optBoolean("available", false) ? "是" : "否")
+                        .append("，快照：").append(lockBat.optLong("snapshotAt", 0) > 0
+                                ? mFmtSec.format(new java.util.Date(lockBat.optLong("snapshotAt", 0))) : "无")
+                        .append("，age=").append(lockBat.optInt("ageSec", -1)).append("s\n");
+                JSONObject lockSnap = lockBat.optJSONObject("snapshot");
+                if (lockSnap != null) {
+                    sb.append("keyguard=").append(lockSnap.optBoolean("keyguardLocked", false) ? "true" : "false")
+                            .append("，电量=").append(lockSnap.optInt("level", -1)).append("%")
+                            .append("，充电=").append(lockSnap.optBoolean("charging", false) ? "true" : "false")
+                            .append("，窗口根=").append(lockSnap.optInt("rootCount", 0))
+                            .append("，候选=").append(lockSnap.optInt("count", 0)).append("\n");
+                    JSONArray lockItems = lockSnap.optJSONArray("items");
+                    if (lockItems == null || lockItems.length() == 0) {
+                        sb.append("  未捕获锁屏电池候选\n");
+                    } else {
+                        int lockShown = 0;
+                        for (int li = 0; li < lockItems.length() && lockShown < 20; li++) {
+                            JSONObject lo = lockItems.optJSONObject(li);
+                            if (lo == null) continue;
+                            String lres = lo.optString("res", "?");
+                            String lcls = lo.optString("cls", "?");
+                            String lid = (lres + " " + lcls).toLowerCase(java.util.Locale.ROOT);
+                            if (!lid.contains("battery") && !lid.contains("aod")) continue;
+                            lockShown++;
+                            sb.append("  · ").append(lres).append(" / ").append(lcls)
+                                    .append(" @").append(lo.optInt("x", 0)).append(",").append(lo.optInt("y", 0))
+                                    .append(" ").append(lo.optInt("w", 0)).append("x").append(lo.optInt("h", 0))
+                                    .append("，vis=").append(lo.optInt("visibility", -1))
+                                    .append("，alpha=").append(lo.optDouble("alpha", 0d))
+                                    .append("，drawHits=").append(lo.optInt("drawHits", 0))
+                                    .append("，tinted=").append(lo.optBoolean("tinted", false) ? "是" : "否");
+                            JSONObject lps = lo.optJSONObject("pixelStats");
+                            if (lps != null && lps.has("opaquePixels")) {
+                                sb.append("，pixels=").append(lps.optInt("opaquePixels", 0))
+                                        .append("/neutral=").append(lps.optInt("neutralWhitePixels", 0))
+                                        .append("/fill=").append(lps.optInt("coloredFillPixels", 0));
+                            }
+                            sb.append("\n");
+                        }
+                    }
+                }
+                sb.append("\n");
+            }
+
             // 冒号对齐体检（vc347）：换机型/字体时冒号可能偏高或偏低，这里直接给出字号与抬升量，
             // vc373：掉色事件记录。快照式体检抓不到沉浸全屏/锁屏/下拉面板里的瞬时掉色，
             // 这里显示最近 50 条「掉色 → 恢复」事件（测试包有明细，正式包只有计数）。
