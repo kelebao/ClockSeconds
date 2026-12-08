@@ -2305,8 +2305,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    /** vc661: HyperOS 面板大钟 big_time · MiuiNotificationHeaderClock 默认强制启用。 */
+    private static boolean isForcedHyperOsPanelClock(TextView view) {
+        if (view == null || !isXiaomiDevice()) return false;
+        try {
+            String rn = resourceName(view).toLowerCase(Locale.ROOT);
+            String cls = view.getClass().getName().toLowerCase(Locale.ROOT);
+            return "big_time".equals(rn) && cls.contains("miuinotificationheaderclock");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     /** 该时钟是否被用户启用（测试卡片勾选）。缺省（无记录）视为启用。 */
     private static boolean isClockEnabled(TextView view) {
+        if (isForcedHyperOsPanelClock(view)) return true;
         Boolean v = sClockEnabled.get(clockKey(view));
         return v == null || v;
     }

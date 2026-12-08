@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc661] 1.6.81
+
+### 修复
+- HyperOS 下拉面板大钟 `big_time · MiuiNotificationHeaderClock` 在旧的候选启用映射中被关掉时，模块会跳过写入，表现为下拉过程不显示秒、完全展开稳定后才显示。
+- 仅对 HyperOS 品牌族（Xiaomi / Redmi / POCO）且资源名 `big_time`、类名 `MiuiNotificationHeaderClock` 的面板大钟强制视为启用，忽略旧的禁用记录；其他 ROM、其他候选、动画防抖与显秒/上色逻辑均不变。
+
+### 验证
+- 四包门禁、i18n 与单测通过；M154FF 真机复验待用户回传。仅本地提交，不 push/tag/Release。
+
 ## [vc660] 1.6.80
 
 ### 诊断
