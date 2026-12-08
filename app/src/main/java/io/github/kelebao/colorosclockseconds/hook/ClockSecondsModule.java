@@ -335,7 +335,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final int[] sRowSampleLeft = new int[SIC_ROW_SAMPLE_MAX];
     private static final int[] sRowSampleRight = new int[SIC_ROW_SAMPLE_MAX];
     private static int sRowSampleCount = 0;
-    private static int sRowSampleRightKey = -1;
+    private static int sStatusIconOrientation = -1;
     /** vc476: 充电态 number/TextView 与电池体分离，单独缓存后在绘制时压暗，恢复数字对比。 */
     private static final WeakIdentitySet<View> STATUS_ICON_BATTERY_NUMBERS = new WeakIdentitySet<View>();
     /** vc632: 只读记录电池本体/闪电的字形提取分支与像素数，供导出诊断确认数字层未被误判。 */
@@ -10414,15 +10414,33 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         if (rowBottom <= rowTop) rowBottom = rowTop + 1;
 
-        // vc673: 同一排的两套成员采集会让 left 在 744/752、828 间跳，band 随之变化。
-        // 仅在非面板、ColorOS 状态栏做 2 秒滑动窗口：窗口内取最小 left / 最大 right。
-        // 这样 744 持续出现时 band 固定；启动瞬态 670 也会在 2 秒后自然过期，不会永久锁定。
+        // vc676: 面板过渡时 batteryAnchor 会把其他图标筛掉，right 从 1067 跳到 1018，
+        // 旧逻辑一看到 right 变化就清空窗口，band 塌成 91。这里不按 right 清空，
+        // 只按时间淘汰样本：过渡期间保留整排宽度，稳定后 2 秒内自然收敛。
         if (!sStatusIconPanelMode && isOplusDevice()) {
             synchronized (SIC_ROW_BOUNDS_LOCK) {
                 long now = android.os.SystemClock.uptimeMillis();
-                if (sRowSampleRightKey != rowRight) {
+                // vc678: 横竖屏坐标不兼容，绝不能把竖屏 left 和横屏 right 拼在一起。
+                // 方向变化时清空窗口，并用上一帧带宽在新坐标系里做种子。
+                int orientation = ctx.getResources().getConfiguration().orientation;
+                if (sStatusIconOrientation != orientation) {
+                    int prevBand = STATUS_ICON_GRAD_W;
+                    sStatusIconOrientation = orientation;
                     sRowSampleCount = 0;
-                    sRowSampleRightKey = rowRight;
+                    if (prevBand > 0 && rowRight > prevBand) {
+                        sRowSampleAt[0] = now;
+                        sRowSampleLeft[0] = rowRight - prevBand;
+                        sRowSampleRight[0] = rowRight;
+                        sRowSampleCount = 1;
+                    }
+                }
+                // vc677: 面板停留超过 2 秒会让窗口为空，旋转/收起后的第一拍又会塌成 91。
+                // 用上一帧已生效的行带做种子，只桥接这一拍，随后仍按新样本收敛。
+                if (sRowSampleCount == 0 && STATUS_ICON_GRAD_W > 0) {
+                    sRowSampleAt[0] = now;
+                    sRowSampleLeft[0] = STATUS_ICON_GRAD_LEFT;
+                    sRowSampleRight[0] = STATUS_ICON_GRAD_LEFT + STATUS_ICON_GRAD_W;
+                    sRowSampleCount = 1;
                 }
                 int kept = 0;
                 for (int i = 0; i < sRowSampleCount; i++) {
