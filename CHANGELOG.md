@@ -1,5 +1,11 @@
 # 更新日志（Changelog）
 
+## [vc692] 1.7.12
+
+### 诊断
+- 新增只读 `SIC-CLOCK-ALPHA`：hook `View.setAlpha`，过滤 `StatClock`，记录 alpha、父容器 alpha、可见区域、layerType、span 数量和实例 ID。
+- 不改视觉、不改补色/节流逻辑，用于定位最近任务转场黑字发生在哪一层。
+
 ## [vc691] 1.7.11
 
 ### 诊断

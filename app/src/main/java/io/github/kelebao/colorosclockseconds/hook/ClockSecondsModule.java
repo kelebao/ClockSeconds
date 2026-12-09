@@ -849,6 +849,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // ColorOS 17 适配：系统自带状态栏显秒，但 5 分钟后会自动关闭；挂 hook 去掉该限制。
         installNativeSecondsHooks(lpparam.classLoader);
 
+        // vc692: 只读 alpha 转场诊断；过滤 StatClock，不改绘制。
+        installClockAlphaDiagHook();
         // vc401：状态栏图标整排渐变——1s 兜底扫描 + 广播即时刷新，不绑定固定图标名。
         installStatusIconDrawHook();
         installLockscreenBatteryTextHook();
@@ -10295,6 +10297,41 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             XposedBridge.hookAllMethods(TextView.class, "setBackground", LOCKSCREEN_BATTERY_TEXT_HOOK);
         } catch (Throwable ignored) {
         }
+    }
+
+    private static void installClockAlphaDiagHook() {
+        if (!BuildConfig.ENABLE_DIAGNOSTICS) return;
+        try {
+            XposedBridge.hookAllMethods(android.view.View.class, "setAlpha", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(XC_MethodHook.MethodHookParam param) {
+                    try {
+                        if (!(param.thisObject instanceof android.view.View)) return;
+                        android.view.View v = (android.view.View) param.thisObject;
+                        if (!v.getClass().getName().contains("StatClock")) return;
+                        CharSequence txt = v instanceof TextView
+                                ? ((TextView) v).getText() : "";
+                        android.graphics.Rect r = new android.graphics.Rect();
+                        boolean visible = v.getGlobalVisibleRect(r);
+                        Spanned sp = txt instanceof Spanned ? (Spanned) txt : null;
+                        int gs = sp == null ? 0 : sp.getSpans(0, sp.length(),
+                                GradientTextSpan.class).length;
+                        int fs = sp == null ? 0 : sp.getSpans(0, sp.length(),
+                                ForegroundColorSpan.class).length;
+                        ViewParent parent = v.getParent();
+                        float parentAlpha = parent instanceof android.view.View
+                                ? ((android.view.View) parent).getAlpha() : -1f;
+                        XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-ALPHA id="
+                                + System.identityHashCode(v) + " alpha=" + v.getAlpha()
+                                + " parentAlpha=" + parentAlpha + " visible=" + visible
+                                + " rect=" + r + " layer=" + v.getLayerType()
+                                + " gs=" + gs + " fs=" + fs + " text=" + txt
+                                + " sClockId=" + (sClockView == null ? 0
+                                : System.identityHashCode(sClockView)));
+                    } catch (Throwable ignored) { }
+                }
+            });
+        } catch (Throwable ignored) { }
     }
 
     private static void installStatusIconDrawHook() {
