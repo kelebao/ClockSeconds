@@ -6318,6 +6318,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             LOSS_AT.put(view, now);
             LOSS_PENDING.put(view, now);
+            if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-LOST source=" + source
+                        + " key=" + clockKey(view) + " text=" + view.getText()
+                        + " at=" + now);
+            }
             synchronized (LOSS_LOCK) {
                 sLossCount++;
                 sLastLossAt = now;
@@ -6350,6 +6355,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             long now = System.currentTimeMillis();
             long gapMs = now - lostAt;
+            if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-ALIVE key=" + clockKey(view)
+                        + " gapMs=" + gapMs + " text=" + view.getText());
+            }
             synchronized (LOSS_LOCK) {
                 sRecoverCount++;
                 if (gapMs <= 200L) sSelfHealed++; else sTrueLosses++;
@@ -6417,8 +6426,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     private static boolean hasAllColorSpans(Spanned sp, int[] starts) {
-        // 渐变模式没有逐位 ForegroundColorSpan：整串只要还带着我们的 GradientTextSpan，
-        // 就说明颜色存活，属于稳态，无需重写（否则会退化成每秒一次无谓 setText）。
+        // vc684: 渐变模式必须真的有 GradientTextSpan，不能因为还留着逐位
+        // ForegroundColorSpan 就判存活；切换 App 时系统可能只洗掉渐变 span。
+        if (sGradientOn) {
+            return sp.getSpans(0, sp.length(), GradientTextSpan.class).length > 0;
+        }
         if (sp.getSpans(0, sp.length(), GradientTextSpan.class).length > 0) {
             return true;
         }
@@ -6929,10 +6941,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 noteColorAlive(view);
                 return;
             }
-            // 200ms 节流：onDraw 每帧都调，避免每帧重排/重写导致卡顿。8Hz 足够视觉保活。
+            // vc684: 渐变缺失是确定的掉色，不能被 200ms 节流挡住；首帧就补。
+            boolean gradientMissing = sGradientOn && (!(cur0 instanceof Spanned)
+                    || ((Spanned) cur0).getSpans(0, cur0.length(),
+                    GradientTextSpan.class).length == 0);
             Long last = LAST_FORCE.get(view);
             long now = System.currentTimeMillis();
-            if (last != null && now - last < 200L) {
+            if (!gradientMissing && last != null && now - last < 200L) {
+                if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                    XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-THROTTLE gapMs="
+                            + (now - last) + " key=" + clockKey(view));
+                }
                 return;
             }
             LAST_FORCE.put(view, now);

@@ -1,5 +1,19 @@
 # 更新日志（Changelog）
 
+## [vc684] 1.7.04
+
+### 修复
+- 不显秒切换 App 后时钟渐变未及时恢复：`hasAllColorSpans()` 在渐变模式下不再把逐位 `ForegroundColorSpan` 当作存活，必须存在 `GradientTextSpan`。
+- 渐变缺失时绕过 `forceReapplyColors()` 的 200ms 节流，首帧立即重建；无渐变模式仍保留节流。
+
+### 验证
+- 四包门禁、i18n、单测通过；真机 Home↔设置切换看 `SIC-CLOCK-LOST/THROTTLE` 与截图。仅本地提交，不 push/tag/Release。
+
+## [vc683] 1.7.03
+
+### 诊断
+- 仅新增 `SIC-CLOCK-LOST` / `SIC-CLOCK-ALIVE` / `SIC-CLOCK-THROTTLE` 日志，用于定位不显秒时切换 App 后的补色延迟；不改视觉、布局、补色策略。
+
 ## [vc682] 1.7.02
 
 ### 修复
