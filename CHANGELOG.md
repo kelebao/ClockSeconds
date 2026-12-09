@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc682] 1.7.02
+
+### 修复
+- 锁屏状态栏电量百分比被 `isKeyguardWindowView()` 误判为“锁屏电池文字”，直接强制白字，没走整排 shader。
+- 新增 `isKeyguardStatusBarBatteryText()`：只放行 keyguard 状态栏里的百分比走 `batteryPercentShader()`；AOD/锁屏大电池文字继续白字。
+
+### 验证
+- 四包门禁、i18n、单测通过；当前 PHK110 无停留锁屏，锁屏实拍待有锁屏密码的设备复验。仅本地提交，不 push/tag/Release。
+
 ## [vc681] 1.7.01
 
 ### 修复

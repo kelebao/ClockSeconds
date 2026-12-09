@@ -709,14 +709,24 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         // vc679: 状态栏外部百分比不是独立颜色项，它和整排图标同属一套
                         // 渐变/单色；tintStatusIcon 已经负责上色，这里再强制白/黑会打架。
                         // AOD/锁屏仍保留白字，避免深色 AOD 面板上看不清。
-                        if (!isAodBatteryDigit(view) && !isKeyguardWindowView(view)) {
+                        boolean aod = isAodBatteryDigit(view);
+                        boolean keyguard = isKeyguardWindowView(view);
+                        boolean keyguardStatusBar = keyguard && isKeyguardStatusBarBatteryText(view);
+                        // vc682: 锁屏状态栏百分比也属于“整排图标”，不能因为 keyguard
+                        // 就被强制白字；AOD/锁屏大电池文字仍保留白字。
+                        if (!aod && (!keyguard || keyguardStatusBar)) {
                             android.graphics.Shader shader = batteryPercentShader(view);
                             if (shader != null) {
                                 android.graphics.Paint p = view.getPaint();
                                 STATUS_BATTERY_PERCENT_SHADER.put(view, p.getShader());
                                 p.setShader(shader);
+                                if (BuildConfig.ENABLE_DIAGNOSTICS && keyguardStatusBar) {
+                                    XposedBridge.log(LOG_PREFIX + "SIC-KG-BATT shader res="
+                                            + statusIconResName(view) + " chain="
+                                            + statusIconParentChain(view));
+                                }
+                                return;
                             }
-                            return;
                         }
                         int wantedColor = 0xFFFFFFFF;
                         if (view.getCurrentTextColor() != wantedColor) {
@@ -9085,6 +9095,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** vc412: battery icon paints its percentage inside the body. Flat SRC_IN tinting
      *  replaces body and digits with one color, so the number disappears. Keep the
      *  original luminance and multiply the row gradient over it instead. */
+    /** vc682: 锁屏状态栏里的电量百分比；与 AOD/锁屏大电池文字区分。
+     *  只认 keyguard/lockscreen 祖先里同时带 status_bar/status_icon 的 TextView。 */
+    private static boolean isKeyguardStatusBarBatteryText(View v) {
+        if (!(v instanceof TextView)) return false;
+        String chain = statusIconParentChain(v).toLowerCase(java.util.Locale.ROOT);
+        if (!(chain.contains("keyguard") || chain.contains("lockscreen"))) return false;
+        return chain.contains("status_bar") || chain.contains("statusbar")
+                || chain.contains("status_icon") || chain.contains("system_icons");
+    }
+
     /** vc658: 精准识别 MIUI/HyperOS AOD 的电量数字 TextView，不扩大到状态栏百分比或其他百分比文字。 */
     private static boolean isAodBatteryDigit(View v) {
         if (!(v instanceof android.widget.TextView)) return false;
