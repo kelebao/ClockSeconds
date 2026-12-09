@@ -579,6 +579,42 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 + " text=" + stored);
                     } catch (Throwable ignored) { }
                 }
+                // vc699: 系统整份替换 StatClock 的 CharSequence 时，storedGs 会变 0。
+                // post 到当前消息末尾重写一次，保证系统这次 setText 之后最后一笔是渐变。
+                if (BuildConfig.ENABLE_DIAGNOSTICS
+                        || (view.getClass().getName().contains("StatClock")
+                        && !secondsOn())) {
+                    try {
+                        CharSequence st = view.getText();
+                        Spanned stp = st instanceof Spanned ? (Spanned) st : null;
+                        int storedGs = stp == null ? 0 : stp.getSpans(0, stp.length(),
+                                GradientTextSpan.class).length;
+                        if (!WRITING_CLOCK.get() && storedGs == 0
+                                && view.getClass().getName().contains("StatClock")
+                                && isStatusBarClock(view) && isClockEnabled(view)) {
+                            final TextView fv = view;
+                            view.post(new Runnable() {
+                                @Override public void run() {
+                                    try {
+                                        if (WRITING_CLOCK.get() || secondsOn()) return;
+                                        CharSequence cur = fv.getText();
+                                        Spanned csp = cur instanceof Spanned ? (Spanned) cur : null;
+                                        if (csp != null && csp.getSpans(0, csp.length(),
+                                                GradientTextSpan.class).length > 0) return;
+                                        if (isStatusBarClock(fv) && isClockEnabled(fv)) {
+                                            writeMinuteOnly(fv);
+                                            if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                                                XposedBridge.log(LOG_PREFIX
+                                                        + "SIC-CLOCK-TEXTSET-REAPPLY id="
+                                                        + System.identityHashCode(fv));
+                                            }
+                                        }
+                                    } catch (Throwable ignored) { }
+                                }
+                            });
+                        }
+                    } catch (Throwable ignored) { }
+                }
                 // 抓凶 A（SETTEXT-STRIP）：我们写入的带色文本被 setText 内部洗掉——arg 带着色
                 // span、存入后却没有。「StatClock.setText 覆写重建」「TextView 内部转换」两种
                 // 机制都不走 removeSpan（SPAN-THEFT 抓不到），必须在这里前后对比。

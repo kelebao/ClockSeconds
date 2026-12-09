@@ -1,5 +1,11 @@
 # 更新日志（Changelog）
 
+## [vc699] 1.7.19
+
+### 修复
+- 针对 vc698 诊断：系统整份替换 StatClock 的纯文本后，模块在基础 `TextView.setText` after 中检测 `storedGs=0`，`post` 到当前消息末尾执行一次 `writeMinuteOnly()`，确保最后一笔为渐变文本。
+- 不改 AOD/锁屏、电池百分比、行带和现有补色逻辑。
+
 ## [vc698] 1.7.18
 
 ### 诊断
