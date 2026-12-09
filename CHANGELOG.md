@@ -1,5 +1,12 @@
 # 更新日志（Changelog）
 
+## [vc729] 1.7.49
+
+### 诊断
+- `islandCheck` 新增汇总结论：`islandCount` / `islandLaidOutCount` / `islandTouchedCount` / `islandDrawnCount` / `exclusionActive` / `verdict`（`island-clean` = 模块已完全不碰灵动岛，`island-touched` = 仍有节点被上色或绘制接管）。
+- 采集上限 140→240 个节点，状态栏根依旧优先，避免远程用户灵动岛展开时关键节点被截断。
+- App 诊断摘要顶部直接显示这块结论，远程用户不用自己看明细。
+
 ## [vc728] 1.7.48
 
 ### 修复

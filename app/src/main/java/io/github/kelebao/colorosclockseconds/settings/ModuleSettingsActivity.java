@@ -6886,6 +6886,14 @@ public final class ModuleSettingsActivity extends Activity {
                 JSONArray iarr = island.optJSONArray("items");
                 int icount = iarr == null ? 0 : iarr.length();
                 int members = 0, tinted = 0, hidden = 0;
+                String iverdict = island.optString("verdict", "");
+                if ("island-clean".equals(iverdict)) {
+                    sb.append("结论：灵动岛已排除，模块没有再上色/接管这些图标 ✓\n");
+                } else if ("island-touched".equals(iverdict)) {
+                    sb.append("⚠ 结论：仍有灵动岛节点被模块上色或绘制接管，请把本诊断发给开发者\n");
+                } else if ("no-island-view".equals(iverdict)) {
+                    sb.append("本次没抓到灵动岛节点（可能当前没显示胶囊/灵动岛）\n");
+                }
                 sb.append("状态栏区域节点 ").append(icount).append(" 个；");
                 if (iarr != null) {
                     for (int ii = 0; ii < iarr.length(); ii++) {

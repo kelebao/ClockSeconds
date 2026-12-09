@@ -3626,7 +3626,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     // ================= vc727: 灵动岛 / 状态栏 App 图标专项诊断 =================
     private static final int ISLAND_SNAPSHOT_MAX = 10;
-    private static final int ISLAND_ITEM_MAX = 140;
+    private static final int ISLAND_ITEM_MAX = 240;
     private static final Object ISLAND_LOCK = new Object();
     private static final java.util.ArrayDeque<org.json.JSONObject> ISLAND_SNAPSHOTS =
             new java.util.ArrayDeque<org.json.JSONObject>();
@@ -3773,6 +3773,23 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             root.put("roots", rootArr);
             root.put("count", items.length());
             root.put("items", items);
+            // vc729: 一句话结论，远程用户导出后开发者一眼能看出模块是否还在碰灵动岛。
+            int islandN = 0, touchedN = 0, drawnN = 0, visibleN = 0;
+            for (int i = 0; i < items.length(); i++) {
+                org.json.JSONObject io = items.optJSONObject(i);
+                if (io == null || !io.optBoolean("islandCandidate", false)) continue;
+                islandN++;
+                if (io.optInt("w", 0) > 0 && io.optInt("h", 0) > 0) visibleN++;
+                if (io.optBoolean("statusIconMember", false) || io.optBoolean("tinted", false)) touchedN++;
+                if (io.optInt("drawHits", 0) > 0) drawnN++;
+            }
+            root.put("islandCount", islandN);
+            root.put("islandLaidOutCount", visibleN);
+            root.put("islandTouchedCount", touchedN);
+            root.put("islandDrawnCount", drawnN);
+            root.put("exclusionActive", true);
+            root.put("verdict", islandN == 0 ? "no-island-view"
+                    : (touchedN == 0 && drawnN == 0 ? "island-clean" : "island-touched"));
         } catch (Throwable t) {
             try { root.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
         }
