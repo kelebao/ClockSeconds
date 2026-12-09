@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc728] 1.7.48
+
+### 修复
+- 根据 vc727 诊断结果，定位到灵动岛胶囊里的 `CircleImageLottieView`（drawHits=424）仍被状态图标绘制钩子接管；它不在状态图标成员列表中，但绘制层仍会重绘整个胶囊 App 图标。
+- vc728 将 `CapsuleView`/`CapsuleContainer`/`seeding`/`dynamic_icon`/`CircleImageView`/`CircleImageLottieView` 等灵动岛整棵视图树从时钟候选、状态图标成员、tintStatusIcon 和 handleStatusIconDraw 四处跳过；不改其他状态图标、电池、显秒、前后缀。
+
+### 验证
+- PHK110 真机验证：`islandCheck.items` 里胶囊 `CircleImageLottieView.drawHits` 从 424 变为 0，胶囊节点仍 `shown=true`；四包门禁、i18n、单测通过，四包均为正式签名 2850e82a…。
+
 ## [vc727] 1.7.47
 
 ### 诊断

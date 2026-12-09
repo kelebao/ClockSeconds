@@ -8337,6 +8337,23 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /** 资源名/类名是否落在「状态栏时钟」排除名单（锁屏/AOD/日期/分隔符/下拉面板无关控件）。 */
+    /** vc728: 灵动岛/胶囊/胶囊 App 图标整棵视图树不参与状态图标上色与绘制接管。 */
+    private static boolean isDynamicIslandView(View v) {
+        if (v == null) return false;
+        try {
+            String cls = v.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            String res = statusIconResName(v).toLowerCase(java.util.Locale.ROOT);
+            String parent = statusIconParentChain(v).toLowerCase(java.util.Locale.ROOT);
+            String s = cls + " " + res + " " + parent;
+            return s.contains("capsule") || s.contains("seeding")
+                    || s.contains("dynamic_icon") || s.contains("dynamiccontent")
+                    || s.contains("island") || s.contains("circleimagelottie")
+                    || s.contains("circleimageview");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     /** vc724: 闹钟/计时器 chip 与 SimpleMarqueeView 不是可接管的时钟。 */
     private static boolean isAlarmUiView(TextView view) {
         if (view == null) return false;
@@ -8350,6 +8367,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static boolean isClockNameExcluded(String name, String className) {
         return name.contains("keyguard") || name.contains("lockscreen")
                 || name.contains("simplemarquee") || className.contains("simplemarquee")
+                || name.contains("capsule") || className.contains("capsule")
+                || name.contains("seeding") || className.contains("seeding")
+                || name.contains("dynamic_icon") || className.contains("dynamiccontent")
+                || name.contains("island") || className.contains("circleimagelottie")
                 || name.contains("ongoing_activity_chip_time") || name.contains("chip_time")
                 || className.contains("chronometer")
                 || name.contains("aod") || name.contains("date")
@@ -9792,6 +9813,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             View v = (View) param.thisObject;
             if (v == sClockView || !v.isAttachedToWindow()
                     || v.getVisibility() != View.VISIBLE) {
+                return;
+            }
+            // vc728: 灵动岛/胶囊 App 图标绝不能走状态图标绘制接管。
+            if (isDynamicIslandView(v)) {
+                sStatusIconDrawCheapSkips++;
                 return;
             }
             // vc466: most shade views never reach any parent-chain or resource-name work.
@@ -11692,6 +11718,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (v == null || !v.isAttachedToWindow() || v.getVisibility() != View.VISIBLE) {
                 continue;
             }
+            // vc728: 灵动岛/胶囊里的 App 图标不是系统状态图标，整棵子树跳过。
+            if (isDynamicIslandView(v)) {
+                STATUS_ICON_SKIP_REASONS.put(v, "灵动岛/胶囊（不参与状态图标上色）");
+                continue;
+            }
             boolean systemRowChild = isShadeSystemRowChild(v);
             if ((!systemRowChild && isNotificationIcon(v)) || isNonIconChrome(v)
                     || !isPlausibleStatusIconShape(v, sStatusIconPanelMode)) {
@@ -11779,6 +11810,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     private static boolean tintStatusIcon(View v, int color) {
+        if (isDynamicIslandView(v)) return false;
         if (v instanceof TextView) {
             TextView tv = (TextView) v;
             if (!STATUS_ICON_ORIG_TEXT_COLORS.containsKey(v)) {
