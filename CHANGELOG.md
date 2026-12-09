@@ -1,5 +1,11 @@
 # 更新日志（Changelog）
 
+## [vc697] 1.7.17
+
+### 诊断
+- 扩展 span 探针：`removeSpan` 同时识别 `GradientTextSpan`，新增 `setSpan` 探针；只在 DEBUG 包记录时钟文本上的添加/移除调用栈。
+- 不改视觉、不改补色逻辑。
+
 ## [vc696] 1.7.16
 
 ### 诊断

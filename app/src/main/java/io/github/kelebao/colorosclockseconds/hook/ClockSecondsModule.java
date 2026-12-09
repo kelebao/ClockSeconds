@@ -535,6 +535,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final long COLOR_COOLDOWN_MS = 5 * 60 * 1000L;
     /** SPAN-THEFT 探针日志节流（DEBUG，1s）。 */
     private static long sLastSpanTheftLog;
+    private static long sLastSpanSetLog;
 
     // ==================================================================
     // 入口
@@ -6662,7 +6663,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 if (WRITING_CLOCK.get() || APPLYING_STYLE.get()) {
                                     return;   // 我们自己的写入/换 span，跳过
                                 }
-                                if (!(param.args[0] instanceof ForegroundColorSpan)) {
+                                Object removed = param.args.length > 0 ? param.args[0] : null;
+                                boolean grad = removed instanceof GradientTextSpan;
+                                boolean fcs = removed instanceof ForegroundColorSpan;
+                                if (!grad && !fcs) {
                                     return;
                                 }
                                 if (!(param.thisObject instanceof SpannableStringBuilder)) {
@@ -6680,7 +6684,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 StackTraceElement[] st = Thread.currentThread().getStackTrace();
                                 // 第一遍：折叠框架/hook 自身噪声，突出业务调用方。
                                 StringBuilder sb = new StringBuilder(
-                                        "SPAN-THEFT: ForegroundColorSpan removed from ["
+                                        "SPAN-THEFT: " + (grad ? "GradientTextSpan"
+                                                : "ForegroundColorSpan") + " removed from ["
                                                 + text + "] by:");
                                 for (StackTraceElement e : st) {
                                     String cn = e.getClassName();
@@ -6706,6 +6711,38 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                             } catch (Throwable ignored) {
                                 // 探针绝不影响主流程
                             }
+                        }
+                    });
+            XposedBridge.hookAllMethods(SpannableStringBuilder.class, "setSpan",
+                    new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
+                            try {
+                                if (WRITING_CLOCK.get() || APPLYING_STYLE.get()) return;
+                                if (param.args == null || param.args.length == 0
+                                        || !(param.args[0] instanceof GradientTextSpan)) return;
+                                if (!(param.thisObject instanceof SpannableStringBuilder)) return;
+                                String text = param.thisObject.toString();
+                                if (!text.matches(".*\\d{1,2}[:：]\\d{2}.*")) return;
+                                long now = SystemClock.uptimeMillis();
+                                if (now - sLastSpanSetLog < 1000L) return;
+                                sLastSpanSetLog = now;
+                                StringBuilder sb = new StringBuilder(
+                                        "SPAN-SET: GradientTextSpan added to [" + text + "] by:");
+                                for (StackTraceElement e : Thread.currentThread().getStackTrace()) {
+                                    String cn = e.getClassName();
+                                    if (cn.startsWith("android.") || cn.startsWith("java.")
+                                            || cn.startsWith("de.robv.")
+                                            || cn.startsWith("org.lsposed.")
+                                            || cn.startsWith("io.github.kelebao.")) continue;
+                                    sb.append("\n    at ").append(cn).append('#')
+                                            .append(e.getMethodName());
+                                }
+                                if (sb.indexOf("\n    at ") < 0) {
+                                    sb.append(" (all frames filtered)");
+                                }
+                                XposedBridge.log(LOG_PREFIX + sb);
+                            } catch (Throwable ignored) { }
                         }
                     });
             XposedBridge.log(LOG_PREFIX + "span-theft probe installed (DEBUG only)");
