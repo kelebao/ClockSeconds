@@ -3164,22 +3164,96 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    /** vc726: 诊断 JSON 的完整广播上限（字符数）。超过后改走压缩的 Secure 兜底。 */
+    private static final int DIAG_BROADCAST_MAX_CHARS = 220000;
+    /** vc726: Secure 单项上限 32768，分块留出余量。 */
+    private static final int DIAG_SECURE_CHUNK_CHARS = 28000;
+
+    /** vc726: 诊断 JSON 压缩成 "gz:" + Base64，避免 Secure 32768 字符上限。 */
+    private static String gzipBase64(String json) throws Exception {
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        java.util.zip.GZIPOutputStream gz = new java.util.zip.GZIPOutputStream(bos);
+        gz.write(json.getBytes("UTF-8"));
+        gz.close();
+        return "gz:" + android.util.Base64.encodeToString(
+                bos.toByteArray(), android.util.Base64.NO_WRAP);
+    }
+
+    /** vc726: 清掉上一份分块诊断，避免旧块拼进新结果。 */
+    private static void clearDiagnosticChunks(ContentResolver cr) {
+        try {
+            String old = Settings.Secure.getString(cr, ClockSecondsConfig.CLOCK_DIAG_KEY);
+            if (old == null || !old.startsWith("chunks:")) return;
+            int n;
+            try {
+                n = Integer.parseInt(old.substring(7));
+            } catch (Throwable bad) {
+                n = 8;
+            }
+            for (int i = 0; i < n + 2; i++) {
+                try {
+                    Settings.Secure.putString(cr,
+                            ClockSecondsConfig.CLOCK_DIAG_KEY + "_" + i, null);
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * vc726: 持久化诊断。完整 JSON 通常 100KB+，而 Android 的 Secure 单项上限是 32768，
+     * 直接把原文塞进 Secure 会失败并留下旧的 {}；这里统一压缩，必要时再分块。
+     */
+    private static boolean persistDiagnostic(ContentResolver cr, String json) {
+        try {
+            clearDiagnosticChunks(cr);
+            String payload = gzipBase64(json);
+            if (payload.length() <= 32000) {
+                Settings.Secure.putString(cr, ClockSecondsConfig.CLOCK_DIAG_KEY, payload);
+                String back = Settings.Secure.getString(cr, ClockSecondsConfig.CLOCK_DIAG_KEY);
+                if (payload.equals(back)) return true;
+                if (BuildConfig.DEBUG) {
+                    XposedBridge.log(LOG_PREFIX + "DIAG secure gz mismatch len=" + payload.length());
+                }
+            }
+            int n = (payload.length() + DIAG_SECURE_CHUNK_CHARS - 1) / DIAG_SECURE_CHUNK_CHARS;
+            for (int i = 0; i < n; i++) {
+                int start = i * DIAG_SECURE_CHUNK_CHARS;
+                int end = Math.min(payload.length(), start + DIAG_SECURE_CHUNK_CHARS);
+                Settings.Secure.putString(cr, ClockSecondsConfig.CLOCK_DIAG_KEY + "_" + i,
+                        payload.substring(start, end));
+            }
+            Settings.Secure.putString(cr, ClockSecondsConfig.CLOCK_DIAG_KEY, "chunks:" + n);
+            return true;
+        } catch (Throwable t) {
+            XposedBridge.log(LOG_PREFIX + "DIAG persist failed: " + t);
+            return false;
+        }
+    }
+
+    /** vc726: 小结果直接随广播回传；过大再让 App 从压缩 Secure 读。 */
+    private static void putDiagnosticExtra(Intent res, String json) {
+        if (json != null && json.length() <= DIAG_BROADCAST_MAX_CHARS) {
+            res.putExtra(ClockSecondsConfig.EXTRA_DIAG_JSON, json);
+        } else {
+            res.putExtra(ClockSecondsConfig.EXTRA_DIAG_JSON, "secure");
+        }
+    }
+
     private static void sendDiagnosticResult() {
         try {
             android.content.Context ctx = statusIconContext();
             if (ctx == null) return;
             org.json.JSONObject diag = buildDiagnostic(ctx.getContentResolver());
-            try {
-                Settings.Secure.putString(ctx.getContentResolver(),
-                        ClockSecondsConfig.CLOCK_DIAG_KEY, diag.toString());
-            } catch (Throwable ignored) {
-            }
+            String json = diag.toString();
+            persistDiagnostic(ctx.getContentResolver(), json);
             Intent res = new Intent(ClockSecondsConfig.ACTION_DIAG_RESULT);
             res.setPackage(ClockSecondsConfig.MODULE_PACKAGE);
-            res.putExtra(ClockSecondsConfig.EXTRA_DIAG_JSON, "secure");
+            putDiagnosticExtra(res, json);
             ctx.sendBroadcast(res);
             if (BuildConfig.DEBUG) {
-                XposedBridge.log(LOG_PREFIX + "DIAG refreshed: " + diag.toString());
+                XposedBridge.log(LOG_PREFIX + "DIAG refreshed len=" + json.length());
             }
         } catch (Throwable t) {
             XposedBridge.log(LOG_PREFIX + "DIAG refresh failed: " + t);
@@ -8910,22 +8984,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 // 设置页请求一次性全量诊断：候选时钟 / 命中区 / 上次触摸结论。
                                 try {
                                     org.json.JSONObject diag = buildDiagnostic(cr);
-                                    try {
-                                        Settings.Secure.putString(cr,
-                                                ClockSecondsConfig.CLOCK_DIAG_KEY, diag.toString());
-                                    } catch (Throwable ignored) {
-                                        // Secure 写入失败不影响回传广播
-                                    }
+                                    String diagJson = diag.toString();
+                                    // vc726: Secure 单项上限 32768，完整诊断必须压缩；
+                                    // 小到能走广播时直接回传完整 JSON，避免 App 只读到旧的 {}。
+                                    persistDiagnostic(cr, diagJson);
                                     captureBatteryToggleSnapshot("diagnostic");
                                     // vc653: 先回一份快照结果；3 秒后再抓一次锁屏并回传第二次结果，
                                     // 避免诊断文件里的 lockscreenBatteryCheck 是上一次的旧快照。
                                     scheduleLockscreenDiagnosticResult();
                                     Intent res = new Intent(ClockSecondsConfig.ACTION_DIAG_RESULT);
                                     res.setPackage(ClockSecondsConfig.MODULE_PACKAGE);
-                                    res.putExtra(ClockSecondsConfig.EXTRA_DIAG_JSON, "secure");
+                                    putDiagnosticExtra(res, diagJson);
                                     ctx.sendBroadcast(res);
                                     if (BuildConfig.DEBUG) {
-                                        XposedBridge.log(LOG_PREFIX + "DIAG: " + diag.toString());
+                                        XposedBridge.log(LOG_PREFIX + "DIAG len=" + diagJson.length());
                                     }
                                 } catch (Throwable t) {
                                     XposedBridge.log(LOG_PREFIX + "DIAG failed: " + t);

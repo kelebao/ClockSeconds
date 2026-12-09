@@ -464,15 +464,76 @@ public final class ModuleSettingsActivity extends Activity {
         mDiagView.setText(text);
         if (mDiagPathView != null) mDiagPathView.setText("诊断文件保存位置：尚未保存");
     }
+    /** vc726: 解压模块写入 Secure 的诊断（gz: Base64，必要时 chunks:N 分块）。 */
+    private String decodeDiagnosticPayload(String payload) {
+        if (payload == null) return null;
+        try {
+            if (payload.startsWith("chunks:")) {
+                int n;
+                try {
+                    n = Integer.parseInt(payload.substring(7));
+                } catch (Throwable bad) {
+                    return null;
+                }
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < n; i++) {
+                    String part = Settings.Secure.getString(getContentResolver(),
+                            ClockSecondsConfig.CLOCK_DIAG_KEY + "_" + i);
+                    if (part == null) return null;
+                    sb.append(part);
+                }
+                payload = sb.toString();
+            }
+            if (payload.startsWith("gz:")) {
+                byte[] compressed = android.util.Base64.decode(payload.substring(3),
+                        android.util.Base64.NO_WRAP);
+                java.util.zip.GZIPInputStream in = new java.util.zip.GZIPInputStream(
+                        new java.io.ByteArrayInputStream(compressed));
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int len;
+                while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
+                in.close();
+                out.close();
+                return out.toString("UTF-8");
+            }
+            return payload;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** vc726: 只有真正带模块基础字段的结果才算模块诊断，避免把旧 {} 伪装成成功。 */
+    private static boolean isModuleDiagnostic(String json) {
+        if (json == null || json.isEmpty()) return false;
+        try {
+            org.json.JSONObject d = new org.json.JSONObject(json);
+            return d.has("appVersion") && d.has("secondsEnabled");
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** vc726: 广播/回读都没有有效模块诊断时，明确告诉用户，不再显示假的“诊断完成”。 */
+    private void showInvalidDiagnostic() {
+        mDiagPending = false;
+        mPingHandler.removeCallbacks(mDiagSendRunnable);
+        mPingHandler.removeCallbacks(mDiagTimeout);
+        mDiagJson = buildLocalDiagnosticJson(true);
+        String nl = System.lineSeparator();
+        mDiagView.setText("⚠ 没有收到模块的有效诊断。" + nl
+                + "本次只保存了本机激活自检，不能用来判断通知栏闹钟/状态栏颜色。" + nl
+                + "请确认 LSPosed 已勾选「系统界面」，重启 SystemUI 后再点一次「运行诊断」。" + nl
+                + activationSummaryText());
+        if (mDiagPathView != null) mDiagPathView.setText("诊断文件保存位置：尚未保存");
+    }
+
     /** 接收 SystemUI 回传的一次性诊断结果（同签名广播，仅本应用能收）。 */
     private final BroadcastReceiver mDiagReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (BuildConfig.ENABLE_DIAGNOSTICS
                     && ClockSecondsConfig.ACTION_DIAG_RESULT.equals(intent.getAction())) {
-                mDiagPending = false;
-                mPingHandler.removeCallbacks(mDiagSendRunnable);
-                mPingHandler.removeCallbacks(mDiagTimeout);
                 String json = intent.getStringExtra(ClockSecondsConfig.EXTRA_DIAG_JSON);
                 if (json == null || "secure".equals(json)) {
                     try {
@@ -480,9 +541,15 @@ public final class ModuleSettingsActivity extends Activity {
                                 ClockSecondsConfig.CLOCK_DIAG_KEY);
                     } catch (Throwable ignored) {
                     }
+                    json = decodeDiagnosticPayload(json);
                 }
-                if (json != null && !json.isEmpty()) {
+                if (isModuleDiagnostic(json)) {
+                    mDiagPending = false;
+                    mPingHandler.removeCallbacks(mDiagSendRunnable);
+                    mPingHandler.removeCallbacks(mDiagTimeout);
                     renderDiagnostic(json);
+                } else {
+                    showInvalidDiagnostic();
                 }
             }
         }
@@ -6212,6 +6279,10 @@ public final class ModuleSettingsActivity extends Activity {
 
     private void renderDiagnostic(String json) {
         if (mDiagView == null) {
+            return;
+        }
+        if (!isModuleDiagnostic(json)) {
+            showInvalidDiagnostic();
             return;
         }
         try {
