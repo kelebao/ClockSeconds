@@ -3528,6 +3528,77 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return o;
     }
 
+    /** vc725: 远程诊断——抓通知栏里所有“像时间”的文本，覆盖各机型闹钟/计时器控件。 */
+    private static org.json.JSONObject notificationAlarmDiagnosticJson() {
+        org.json.JSONObject root = new org.json.JSONObject();
+        try {
+            root.put("at", System.currentTimeMillis());
+            java.util.List<View> roots = new java.util.ArrayList<>();
+            addAllWindowRoots(roots);
+            org.json.JSONArray items = new org.json.JSONArray();
+            java.util.Set<View> seen = java.util.Collections.newSetFromMap(
+                    new java.util.IdentityHashMap<View, Boolean>());
+            for (View r : roots) collectNotificationAlarmViews(r, items, seen, 0);
+            root.put("count", items.length());
+            root.put("items", items);
+            root.put("hint", "先点运行诊断，随后立即下拉通知栏停留 3 秒；没有抓到请再试一次");
+        } catch (Throwable t) {
+            try { root.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
+        }
+        return root;
+    }
+
+    private static void collectNotificationAlarmViews(View v, org.json.JSONArray out,
+            java.util.Set<View> seen, int depth) {
+        if (v == null || depth > 24 || out.length() >= 40 || !seen.add(v)) return;
+        try {
+            if (!v.isAttachedToWindow()) return;
+            if (v.getVisibility() == View.VISIBLE && v instanceof TextView) {
+                TextView tv = (TextView) v;
+                CharSequence t = tv.getText();
+                String text = t == null ? "" : t.toString();
+                String cls = v.getClass().getName();
+                String lc = cls.toLowerCase(java.util.Locale.ROOT);
+                String res = statusIconResName(v);
+                String lres = res.toLowerCase(java.util.Locale.ROOT);
+                boolean timeLike = looksLikeTimeText(t);
+                boolean alarmLike = lc.contains("chronometer") || lc.contains("marquee")
+                        || lc.contains("alarm") || lres.contains("chip_time")
+                        || lres.contains("alarm") || text.contains("闹钟");
+                if (timeLike || alarmLike) {
+                    org.json.JSONObject o = new org.json.JSONObject();
+                    o.put("cls", cls);
+                    o.put("res", res);
+                    o.put("text", text.length() > 64 ? text.substring(0, 64) : text);
+                    o.put("textColor", String.format(java.util.Locale.US, "#%08X",
+                            tv.getCurrentTextColor()));
+                    o.put("textSize", Math.round(tv.getTextSize()));
+                    o.put("w", v.getWidth());
+                    o.put("h", v.getHeight());
+                    o.put("visible", v.getVisibility() == View.VISIBLE);
+                    o.put("alpha", Math.round(v.getAlpha() * 100f) / 100f);
+                    int[] loc = new int[2];
+                    v.getLocationOnScreen(loc);
+                    o.put("x", loc[0]);
+                    o.put("y", loc[1]);
+                    o.put("timeLike", timeLike);
+                    o.put("alarmLike", alarmLike);
+                    try { o.put("insideShade", isInsideShade(v)); } catch (Throwable ignored) {}
+                    try { o.put("insideKeyguard", isInsideKeyguard(v)); } catch (Throwable ignored) {}
+                    o.put("parent", statusIconParentChain(v));
+                    out.put(o);
+                }
+            }
+            if (v instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++) {
+                    collectNotificationAlarmViews(g.getChildAt(i), out, seen, depth + 1);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static org.json.JSONObject buildDiagnostic(ContentResolver cr) {
         org.json.JSONObject root = new org.json.JSONObject();
         try {
@@ -3544,6 +3615,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             root.put("clockEventLog", clockEventLogJson());
             // vc628: 锁屏电池数字专项诊断（需按“运行诊断→锁屏→再运行诊断”抓取）。
             root.put("lockscreenBatteryCheck", lockscreenBatteryDiagnosticJson());
+            root.put("notificationAlarmCheck", notificationAlarmDiagnosticJson());
             root.put("batteryToggleCheck", batteryToggleCheckJson());
             // vc623: 只诊断宽度稳定性，不改变任何布局/渲染行为。
             root.put("clockWidth", clockWidthDiagnosticJson());
