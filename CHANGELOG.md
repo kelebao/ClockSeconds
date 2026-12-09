@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc693] 1.7.13
+
+### 修复
+- 针对 vc692 日志里的 alpha/span 反相：状态栏 StatClock 在 `alpha=1.0` 可见帧被系统洗掉 `GradientTextSpan` 时，调用 `writeMinuteOnly()` 在同一帧重建渐变；只限状态栏、无显秒、alpha≥0.99 且 gs=0。
+- 不改 AOD/锁屏、电池百分比、横竖屏行带、节流逻辑。
+
+### 验证
+- 四包门禁、i18n、单测通过；按底部上划最近任务路径复测。仅本地提交，不 push/tag/Release。
+
 ## [vc692] 1.7.12
 
 ### 诊断

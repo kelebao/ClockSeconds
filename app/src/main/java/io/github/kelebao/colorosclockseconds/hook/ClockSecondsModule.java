@@ -10328,6 +10328,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 + " gs=" + gs + " fs=" + fs + " text=" + txt
                                 + " sClockId=" + (sClockView == null ? 0
                                 : System.identityHashCode(sClockView)));
+                        // vc693: 只修日志里的反相时序：显示帧 alpha=1 但渐变 span 被洗掉时，
+                        // 必须在这一帧重贴；否则补色落在下一隐藏帧，用户仍看到黑字。
+                        if (!sSelfDisabled && sGradientOn && !secondsOn()
+                                && v instanceof TextView && v.getAlpha() >= 0.99f && gs == 0
+                                && isStatusBarClock((TextView) v)
+                                && isClockEnabled((TextView) v)) {
+                            writeMinuteOnly((TextView) v);
+                            XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-ALPHA-REAPPLY id="
+                                    + System.identityHashCode(v) + " alpha=" + v.getAlpha());
+                        }
                     } catch (Throwable ignored) { }
                 }
             });
