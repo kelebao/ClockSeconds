@@ -559,6 +559,26 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     return;
                 }
                 TextView view = (TextView) param.thisObject;
+                if (BuildConfig.ENABLE_DIAGNOSTICS
+                        && view.getClass().getName().contains("StatClock")) {
+                    try {
+                        CharSequence arg = param.args != null && param.args.length > 0
+                                && param.args[0] instanceof CharSequence
+                                ? (CharSequence) param.args[0] : null;
+                        CharSequence stored = view.getText();
+                        Spanned argSp = arg instanceof Spanned ? (Spanned) arg : null;
+                        Spanned storedSp = stored instanceof Spanned ? (Spanned) stored : null;
+                        XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-TEXTSET id="
+                                + System.identityHashCode(view) + " writing=" + WRITING_CLOCK.get()
+                                + " argId=" + (arg == null ? 0 : System.identityHashCode(arg))
+                                + " storedId=" + (stored == null ? 0 : System.identityHashCode(stored))
+                                + " argGs=" + (argSp == null ? 0 : argSp.getSpans(0, argSp.length(),
+                                GradientTextSpan.class).length)
+                                + " storedGs=" + (storedSp == null ? 0 : storedSp.getSpans(0,
+                                storedSp.length(), GradientTextSpan.class).length)
+                                + " text=" + stored);
+                    } catch (Throwable ignored) { }
+                }
                 // 抓凶 A（SETTEXT-STRIP）：我们写入的带色文本被 setText 内部洗掉——arg 带着色
                 // span、存入后却没有。「StatClock.setText 覆写重建」「TextView 内部转换」两种
                 // 机制都不走 removeSpan（SPAN-THEFT 抓不到），必须在这里前后对比。
@@ -7005,6 +7025,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     + " paintShader=" + (view.getPaint().getShader() != null)
                     + " paintColor=" + Integer.toHexString(view.getPaint().getColor())
                     + " drawTime=" + view.getDrawingTime()
+                    + " textId=" + System.identityHashCode(txt)
                     + " text=" + txt);
         } catch (Throwable ignored) { }
     }

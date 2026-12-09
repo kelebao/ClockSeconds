@@ -1,5 +1,11 @@
 # 更新日志（Changelog）
 
+## [vc698] 1.7.18
+
+### 诊断
+- 新增 `SIC-CLOCK-TEXTSET`：记录 StatClock 的 TextView.setText 前后文本对象身份与 GradientTextSpan 数量；`SIC-CLOCK-DRAW` 增加 textId。
+- 继续不改视觉，用于确认 gs=0 是整份 CharSequence 被替换，还是同一文本对象上的 span 被清掉。
+
 ## [vc697] 1.7.17
 
 ### 诊断
