@@ -710,6 +710,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         // 渐变/单色；tintStatusIcon 已经负责上色，这里再强制白/黑会打架。
                         // AOD/锁屏仍保留白字，避免深色 AOD 面板上看不清。
                         if (!isAodBatteryDigit(view) && !isKeyguardWindowView(view)) {
+                            android.graphics.Shader shader = batteryPercentShader(view);
+                            if (shader != null) {
+                                android.graphics.Paint p = view.getPaint();
+                                STATUS_BATTERY_PERCENT_SHADER.put(view, p.getShader());
+                                p.setShader(shader);
+                            }
                             return;
                         }
                         int wantedColor = 0xFFFFFFFF;
@@ -795,6 +801,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     forceReapplyColors(view);
                 } catch (Throwable t) {
                     noteHookError(t);
+                }
+            }
+
+            @Override
+            protected void afterHookedMethod(XC_MethodHook.MethodHookParam param) {
+                if (!(param.thisObject instanceof TextView)) return;
+                TextView view = (TextView) param.thisObject;
+                if (STATUS_BATTERY_PERCENT_SHADER.containsKey(view)) {
+                    android.graphics.Shader original = STATUS_BATTERY_PERCENT_SHADER.remove(view);
+                    try { view.getPaint().setShader(original); } catch (Throwable ignored) { }
                 }
             }
         });
@@ -9060,6 +9076,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** vc404：把图标先原样画进离屏位图，再用整排共享 shader 当颜色源重画（位图只作 alpha 遮罩）。
      *  这样每颗图标内部也能取到连续渐变，并且不改 View 自身 tint，关闭后零残留。 */
     private static final ThreadLocal<Boolean> STATUS_ICON_DRAW_BYPASS = new ThreadLocal<Boolean>();
+    /** vc680: 状态栏外部电量百分比的本地渐变 shader；只改绘制，不 setText/不改布局。 */
+    private static final java.util.WeakHashMap<TextView, android.graphics.Shader>
+            STATUS_BATTERY_PERCENT_SHADER =
+            new java.util.WeakHashMap<TextView, android.graphics.Shader>();
     private static final java.util.Set<Class<?>> STATUS_ICON_HOOKED_CLASSES =
             new java.util.HashSet<Class<?>>();
     /** vc412: battery icon paints its percentage inside the body. Flat SRC_IN tinting
@@ -10307,17 +10327,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             XposedBridge.log(LOG_PREFIX + "SIC-MODE panel=" + sStatusIconPanelMode
                     + " host=" + sStatusIconRowHostRes + "/" + sStatusIconRowHostCls);
         }
-        // vc474: 每轮采集后重建行成员集合；绘制层与复检只查这个集合，O(1)。
-        STATUS_ICON_ROW_MEMBERS.clear();
-        for (View rv : STATUS_ICON_VIEWS) {
-            if (rv != null) STATUS_ICON_ROW_MEMBERS.add(rv);
-        }
         if (!sStatusIconPanelMode && !STATUS_ICON_PENDING.isEmpty()) {
             for (View pv : new ArrayList<View>(STATUS_ICON_PENDING)) {
                 if (pv != null && pv.isAttachedToWindow() && pv.getVisibility() == View.VISIBLE) {
                     STATUS_ICON_VIEWS.add(pv);
                 }
             }
+        }
+        // vc680: 成员集合会出现「父容器 6 个」和「父容器+嵌套叶 21/22 个」交替；
+        // 容器本身 drawHits=0，真正绘制的是叶子。统一折叠成叶子，消除 9/17/20 抖动。
+        // 必须在 pending 合并之后做，否则 pending 里的父容器又被加回来。
+        normalizeStatusIconLeaves();
+        // vc474: 每轮采集后重建行成员集合；绘制层与复检只查这个集合，O(1)。
+        STATUS_ICON_ROW_MEMBERS.clear();
+        for (View rv : STATUS_ICON_VIEWS) {
+            if (rv != null) STATUS_ICON_ROW_MEMBERS.add(rv);
         }
         List<View> icons = statusIconList();
         // vc445: notification icons are user app content; never count them as row members.
@@ -11081,6 +11105,39 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return true;
     }
 
+    /** vc680: 复合图标的父容器只负责布局，真正上色的是叶节点；把父容器替换为可见叶子。 */
+    private static void normalizeStatusIconLeaves() {
+        if (!isOplusDevice()) return;
+        List<View> groups = new ArrayList<View>();
+        for (View v : new ArrayList<View>(STATUS_ICON_VIEWS)) {
+            if (v instanceof ViewGroup) groups.add(v);
+        }
+        for (View g : groups) {
+            List<View> leaves = new ArrayList<View>();
+            collectStatusIconLeaves((ViewGroup) g, leaves, 0);
+            if (leaves.isEmpty()) continue;
+            STATUS_ICON_VIEWS.remove(g);
+            for (View leaf : leaves) {
+                if (leaf != null && leaf != sClockView) STATUS_ICON_VIEWS.add(leaf);
+            }
+        }
+    }
+
+    private static void collectStatusIconLeaves(ViewGroup g, List<View> out, int depth) {
+        if (g == null || depth > 8) return;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View child = g.getChildAt(i);
+            if (child == null || !child.isAttachedToWindow()
+                    || child.getVisibility() != View.VISIBLE) continue;
+            if (child instanceof ViewGroup) {
+                collectStatusIconLeaves((ViewGroup) child, out, depth + 1);
+            } else if (isPlausibleStatusIconShape(child, sStatusIconPanelMode)
+                    && !isNotificationIcon(child) && !isNonIconChrome(child)) {
+                out.add(child);
+            }
+        }
+    }
+
     private static List<View> statusIconList() {
         List<View> list = new ArrayList<View>();
         int[] loc = new int[2];
@@ -11152,6 +11209,27 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             bl = Math.min(255, Math.round(bl * k));
         }
         return Color.argb(a, r, g, bl);
+    }
+
+    /** vc680: 外部百分比自身宽度上的渐变；不跟图标取样，也不再依赖 setTextColor 单色。 */
+    private static android.graphics.Shader batteryPercentShader(TextView v) {
+        try {
+            if (!sStatusIconGradientOn) return null;
+            int[] stops = STATUS_ICON_GRAD_STOPS;
+            if (stops == null || stops.length < 2) return null;
+            int w = Math.max(1, v.getWidth());
+            int h = Math.max(1, v.getHeight());
+            if (STATUS_ICON_GRAD_DIR == ClockSecondsConfig.GRADIENT_DIRECTION_VERTICAL
+                    || STATUS_ICON_GRAD_DIR == ClockSecondsConfig.GRADIENT_DIRECTION_DIAGONAL
+                    || STATUS_ICON_GRAD_DIR == ClockSecondsConfig.GRADIENT_DIRECTION_BTT) {
+                return new android.graphics.LinearGradient(0f, 0f, 0f, h,
+                        stops, null, android.graphics.Shader.TileMode.CLAMP);
+            }
+            return new android.graphics.LinearGradient(0f, 0f, w, 0f,
+                    stops, null, android.graphics.Shader.TileMode.CLAMP);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static boolean tintStatusIcon(View v, int color) {
