@@ -143,9 +143,10 @@ Quellcode dieses Moduls: MIT © kelebao</string>
     <string name="settings_mark_mode_date">Datum</string>
     <string name="settings_mark_mode_custom">Benutzerdef.</string>
     <string name="settings_mark_position_label">Position</string>
-    <string name="settings_mark_position_before">Vor der Uhrzeit</string>
-    <string name="settings_mark_position_after">Nach der Uhrzeit</string>
-    <string name="settings_mark_position_both">Beide Seiten</string>
+    <string name="settings_mark_position_before">Präfix</string>
+    <string name="settings_mark_position_after">Suffix</string>
+    <string name="settings_mark_position_both">Präfix + Suffix</string>
+    <string name="settings_mark_position_none">Keine</string>
     <string name="settings_mark_size_label">Textgröße</string>
     <string name="settings_mark_size_normal">Normal</string>
     <string name="settings_mark_size_small">Klein</string>

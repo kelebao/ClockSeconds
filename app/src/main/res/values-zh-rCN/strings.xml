@@ -144,9 +144,10 @@
     <string name="settings_mark_mode_date">年月日</string>
     <string name="settings_mark_mode_custom">自定义</string>
     <string name="settings_mark_position_label">位置</string>
-    <string name="settings_mark_position_before">时间前面</string>
-    <string name="settings_mark_position_after">时间后面</string>
-    <string name="settings_mark_position_both">前后都有</string>
+    <string name="settings_mark_position_before">前缀</string>
+    <string name="settings_mark_position_after">后缀</string>
+    <string name="settings_mark_position_both">前缀+后缀</string>
+    <string name="settings_mark_position_none">未选择</string>
     <string name="settings_mark_size_label">字号</string>
     <string name="settings_mark_size_normal">正常</string>
     <string name="settings_mark_size_small">较小</string>

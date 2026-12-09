@@ -143,9 +143,10 @@
     <string name="settings_mark_mode_date">التاريخ</string>
     <string name="settings_mark_mode_custom">مخصص</string>
     <string name="settings_mark_position_label">الموضع</string>
-    <string name="settings_mark_position_before">قبل الوقت</string>
-    <string name="settings_mark_position_after">بعد الوقت</string>
-    <string name="settings_mark_position_both">على الجانبين</string>
+    <string name="settings_mark_position_before">بادئة</string>
+    <string name="settings_mark_position_after">لاحقة</string>
+    <string name="settings_mark_position_both">بادئة + لاحقة</string>
+    <string name="settings_mark_position_none">لا شيء</string>
     <string name="settings_mark_size_label">حجم النص</string>
     <string name="settings_mark_size_normal">عادي</string>
     <string name="settings_mark_size_small">صغير</string>

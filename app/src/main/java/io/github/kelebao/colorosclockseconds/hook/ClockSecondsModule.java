@@ -174,6 +174,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile boolean sMarkLoaded;
     private static volatile boolean sMarkOn;
     private static volatile int sMarkMode = ClockSecondsConfig.MARK_MODE_PERIOD;
+    /** vc709: 前缀 / 后缀槽位只读缓存；第一步先记录，不改渲染。 */
+    private static volatile int sMarkPrefixMode = ClockSecondsConfig.MARK_SLOT_NONE;
+    private static volatile int sMarkSuffixMode = ClockSecondsConfig.MARK_MODE_PERIOD;
     private static volatile int sMarkLayout = ClockSecondsConfig.MARK_LAYOUT_CLASSIC;
     private static volatile int sMarkPosition = ClockSecondsConfig.MARK_POSITION_AFTER;
     /** vc598: 最近一次真正应用到状态栏的前后缀字号（运行诊断里核对「有没有生效」）。 */
@@ -1373,6 +1376,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("on", sMarkOn);
             o.put("mode", sMarkMode);
             o.put("position", sMarkPosition);
+            o.put("prefixMode", sMarkPrefixMode);
+            o.put("suffixMode", sMarkSuffixMode);
             o.put("settingsPercent", settingsPercent);
             o.put("loadedPercent", loaded);
             o.put("clockPx", clockPx);
@@ -1707,10 +1712,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         int timeEnd = timeText.length();
         boolean qs = isQsClock(view);
-        String label = "";
-        if (suffix.isEmpty() && !dateClock && !qs) {
-            label = markText(view.getContext());
-        }
         int timeStart = 0;
         int gapStart = -1;
         int markStart = -1;
@@ -1718,39 +1719,23 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         int markStart2 = -1;
         int markEnd2 = -1;
         String text;
-        if (!label.isEmpty()) {
-            if (sMarkPosition == ClockSecondsConfig.MARK_POSITION_BOTH) {
-                // vc600: 前后都有——自定义模式前面用「前面」那套、后面用「后面」那套；
-                // 其它内容模式只在前面显示一次，后面留空，避免重复两遍。
-                String beforeLabel = label;
-                String afterLabel = "";
-                if (sMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM) {
-                    beforeLabel = ClockSecondsConfig.normalizeMarkCustomText(sMarkCustomBefore);
-                    afterLabel = ClockSecondsConfig.normalizeMarkCustomText(sMarkCustom);
-                }
-                String beforePart = beforeLabel.isEmpty() ? "" : beforeLabel + " ";
-                String afterPart = afterLabel.isEmpty() ? "" : " " + afterLabel;
-                text = beforePart + timeText + afterPart;
-                timeStart = beforePart.length();
-                if (!beforePart.isEmpty()) {
-                    markStart = 0;
-                    markEnd = beforePart.length();
-                }
-                if (!afterPart.isEmpty()) {
-                    markStart2 = timeStart + timeText.length();
-                    markEnd2 = text.length();
-                }
-            } else if (sMarkPosition == ClockSecondsConfig.MARK_POSITION_BEFORE) {
-                // 前：周六 10:23:45 —— 附加文字与前导空格整体缩到小字号（正常字号时无样式）。
-                text = label + " " + timeText;
+        if (!sMarkLoaded) loadMarkConfig(view.getContext());
+        String prefixLabel = suffix.isEmpty() && !dateClock && !qs && sMarkOn
+                ? markLabelForMode(sMarkPrefixMode, true) : "";
+        String suffixLabel = suffix.isEmpty() && !dateClock && !qs && sMarkOn
+                ? markLabelForMode(sMarkSuffixMode, false) : "";
+        if (!prefixLabel.isEmpty() || !suffixLabel.isEmpty()) {
+            String beforePart = prefixLabel.isEmpty() ? "" : prefixLabel + " ";
+            String afterPart = suffixLabel.isEmpty() ? "" : " " + suffixLabel;
+            text = beforePart + timeText + afterPart;
+            timeStart = beforePart.length();
+            if (!beforePart.isEmpty()) {
                 markStart = 0;
-                markEnd = label.length() + 1;
-                timeStart = label.length() + 1;
-            } else {
-                // 后：10:23:45 周六 —— 保持旧版观感（空格与后缀一起缩）。
-                text = timeText + " " + label;
-                markStart = timeEnd;
-                markEnd = text.length();
+                markEnd = beforePart.length();
+            }
+            if (!afterPart.isEmpty()) {
+                markStart2 = timeStart + timeText.length();
+                markEnd2 = text.length();
             }
         } else if (suffix.isEmpty()) {
             text = timeText;
@@ -2596,7 +2581,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             orientation = cfg.orientation;
             hour12 = !android.text.format.DateFormat.is24HourFormat(ctx);
         }
-        return secondsOn() + "|" + sMarkOn + "|" + sMarkMode + "|" + sMarkPosition
+        return secondsOn() + "|" + sMarkOn + "|" + sMarkPrefixMode + "|" + sMarkSuffixMode
                 + "|" + sMarkLayout + "|" + sMarkPercent + "|" + sMarkCustom
                 + "|" + sMarkCustomBefore + "|" + sMarkDateKey + "|" + sClockBoldOn
                 + "|" + fontScale + "|" + orientation + "|" + hour12
@@ -5903,6 +5888,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         try {
             android.content.ContentResolver cr = ctx.getContentResolver();
             sMarkMode = ClockSecondsConfig.getMarkMode(cr);
+            ClockSecondsConfig.migrateMarkSlots(cr);
+            sMarkPrefixMode = ClockSecondsConfig.getMarkPrefixMode(cr);
+            sMarkSuffixMode = ClockSecondsConfig.getMarkSuffixMode(cr);
+            if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                XposedBridge.log(LOG_PREFIX + "SIC-MARK-SLOTS pre=" + sMarkPrefixMode
+                        + " suf=" + sMarkSuffixMode);
+            }
             sMarkPeriods = ClockSecondsConfig.splitMarkPeriods(
                     ClockSecondsConfig.getMarkPeriodsCsv(cr));
             sMarkOn = ClockSecondsConfig.isMarkEnabled(cr);
@@ -5926,49 +5918,44 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      * 设置页推文案；7 档时段是自定义措辞，必须由设置页按当前语言推过来（见 {@link #loadMarkConfig}）；
      * 年月日按当前语言格式化；自定义文字由设置页清洗后推送。</p>
      */
+    /** 诊断用：返回后缀槽位的文案。 */
     private static String markText(Context ctx) {
-        if (!sMarkLoaded) {
-            loadMarkConfig(ctx);
-        }
-        if (!sMarkOn) {
+        if (!sMarkLoaded) loadMarkConfig(ctx);
+        return markLabelForMode(sMarkSuffixMode, false);
+    }
+
+    /** vc712: 按槽位取文案；自定义前缀 / 后缀各用各的。 */
+    private static String markLabelForMode(int mode, boolean forPrefix) {
+        if (mode < ClockSecondsConfig.MARK_MODE_WEEKDAY
+                || mode >= ClockSecondsConfig.MARK_MODE_COUNT) {
             return "";
         }
         String label = "";
-        try {
-            Calendar cal = Calendar.getInstance();
-            if (sMarkMode == ClockSecondsConfig.MARK_MODE_WEEKDAY) {
+        if (mode == ClockSecondsConfig.MARK_MODE_CUSTOM) {
+            label = forPrefix ? sMarkCustomBefore : sMarkCustom;
+        } else if (mode == ClockSecondsConfig.MARK_MODE_WEEKDAY) {
+            try {
                 String[] names = new DateFormatSymbols().getShortWeekdays();
-                int dow = cal.get(Calendar.DAY_OF_WEEK);
-                if (dow >= 0 && dow < names.length) {
-                    label = names[dow] == null ? "" : names[dow];
-                }
-            } else if (sMarkMode == ClockSecondsConfig.MARK_MODE_DATE) {
-                int dayKey = cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR);
-                if (dayKey != sMarkDateKey || sMarkDateText.isEmpty()) {
-                    // vc593：用户要求年月日显示为 2026/12/5 这种紧凑数字形式。
-                    sMarkDateText = ClockSecondsConfig.formatMarkDate(cal.getTime());
-                    sMarkDateKey = dayKey;
-                }
-                label = sMarkDateText;
-            } else if (sMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM) {
-                // vc599: 自定义文字按位置分开取（前面 / 后面各一套）。
-                String customText = sMarkPosition == ClockSecondsConfig.MARK_POSITION_BEFORE
-                        ? sMarkCustomBefore : sMarkCustom;
-                label = customText == null ? "" : customText;
-            } else {
-                String[] periods = sMarkPeriods;
-                int idx = ClockSecondsConfig.periodIndexForHour(
-                        cal.get(Calendar.HOUR_OF_DAY));
-                if (periods != null && idx >= 0 && idx < periods.length
-                        && periods[idx] != null) {
-                    label = periods[idx];
-                }
+                int dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK);
+                if (dow >= 0 && dow < names.length) label = names[dow] == null ? "" : names[dow];
+            } catch (Throwable ignored) { }
+        } else if (mode == ClockSecondsConfig.MARK_MODE_DATE) {
+            Calendar cal = Calendar.getInstance();
+            int dayKey = cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR);
+            if (dayKey != sMarkDateKey || sMarkDateText.isEmpty()) {
+                sMarkDateText = ClockSecondsConfig.formatMarkDate(cal.getTime());
+                sMarkDateKey = dayKey;
             }
-        } catch (Throwable ignored) {
-            // 取不到就不显示附加文字（宁可不显示，也不能让每秒渲染路径抛异常）
+            label = sMarkDateText;
+        } else {
+            int idx = ClockSecondsConfig.periodIndexForHour(
+                    Calendar.getInstance().get(Calendar.HOUR_OF_DAY));
+            String[] periods = sMarkPeriods;
+            if (periods != null && idx >= 0 && idx < periods.length && periods[idx] != null) {
+                label = periods[idx];
+            }
         }
-        label = ClockSecondsConfig.normalizeMarkCustomText(label);
-        return label;
+        return ClockSecondsConfig.normalizeMarkCustomText(label);
     }
 
     /** 给右贴模式的零绘制 Span 计算宽度（按槽位余量）；布局未完成或异常时退回 0。 */
@@ -6162,7 +6149,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return;
         }
         // vc601: 两行日期实际只占单行文字约一半宽，缩放不该按原始单行长度算。
-        boolean stackedDate = sMarkMode == ClockSecondsConfig.MARK_MODE_DATE;
+        boolean stackedDate = sMarkPrefixMode == ClockSecondsConfig.MARK_MODE_DATE
+                || sMarkSuffixMode == ClockSecondsConfig.MARK_MODE_DATE;
         if (stackedDate) {
             labelW *= 0.55f;
         }
@@ -6629,7 +6617,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // 原来颜色全「跟随系统」时 starts 为空就直接 return，系统每次重写纯文本后
         // 前后缀再也不会写回去 —— 用户看到「用一会就消失、切一个界面就没了」。
         boolean hasMarkText = sMarkOn && (builtMarkStart[0] >= 0
-                || sMarkPosition == ClockSecondsConfig.MARK_POSITION_BOTH);
+                || sMarkPrefixMode != ClockSecondsConfig.MARK_SLOT_NONE
+                || sMarkSuffixMode != ClockSecondsConfig.MARK_SLOT_NONE);
         if (starts.length == 0 && !hasMarkText) {
             return 0;   // 没有需要维护的颜色和前后缀
         }
@@ -8691,6 +8680,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 ClockSecondsConfig.setMarkPosition(cr, intent.getIntExtra(
                                         ClockSecondsConfig.EXTRA_MARK_POSITION,
                                         ClockSecondsConfig.MARK_POSITION_AFTER));
+                                ClockSecondsConfig.setMarkPrefixMode(cr, intent.getIntExtra(
+                                        ClockSecondsConfig.EXTRA_MARK_PREFIX_MODE,
+                                        ClockSecondsConfig.getMarkPrefixMode(cr)));
+                                ClockSecondsConfig.setMarkSuffixMode(cr, intent.getIntExtra(
+                                        ClockSecondsConfig.EXTRA_MARK_SUFFIX_MODE,
+                                        ClockSecondsConfig.getMarkSuffixMode(cr)));
                                 ClockSecondsConfig.setMarkSizePercent(cr, intent.getIntExtra(
                                         ClockSecondsConfig.EXTRA_MARK_SIZE,
                                         ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT));
@@ -8936,6 +8931,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                         reloadTasks(context);
                                     } else if (ClockSecondsConfig.MARK_LAYOUT_KEY.equals(key)
                                             || ClockSecondsConfig.MARK_POSITION_KEY.equals(key)
+                                            || ClockSecondsConfig.MARK_PREFIX_MODE_KEY.equals(key)
+                                            || ClockSecondsConfig.MARK_SUFFIX_MODE_KEY.equals(key)
                                             || ClockSecondsConfig.MARK_SIZE_KEY.equals(key)
                                             || ClockSecondsConfig.MARK_COLOR_KEY.equals(key)
                                             || ClockSecondsConfig.MARK_CUSTOM_KEY.equals(key)) {
@@ -8959,6 +8956,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 ClockSecondsConfig.MARK_LAYOUT_KEY), false, sSecureObserver);
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
                                 ClockSecondsConfig.MARK_POSITION_KEY), false, sSecureObserver);
+                        ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
+                                ClockSecondsConfig.MARK_PREFIX_MODE_KEY), false, sSecureObserver);
+                        ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
+                                ClockSecondsConfig.MARK_SUFFIX_MODE_KEY), false, sSecureObserver);
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
                                 ClockSecondsConfig.MARK_SIZE_KEY), false, sSecureObserver);
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(

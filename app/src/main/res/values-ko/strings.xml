@@ -143,9 +143,10 @@
     <string name="settings_mark_mode_date">날짜</string>
     <string name="settings_mark_mode_custom">사용자</string>
     <string name="settings_mark_position_label">위치</string>
-    <string name="settings_mark_position_before">시간 앞</string>
-    <string name="settings_mark_position_after">시간 뒤</string>
-    <string name="settings_mark_position_both">앞뒤 모두</string>
+    <string name="settings_mark_position_before">접두사</string>
+    <string name="settings_mark_position_after">접미사</string>
+    <string name="settings_mark_position_both">접두사+접미사</string>
+    <string name="settings_mark_position_none">없음</string>
     <string name="settings_mark_size_label">글자 크기</string>
     <string name="settings_mark_size_normal">보통</string>
     <string name="settings_mark_size_small">작게</string>

@@ -143,9 +143,10 @@
     <string name="settings_mark_mode_date">თარიღი</string>
     <string name="settings_mark_mode_custom">მორგებული</string>
     <string name="settings_mark_position_label">მდებარეობა</string>
-    <string name="settings_mark_position_before">დროის წინ</string>
-    <string name="settings_mark_position_after">დროის შემდეგ</string>
-    <string name="settings_mark_position_both">ორივე მხარს</string>
+    <string name="settings_mark_position_before">პრეფიქსი</string>
+    <string name="settings_mark_position_after">სუფიქსი</string>
+    <string name="settings_mark_position_both">პრეფიქსი + სუფიქსი</string>
+    <string name="settings_mark_position_none">არცერთი</string>
     <string name="settings_mark_size_label">ტექსტის ზომა</string>
     <string name="settings_mark_size_normal">ნორმალური</string>
     <string name="settings_mark_size_small">პატარა</string>

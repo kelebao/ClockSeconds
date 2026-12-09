@@ -143,9 +143,10 @@ Source code of this module: MIT © kelebao</string>
     <string name="settings_mark_mode_date">Date</string>
     <string name="settings_mark_mode_custom">Custom</string>
     <string name="settings_mark_position_label">Position</string>
-    <string name="settings_mark_position_before">Before time</string>
-    <string name="settings_mark_position_after">After time</string>
-    <string name="settings_mark_position_both">Both sides</string>
+    <string name="settings_mark_position_before">Prefix</string>
+    <string name="settings_mark_position_after">Suffix</string>
+    <string name="settings_mark_position_both">Prefix + Suffix</string>
+    <string name="settings_mark_position_none">None</string>
     <string name="settings_mark_size_label">Text size</string>
     <string name="settings_mark_size_normal">Normal</string>
     <string name="settings_mark_size_small">Small</string>

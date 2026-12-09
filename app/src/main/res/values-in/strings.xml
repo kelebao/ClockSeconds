@@ -143,9 +143,10 @@ Kode sumber modul ini: MIT © kelebao</string>
     <string name="settings_mark_mode_date">Tanggal</string>
     <string name="settings_mark_mode_custom">Khusus</string>
     <string name="settings_mark_position_label">Posisi</string>
-    <string name="settings_mark_position_before">Sebelum waktu</string>
-    <string name="settings_mark_position_after">Sesudah waktu</string>
-    <string name="settings_mark_position_both">Kedua sisi</string>
+    <string name="settings_mark_position_before">Awalan</string>
+    <string name="settings_mark_position_after">Akhiran</string>
+    <string name="settings_mark_position_both">Awalan + Akhiran</string>
+    <string name="settings_mark_position_none">Tidak ada</string>
     <string name="settings_mark_size_label">Ukuran teks</string>
     <string name="settings_mark_size_normal">Normal</string>
     <string name="settings_mark_size_small">Kecil</string>

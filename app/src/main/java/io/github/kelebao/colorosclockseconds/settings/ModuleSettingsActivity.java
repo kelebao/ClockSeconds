@@ -233,6 +233,9 @@ public final class ModuleSettingsActivity extends Activity {
     private boolean mCfgMarkOn;
     private int mCfgMarkMode = ClockSecondsConfig.MARK_MODE_PERIOD;
     private int mCfgMarkPosition = ClockSecondsConfig.MARK_POSITION_AFTER;
+    /** vc709: 前缀 / 后缀槽位；同一侧后设置覆盖前一个。 */
+    private int mCfgMarkPrefixMode = ClockSecondsConfig.MARK_SLOT_NONE;
+    private int mCfgMarkSuffixMode = ClockSecondsConfig.MARK_MODE_PERIOD;
     private int mCfgMarkPercent = ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT;
     private String mCfgMarkCustom = "";
     /** vc599: 时间「前面」位置的自定义文字（与「后面」那套各自独立）。 */
@@ -256,7 +259,6 @@ public final class ModuleSettingsActivity extends Activity {
     private SeekBar mMarkSizeSlider;
     private TextView mMarkPosBefore;
     private TextView mMarkPosAfter;
-    private TextView mMarkPosBoth;
     private LinearLayout mMarkCustomRow;
     private EditText mMarkCustomInput;
     private EditText mMarkCustomInputBefore;
@@ -692,6 +694,8 @@ public final class ModuleSettingsActivity extends Activity {
         mCfgGradientDir = ClockSecondsConfig.getGradientDirection(getContentResolver());
         mCfgMarkOn = ClockSecondsConfig.isMarkEnabled(getContentResolver());
         mCfgMarkMode = ClockSecondsConfig.getMarkMode(getContentResolver());
+        mCfgMarkPrefixMode = ClockSecondsConfig.getMarkPrefixMode(getContentResolver());
+        mCfgMarkSuffixMode = ClockSecondsConfig.getMarkSuffixMode(getContentResolver());
         mCfgMarkPeriods = ClockSecondsConfig.getMarkPeriodsCsv(getContentResolver());
         pushToastText();
         if (mDigitGrid != null) {
@@ -3020,6 +3024,9 @@ public final class ModuleSettingsActivity extends Activity {
         mCfgMarkMode = ClockSecondsConfig.getMarkMode(getContentResolver());
         mCfgMarkPeriods = ClockSecondsConfig.getMarkPeriodsCsv(getContentResolver());
         mCfgMarkPosition = ClockSecondsConfig.getMarkPosition(getContentResolver());
+        ClockSecondsConfig.migrateMarkSlots(getContentResolver());
+        mCfgMarkPrefixMode = ClockSecondsConfig.getMarkPrefixMode(getContentResolver());
+        mCfgMarkSuffixMode = ClockSecondsConfig.getMarkSuffixMode(getContentResolver());
         mCfgMarkPercent = ClockSecondsConfig.getMarkSizePercent(getContentResolver());
         mMarkSizePending = mCfgMarkPercent;
         mCfgMarkCustom = ClockSecondsConfig.getMarkCustomText(getContentResolver());
@@ -3108,17 +3115,11 @@ public final class ModuleSettingsActivity extends Activity {
         mMarkPositionTrack = makeMarkToggleTrack();
         mMarkPosBefore = makeTab(getString(R.string.settings_mark_position_before));
         mMarkPosAfter = makeTab(getString(R.string.settings_mark_position_after));
-        // vc600: 第三个位置「前后都有」——自定义文字可同时放前后。
-        mMarkPosBoth = makeTab(getString(R.string.settings_mark_position_both));
+        // vc709: 删除「前后都有」第三档，只保留前缀 / 后缀两个槽位按钮。
         addMarkToggleTab(mMarkPositionTrack, mMarkPosBefore, 0);
         addMarkToggleTab(mMarkPositionTrack, mMarkPosAfter, 3);
-        addMarkToggleTab(mMarkPositionTrack, mMarkPosBoth, 3);
-        mMarkPosBefore.setOnClickListener(
-                v -> selectMarkPosition(ClockSecondsConfig.MARK_POSITION_BEFORE));
-        mMarkPosAfter.setOnClickListener(
-                v -> selectMarkPosition(ClockSecondsConfig.MARK_POSITION_AFTER));
-        mMarkPosBoth.setOnClickListener(
-                v -> selectMarkPosition(ClockSecondsConfig.MARK_POSITION_BOTH));
+        mMarkPosBefore.setOnClickListener(v -> assignMarkSlot(true));
+        mMarkPosAfter.setOnClickListener(v -> assignMarkSlot(false));
         card.addView(mMarkPositionTrack);
 
         // 字号（vc596/vc602）：滑块上方只有这一行标题，100% = 与状态栏时间同大。
@@ -3454,6 +3455,22 @@ public final class ModuleSettingsActivity extends Activity {
         return afterEmpty;
     }
 
+    private String modeName(int mode) {
+        if (mode == ClockSecondsConfig.MARK_SLOT_NONE) {
+            return getString(R.string.settings_mark_custom_empty);
+        }
+        if (mode == ClockSecondsConfig.MARK_MODE_WEEKDAY) {
+            return getString(R.string.settings_mark_mode_weekday);
+        }
+        if (mode == ClockSecondsConfig.MARK_MODE_DATE) {
+            return getString(R.string.settings_mark_mode_date);
+        }
+        if (mode == ClockSecondsConfig.MARK_MODE_CUSTOM) {
+            return getString(R.string.settings_mark_mode_custom);
+        }
+        return getString(R.string.settings_mark_mode_period);
+    }
+
     /** vc608: 诊断里的时钟文本去掉零宽字符并限长，避免撑爆一屏。 */
     private String trimDiagText(String text) {
         if (text == null) {
@@ -3461,6 +3478,18 @@ public final class ModuleSettingsActivity extends Activity {
         }
         String s = text.replace(String.valueOf((char) 0x200B), "").trim();
         return s.length() > 32 ? s.substring(0, 32) + "…" : s;
+    }
+
+    /** vc709: 前缀 / 后缀各一个槽位；同一侧后设置的内容覆盖前一个。 */
+    private void assignMarkSlot(boolean prefix) {
+        mCfgMarkCustom = readMarkCustomInput();
+        mCfgMarkCustomBefore = readMarkCustomInputBefore();
+        int slotMode = prefix ? mCfgMarkPrefixMode : mCfgMarkSuffixMode;
+        int assigned = slotMode == mCfgMarkMode
+                ? ClockSecondsConfig.MARK_SLOT_NONE : mCfgMarkMode;
+        if (prefix) mCfgMarkPrefixMode = assigned; else mCfgMarkSuffixMode = assigned;
+        mCfgMarkOn = true;
+        applyMarkConfig();
     }
 
     private void selectMarkPosition(int position) {
@@ -3567,6 +3596,8 @@ public final class ModuleSettingsActivity extends Activity {
                 .putExtra(ClockSecondsConfig.EXTRA_ENABLED, mCfgMarkOn ? 1 : 0)
                 .putExtra(ClockSecondsConfig.EXTRA_MODE, mCfgMarkMode)
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_POSITION, mCfgMarkPosition)
+                .putExtra(ClockSecondsConfig.EXTRA_MARK_PREFIX_MODE, mCfgMarkPrefixMode)
+                .putExtra(ClockSecondsConfig.EXTRA_MARK_SUFFIX_MODE, mCfgMarkSuffixMode)
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_SIZE, mCfgMarkPercent)
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_COLOR, mCfgMarkColor ? 1 : 0)
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_TEXT, custom)
@@ -3583,6 +3614,10 @@ public final class ModuleSettingsActivity extends Activity {
                         ClockSecondsConfig.MARK_MODE_KEY, mCfgMarkMode);
                 Settings.Secure.putInt(getContentResolver(),
                         ClockSecondsConfig.MARK_POSITION_KEY, mCfgMarkPosition);
+                Settings.Secure.putInt(getContentResolver(),
+                        ClockSecondsConfig.MARK_PREFIX_MODE_KEY, mCfgMarkPrefixMode);
+                Settings.Secure.putInt(getContentResolver(),
+                        ClockSecondsConfig.MARK_SUFFIX_MODE_KEY, mCfgMarkSuffixMode);
                 Settings.Secure.putInt(getContentResolver(),
                         ClockSecondsConfig.MARK_SIZE_KEY, mCfgMarkPercent);
                 Settings.Secure.putInt(getContentResolver(),
@@ -3650,7 +3685,6 @@ public final class ModuleSettingsActivity extends Activity {
             styleTab(mMarkTabCustom, mCfgMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM);
             styleTab(mMarkPosBefore, mCfgMarkPosition == ClockSecondsConfig.MARK_POSITION_BEFORE);
             styleTab(mMarkPosAfter, mCfgMarkPosition == ClockSecondsConfig.MARK_POSITION_AFTER);
-            styleTab(mMarkPosBoth, mCfgMarkPosition == ClockSecondsConfig.MARK_POSITION_BOTH);
 
         }
         if (mMarkCustomRow != null) {
@@ -3713,10 +3747,11 @@ public final class ModuleSettingsActivity extends Activity {
                 modeRes = R.string.settings_mark_mode_period;
                 break;
         }
-        mMarkSummary.setText(getString(R.string.settings_mark_summary_format,
-                getString(modeRes),
-                getString(markPositionNameRes(mCfgMarkPosition)),
-                mCfgMarkPercent + "%"));
+        String slotText = getString(R.string.settings_mark_position_before) + ":"
+                + modeName(mCfgMarkPrefixMode) + " "
+                + getString(R.string.settings_mark_position_after) + ":"
+                + modeName(mCfgMarkSuffixMode);
+        mMarkSummary.setText(getString(modeRes) + " · " + slotText + " · " + mCfgMarkPercent + "%");
     }
 
         // 数字颜色：预览卡展开取色 / 六位分别上色

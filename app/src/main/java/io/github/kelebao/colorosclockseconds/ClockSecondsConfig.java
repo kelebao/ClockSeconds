@@ -211,7 +211,11 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     /** int extra：内容模式（{@link #MARK_MODE_WEEKDAY} / {@link #MARK_MODE_PERIOD} /
      *  {@link #MARK_MODE_DATE} / {@link #MARK_MODE_CUSTOM}）。 */
     public static final String EXTRA_MODE = "mode";
-    /** int extra：位置（{@link #MARK_POSITION_BEFORE} / {@link #MARK_POSITION_AFTER} / {@link #MARK_POSITION_BOTH}）。 */
+    /** int extra：前缀槽位绑定的内容模式（-1=无，0..3）。 */
+    public static final String EXTRA_MARK_PREFIX_MODE = "markPrefixMode";
+    /** int extra：后缀槽位绑定的内容模式。 */
+    public static final String EXTRA_MARK_SUFFIX_MODE = "markSuffixMode";
+    /** @deprecated 旧三选一位置 extra。 */
     public static final String EXTRA_MARK_POSITION = "markPosition";
     /** int extra：字号百分比（100 = 与状态栏时间同大，见 {@link #MARK_SIZE_PERCENT_DEFAULT}）。 */
     public static final String EXTRA_MARK_SIZE = "markSize";
@@ -902,6 +906,10 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
      */
     public static final int MARK_POSITION_BOTH = 2;
     public static final String MARK_POSITION_KEY = "coloros_clock_seconds_mark_position";
+    /** vc709: 前缀 / 后缀各一个槽位；同侧后设置覆盖前一个。 */
+    public static final int MARK_SLOT_NONE = -1;
+    public static final String MARK_PREFIX_MODE_KEY = "coloros_clock_seconds_mark_prefix_mode";
+    public static final String MARK_SUFFIX_MODE_KEY = "coloros_clock_seconds_mark_suffix_mode";
 
     /** 字号（vc596 起的滑块口径）：与状态栏时间同大 = 100，按百分比存。 */
     public static final int MARK_SIZE_PERCENT_MIN = 40;
@@ -1087,6 +1095,59 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
             Settings.Secure.putInt(resolver, MARK_MODE_KEY, mode);
         } catch (Throwable ignored) {
         }
+    }
+
+    /** vc709: 读取槽位；默认前缀空、后缀=时段。 */
+    private static int readMarkSlot(ContentResolver resolver, String key, int fallback) {
+        if (resolver == null) return fallback;
+        try {
+            int v = Settings.Secure.getInt(resolver, key, fallback);
+            return v >= MARK_MODE_WEEKDAY && v < MARK_MODE_COUNT ? v : MARK_SLOT_NONE;
+        } catch (Throwable t) { return fallback; }
+    }
+
+    private static void writeMarkSlot(ContentResolver resolver, String key, int mode) {
+        if (resolver == null) return;
+        try {
+            Settings.Secure.putInt(resolver, key,
+                    mode >= MARK_MODE_WEEKDAY && mode < MARK_MODE_COUNT ? mode : MARK_SLOT_NONE);
+        } catch (Throwable ignored) { }
+    }
+
+    public static int getMarkPrefixMode(ContentResolver resolver) {
+        return readMarkSlot(resolver, MARK_PREFIX_MODE_KEY, MARK_SLOT_NONE);
+    }
+
+    public static int getMarkSuffixMode(ContentResolver resolver) {
+        return readMarkSlot(resolver, MARK_SUFFIX_MODE_KEY, MARK_MODE_PERIOD);
+    }
+
+    public static void setMarkPrefixMode(ContentResolver resolver, int mode) {
+        writeMarkSlot(resolver, MARK_PREFIX_MODE_KEY, mode);
+    }
+
+    public static void setMarkSuffixMode(ContentResolver resolver, int mode) {
+        writeMarkSlot(resolver, MARK_SUFFIX_MODE_KEY, mode);
+    }
+
+    /** 仅在新键不存在时迁移旧设置，绝不覆盖用户新设置。 */
+    public static void migrateMarkSlots(ContentResolver resolver) {
+        if (resolver == null) return;
+        try {
+            if (Settings.Secure.getInt(resolver, MARK_PREFIX_MODE_KEY, -999) != -999
+                    && Settings.Secure.getInt(resolver, MARK_SUFFIX_MODE_KEY, -999) != -999) return;
+        } catch (Throwable ignored) { }
+        int prefix = MARK_SLOT_NONE, suffix = MARK_SLOT_NONE;
+        try {
+            int oldPos = Settings.Secure.getInt(resolver, MARK_POSITION_KEY, MARK_POSITION_AFTER);
+            int oldMode = Settings.Secure.getInt(resolver, MARK_MODE_KEY, MARK_MODE_PERIOD);
+            if (oldMode < MARK_MODE_WEEKDAY || oldMode >= MARK_MODE_COUNT) oldMode = MARK_MODE_PERIOD;
+            if (oldPos == MARK_POSITION_BEFORE) prefix = oldMode;
+            else if (oldPos == MARK_POSITION_BOTH) { prefix = oldMode; suffix = oldMode; }
+            else suffix = oldMode;
+        } catch (Throwable t) { suffix = MARK_MODE_PERIOD; }
+        setMarkPrefixMode(resolver, prefix);
+        setMarkSuffixMode(resolver, suffix);
     }
 
     /** 读取位置；默认在时间后面。 */

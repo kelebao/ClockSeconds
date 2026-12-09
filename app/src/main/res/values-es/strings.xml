@@ -143,9 +143,10 @@ Código fuente de este módulo: MIT © kelebao</string>
     <string name="settings_mark_mode_date">Fecha</string>
     <string name="settings_mark_mode_custom">Personalizado</string>
     <string name="settings_mark_position_label">Posición</string>
-    <string name="settings_mark_position_before">Antes de la hora</string>
-    <string name="settings_mark_position_after">Después de la hora</string>
-    <string name="settings_mark_position_both">Ambos lados</string>
+    <string name="settings_mark_position_before">Prefijo</string>
+    <string name="settings_mark_position_after">Sufijo</string>
+    <string name="settings_mark_position_both">Prefijo + Sufijo</string>
+    <string name="settings_mark_position_none">Ninguno</string>
     <string name="settings_mark_size_label">Tamaño del texto</string>
     <string name="settings_mark_size_normal">Normal</string>
     <string name="settings_mark_size_small">Pequeño</string>
