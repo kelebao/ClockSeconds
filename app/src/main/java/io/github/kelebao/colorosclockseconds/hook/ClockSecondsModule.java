@@ -723,6 +723,33 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 try {
                     TextView view = (TextView) param.thisObject;
                     logClockDrawDiag(view);
+                    // vc701: 无显秒时系统会整份替换纯文本，GradientTextSpan 可能暂时不在；
+                    // 在绘制前直接给 paint 上同色标 shader，绘制后恢复，避免可见黑帧。
+                    if (!secondsOn() && sGradientOn && isStatusBarClock(view)
+                            && isClockEnabled(view) && !isBatteryTextLike(view)) {
+                        try {
+                            CharSequence ct = view.getText();
+                            Spanned csp = ct instanceof Spanned ? (Spanned) ct : null;
+                            int cgs = csp == null ? 0 : csp.getSpans(0, csp.length(),
+                                    GradientTextSpan.class).length;
+                            if (cgs == 0 && looksLikeClockText(ct)) {
+                                int[] dcolors = digitColors(view);
+                                int sys = view.getCurrentTextColor();
+                                int[] stops = gradientStops(
+                                        gradientRawStart(dcolors, sys, view),
+                                        gradientRawEnd(dcolors, sys, view), sys, view);
+                                GradientTextSpan shaderSpan = new GradientTextSpan(view, ct,
+                                        stops, 0f, sGradientDir);
+                                android.text.TextPaint p = view.getPaint();
+                                STATUS_CLOCK_DRAW_SHADER.put(view, p.getShader());
+                                shaderSpan.updateDrawState(p);
+                                if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                                    XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-DRAW-SHADER id="
+                                            + System.identityHashCode(view));
+                                }
+                            }
+                        } catch (Throwable ignored) { }
+                    }
                     if (isBatteryTextLike(view)) {
                         view.setBackgroundColor(android.graphics.Color.TRANSPARENT);
                         // vc679: 状态栏外部百分比不是独立颜色项，它和整排图标同属一套
@@ -839,6 +866,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 TextView view = (TextView) param.thisObject;
                 if (STATUS_BATTERY_PERCENT_SHADER.containsKey(view)) {
                     android.graphics.Shader original = STATUS_BATTERY_PERCENT_SHADER.remove(view);
+                    try { view.getPaint().setShader(original); } catch (Throwable ignored) { }
+                }
+                if (STATUS_CLOCK_DRAW_SHADER.containsKey(view)) {
+                    android.graphics.Shader original = STATUS_CLOCK_DRAW_SHADER.remove(view);
                     try { view.getPaint().setShader(original); } catch (Throwable ignored) { }
                 }
             }
@@ -9153,6 +9184,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final java.util.WeakHashMap<TextView, android.graphics.Shader>
             STATUS_BATTERY_PERCENT_SHADER =
             new java.util.WeakHashMap<TextView, android.graphics.Shader>();
+    /** vc701: 无显秒时 StatClock 绘制期兜底 shader，不依赖文本里是否还保留 GradientTextSpan。 */
+    private static final java.util.WeakHashMap<TextView, android.graphics.Shader>
+            STATUS_CLOCK_DRAW_SHADER = new java.util.WeakHashMap<TextView, android.graphics.Shader>();
     private static final java.util.Set<Class<?>> STATUS_ICON_HOOKED_CLASSES =
             new java.util.HashSet<Class<?>>();
     /** vc412: battery icon paints its percentage inside the body. Flat SRC_IN tinting

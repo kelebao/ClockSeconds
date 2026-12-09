@@ -1,5 +1,13 @@
 # 更新日志（Changelog）
 
+## [vc701] 1.7.21
+
+### 修复
+- 仅无显秒时：StatClock 绘制前若当前文本没有 GradientTextSpan，直接用同色标 shader 设置到 TextPaint，绘制后恢复；不依赖系统是否保留 span，不改文本/布局。显秒、AOD/锁屏不走该路径。
+
+### 验证
+- 四包门禁、i18n、单测通过；浅色模式最近任务路径复测。仅本地提交，不 push/tag/Release。
+
 ## [vc700] 1.7.20
 
 ### 修复
