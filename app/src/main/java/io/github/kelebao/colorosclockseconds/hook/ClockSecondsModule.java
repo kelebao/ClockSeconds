@@ -3176,7 +3176,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             Intent res = new Intent(ClockSecondsConfig.ACTION_DIAG_RESULT);
             res.setPackage(ClockSecondsConfig.MODULE_PACKAGE);
-            res.putExtra(ClockSecondsConfig.EXTRA_DIAG_JSON, diag.toString());
+            res.putExtra(ClockSecondsConfig.EXTRA_DIAG_JSON, "secure");
             ctx.sendBroadcast(res);
             if (BuildConfig.DEBUG) {
                 XposedBridge.log(LOG_PREFIX + "DIAG refreshed: " + diag.toString());
@@ -8834,7 +8834,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                     scheduleLockscreenDiagnosticResult();
                                     Intent res = new Intent(ClockSecondsConfig.ACTION_DIAG_RESULT);
                                     res.setPackage(ClockSecondsConfig.MODULE_PACKAGE);
-                                    res.putExtra(ClockSecondsConfig.EXTRA_DIAG_JSON, diag.toString());
+                                    res.putExtra(ClockSecondsConfig.EXTRA_DIAG_JSON, "secure");
                                     ctx.sendBroadcast(res);
                                     if (BuildConfig.DEBUG) {
                                         XposedBridge.log(LOG_PREFIX + "DIAG: " + diag.toString());

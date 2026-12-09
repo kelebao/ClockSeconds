@@ -474,7 +474,14 @@ public final class ModuleSettingsActivity extends Activity {
                 mPingHandler.removeCallbacks(mDiagSendRunnable);
                 mPingHandler.removeCallbacks(mDiagTimeout);
                 String json = intent.getStringExtra(ClockSecondsConfig.EXTRA_DIAG_JSON);
-                if (json != null) {
+                if (json == null || "secure".equals(json)) {
+                    try {
+                        json = Settings.Secure.getString(context.getContentResolver(),
+                                ClockSecondsConfig.CLOCK_DIAG_KEY);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (json != null && !json.isEmpty()) {
                     renderDiagnostic(json);
                 }
             }
