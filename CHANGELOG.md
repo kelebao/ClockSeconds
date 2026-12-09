@@ -1,5 +1,13 @@
 # 更新日志（Changelog）
 
+## [vc702] 1.7.22
+
+### 优化
+- A72：hue-mismatch 触发的整根 `requestLayout` 最多 1.5 秒一次，减少 `SIC-GATE force=true` 的重复重绘；成员数/行带逻辑不变。
+
+### 验证
+- 四包门禁、i18n、单测通过；真机 SIC-GATE force 频率与 band 待复验。仅本地提交，不 push/tag/Release。
+
 ## [vc701] 1.7.21
 
 ### 修复

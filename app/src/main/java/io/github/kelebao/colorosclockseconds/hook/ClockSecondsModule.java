@@ -420,6 +420,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile String sStatusIconLastSignature;
     /** vc476: 颜色/预设类广播到达后置位，强制下一轮采集即使签名未变也重绘整行（静态电池 View 不会自己 invalidate）。 */
     private static volatile boolean sStatusIconForceRepaint;
+    /** vc702: hue-mismatch 的整根 requestLayout 最多 1.5 秒一次，避免每轮 force。 */
+    private static long sLastHueForceAt = 0L;
     // 诊断用：记录最近一次按下的坐标、时间与命中结论（供「运行诊断」一次性输出，无需逐条翻 logcat）。
     private static float sLastTouchX = -1, sLastTouchY = -1;
     private static long sLastTouchTime = 0L;
@@ -10813,9 +10815,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // force path (recursive invalidate + root requestLayout) actually repaints the
         // static battery, so promote it just like a preset-colour broadcast.
         if (hueMismatch) {
-            force = true;
-            if (BuildConfig.ENABLE_DIAGNOSTICS) {
-                XposedBridge.log(LOG_PREFIX + "SIC-FORCE hue-mismatch -> recursive repaint");
+            long hueNow = android.os.SystemClock.uptimeMillis();
+            long hueGap = hueNow - sLastHueForceAt;
+            if (hueGap >= 1500L) {
+                sLastHueForceAt = hueNow;
+                force = true;
+                if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                    XposedBridge.log(LOG_PREFIX + "SIC-FORCE hue-mismatch -> recursive repaint"
+                            + " gap=" + hueGap);
+                }
             }
         }
         sStatusIconLastSignature = nextSig;
