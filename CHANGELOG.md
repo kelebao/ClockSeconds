@@ -1,5 +1,43 @@
 # 更新日志（Changelog）
 
+## [vc690] 1.7.10
+
+### 修复
+- 最近任务点回 App 后系统改 textColor，旧 GradientTextSpan 仍在但绘制层可能不再应用，时间保持黑字。onDraw 检测到 textColor 变化且不显秒时，调用一次 `writeMinuteOnly()` 全量重建渐变（与渐变广播刷新等价）。
+
+### 验证
+- 四包门禁、i18n、单测通过；真机最近任务路径复测。仅本地提交，不 push/tag/Release。
+
+## [vc689] 1.7.09
+
+### 诊断
+- 打印 GradientTextSpan 的 mColors、当前 textColor、渐变开关/端点，确认黑字是“span 颜色为黑”还是“span 未被绘制”。不改视觉。
+
+## [vc688] 1.7.08
+
+### 修复
+- `hasAllColorSpans()` 渐变分支不再只数 GradientTextSpan 存在，而是要求它覆盖至少一个数字起点；避免只挂在零宽空格/日期上的假生存。
+- `SIC-CLOCK-ALIVE-SPANS` 增加 span 范围与文本长度，便于确认。
+
+## [vc687] 1.7.07
+
+### 诊断
+- `SIC-CLOCK-LOST/ALIVE` 增加实例 ID；`SIC-CLOCK-ALIVE-SPANS` 记录可见 StatClock 的 GradientTextSpan/ForegroundColorSpan 数量与 paint shader 状态，用于区分“旧实例已恢复、新实例仍黑”。不改视觉。
+
+## [vc686] 1.7.06
+
+### 诊断
+- 仅新增 `SIC-CLOCK-UNKNOWN` 日志：抓最近任务点回 App 后新 `StatClock` 的 role/res/id/root/chain，定位为什么没有进入补色路径；不改视觉。
+
+## [vc685] 1.7.05
+
+### 修复
+- 最近任务点回 App 后出现新的 `StatClock` 实例，`classifyClock` 在转场窗口里可能返回 unknown，`isStatusBarClock()` 直接 false，补色路径全部跳过，状态栏时间保持纯黑。
+- `isStatusBarClock()` 在分类器未明确判为 shade 时，回退到旧版 `StatClock`/`clock` 资源名白名单。
+
+### 验证
+- 四包门禁、i18n、单测通过；真机按“底部上划最近任务→点其他软件”复测。仅本地提交，不 push/tag/Release。
+
 ## [vc684] 1.7.04
 
 ### 修复
