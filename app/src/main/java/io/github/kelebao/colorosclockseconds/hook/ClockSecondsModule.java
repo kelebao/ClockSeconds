@@ -1278,7 +1278,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      * 「同样显秒、同样上色」，绝不写 sClockView、绝不参与触摸切换。</p>
      */
     private static boolean isQsClock(TextView view) {
-        if (view == null) {
+        if (view == null || isAlarmUiView(view)) {
             return false;
         }
         try {
@@ -3611,7 +3611,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             int statusBarCount = 0;
             for (WeakReference<TextView> ref : sClockCandidates) {
                 TextView v = ref.get();
-                if (v == null) {
+                if (v == null || isAlarmUiView(v)) {
                     continue;
                 }
                 try {
@@ -7669,7 +7669,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     /** 判断该 TextView 是否为「状态栏左上角时钟」（目标控件）：仅内置规则。 */
     private static boolean isStatusBarClock(TextView view) {
-        if (view == null) {
+        if (view == null || isAlarmUiView(view)) {
             return false;
         }
         try {
@@ -7988,8 +7988,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /** 资源名/类名是否落在「状态栏时钟」排除名单（锁屏/AOD/日期/分隔符/下拉面板无关控件）。 */
+    /** vc724: 闹钟/计时器 chip 与 SimpleMarqueeView 不是可接管的时钟。 */
+    private static boolean isAlarmUiView(TextView view) {
+        if (view == null) return false;
+        String name = resourceName(view).toLowerCase(Locale.ROOT);
+        String cls = view.getClass().getName().toLowerCase(Locale.ROOT);
+        return name.contains("ongoing_activity_chip_time") || name.contains("chip_time")
+                || name.contains("simplemarquee") || cls.contains("simplemarquee")
+                || cls.contains("chronometer");
+    }
+
     private static boolean isClockNameExcluded(String name, String className) {
         return name.contains("keyguard") || name.contains("lockscreen")
+                || name.contains("simplemarquee") || className.contains("simplemarquee")
+                || name.contains("ongoing_activity_chip_time") || name.contains("chip_time")
+                || className.contains("chronometer")
                 || name.contains("aod") || name.contains("date")
                 || name.contains("separator") || name.startsWith("no_carrier")
                 || name.contains("shade_") || name.contains("quick_setting")
@@ -8008,6 +8021,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      */
     private static void recordCandidate(TextView view) {
         try {
+            if (isAlarmUiView(view)) {
+                return;
+            }
             CharSequence txt = view.getText();
             String text = txt == null ? "" : txt.toString();
             if (!text.matches(".*\\d{1,2}[:：]\\d{2}.*")) {
@@ -8043,7 +8059,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      */
     private static void rememberQsTimeProbe(TextView view) {
         try {
-            if (view == null || !looksLikeTimeText(view.getText())
+            if (view == null || isAlarmUiView(view) || !looksLikeTimeText(view.getText())
                     || isStatusBarClock(view) || isInsideKeyguard(view)
                     || isDateLikeText(view.getText())) {
                 return;
