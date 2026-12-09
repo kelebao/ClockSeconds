@@ -1,5 +1,21 @@
 # 更新日志（Changelog）
 
+## [vc695] 1.7.15
+
+### 修复
+- vc694 的 before 条件要求旧 alpha=0，但 ColorOS 动画会在旧 alpha 已非 0 时再次 setAlpha(1)，导致 preapply 未触发。改为目标 alpha>0 且 gs=0 即在 setAlpha before 重贴。
+
+### 验证
+- 四包门禁、i18n、单测通过；按底部上划最近任务路径复测。仅本地提交，不 push/tag/Release。
+
+## [vc694] 1.7.14
+
+### 优化
+- 消除 vc693 仍可见的“先黑一帧再上色”：把渐变重贴从 `setAlpha` after 前移到 before；`alpha 0→>0` 且 `gs=0` 时先把 span 补齐，再显示这一帧。after 逻辑保留兜底。
+
+### 验证
+- 四包门禁、i18n、单测通过；按底部上划最近任务路径复测，确认没有可见黑帧。仅本地提交，不 push/tag/Release。
+
 ## [vc693] 1.7.13
 
 ### 修复

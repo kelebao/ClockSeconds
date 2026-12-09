@@ -10299,10 +10299,40 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    /** vc694: alpha 0→>0 之前先把渐变 span 补齐，避免第一可见帧是黑字。 */
+    private static void preapplyClockGradientOnAlpha(android.view.View v, float targetAlpha) {
+        try {
+            if (sSelfDisabled || !sGradientOn || secondsOn()) return;
+            if (!(v instanceof TextView) || !v.getClass().getName().contains("StatClock")) return;
+            if (targetAlpha <= 0.01f) return;
+            TextView tv = (TextView) v;
+            CharSequence txt = tv.getText();
+            Spanned sp = txt instanceof Spanned ? (Spanned) txt : null;
+            if (sp != null && sp.getSpans(0, sp.length(), GradientTextSpan.class).length > 0) return;
+            if (!isStatusBarClock(tv) || !isClockEnabled(tv)) return;
+            writeMinuteOnly(tv);
+            if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-ALPHA-PREAPPLY id="
+                        + System.identityHashCode(tv) + " from=" + v.getAlpha()
+                        + " to=" + targetAlpha);
+            }
+        } catch (Throwable ignored) { }
+    }
+
     private static void installClockAlphaDiagHook() {
-        if (!BuildConfig.ENABLE_DIAGNOSTICS) return;
         try {
             XposedBridge.hookAllMethods(android.view.View.class, "setAlpha", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
+                    try {
+                        if (!(param.thisObject instanceof android.view.View)
+                                || param.args == null || param.args.length == 0
+                                || !(param.args[0] instanceof Float)) return;
+                        preapplyClockGradientOnAlpha((android.view.View) param.thisObject,
+                                ((Float) param.args[0]).floatValue());
+                    } catch (Throwable ignored) { }
+                }
+
                 @Override
                 protected void afterHookedMethod(XC_MethodHook.MethodHookParam param) {
                     try {
