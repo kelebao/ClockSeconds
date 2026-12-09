@@ -1766,26 +1766,32 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             outDateClock[0] = dateClock;
         }
         if (outMarkStart != null && outMarkStart.length > 0) {
-            outMarkStart[0] = markStart;
+            outMarkStart[0] = markStart >= 0 ? markStart : markStart2;
         }
         if (outMarkEnd != null && outMarkEnd.length > 0) {
-            outMarkEnd[0] = markEnd;
+            outMarkEnd[0] = markStart >= 0 ? markEnd : markEnd2;
         }
         if (outGapStart != null && outGapStart.length > 0) {
             outGapStart[0] = gapStart;
         }
         SpannableStringBuilder out = new SpannableStringBuilder(text);
+        // vc719: 前缀 / 后缀各自独立上样式，单后缀也必须走到 applyMarkColor。
+        if (markStart >= 0 && markEnd > markStart) {
+            styleMarkRanges(out, view, new int[]{markStart}, new int[]{markEnd});
+        }
         if (markEnd2 > markStart2) {
-            // vc600: 两段文案共用同一个缩放，一次性挂好；随后把单区间标记清掉，
-            // 免得调用方再按单段上一次样式（前端会重复 span）。
+            styleMarkRanges(out, view, new int[]{markStart2}, new int[]{markEnd2});
+        }
+        if (sMarkColor) {
+            int directColor = markSolidColor(view);
             if (markStart >= 0 && markEnd > markStart) {
-                styleMarkRanges(out, view, new int[]{markStart, markStart2},
-                        new int[]{markEnd, markEnd2});
-            } else {
-                styleMarkRanges(out, view, new int[]{markStart2}, new int[]{markEnd2});
+                out.setSpan(new ForegroundColorSpan(directColor), markStart, markEnd,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
-            markStart = -1;
-            markEnd = -1;
+            if (markEnd2 > markStart2) {
+                out.setSpan(new ForegroundColorSpan(directColor), markStart2, markEnd2,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
         }
         if (gapStart >= 0) {
             out.setSpan(new SuffixGapSpan(0), gapStart, gapStart + 1,
