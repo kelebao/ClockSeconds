@@ -535,7 +535,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final long COLOR_COOLDOWN_MS = 5 * 60 * 1000L;
     /** SPAN-THEFT 探针日志节流（DEBUG，1s）。 */
     private static long sLastSpanTheftLog;
-    private static long sLastSpanSetLog;
 
     // ==================================================================
     // 入口
@@ -559,59 +558,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     return;
                 }
                 TextView view = (TextView) param.thisObject;
-                if (BuildConfig.ENABLE_DIAGNOSTICS
+                // vc700: 系统转场会用纯文本整份 setText；在这里同步补一次，避免 view.post
+                // 被动画消息队列拖慢。WRITING_CLOCK 防递归。
+                if (!WRITING_CLOCK.get() && !secondsOn()
                         && view.getClass().getName().contains("StatClock")) {
                     try {
-                        CharSequence arg = param.args != null && param.args.length > 0
-                                && param.args[0] instanceof CharSequence
-                                ? (CharSequence) param.args[0] : null;
                         CharSequence stored = view.getText();
-                        Spanned argSp = arg instanceof Spanned ? (Spanned) arg : null;
                         Spanned storedSp = stored instanceof Spanned ? (Spanned) stored : null;
-                        XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-TEXTSET id="
-                                + System.identityHashCode(view) + " writing=" + WRITING_CLOCK.get()
-                                + " argId=" + (arg == null ? 0 : System.identityHashCode(arg))
-                                + " storedId=" + (stored == null ? 0 : System.identityHashCode(stored))
-                                + " argGs=" + (argSp == null ? 0 : argSp.getSpans(0, argSp.length(),
-                                GradientTextSpan.class).length)
-                                + " storedGs=" + (storedSp == null ? 0 : storedSp.getSpans(0,
-                                storedSp.length(), GradientTextSpan.class).length)
-                                + " text=" + stored);
-                    } catch (Throwable ignored) { }
-                }
-                // vc699: 系统整份替换 StatClock 的 CharSequence 时，storedGs 会变 0。
-                // post 到当前消息末尾重写一次，保证系统这次 setText 之后最后一笔是渐变。
-                if (BuildConfig.ENABLE_DIAGNOSTICS
-                        || (view.getClass().getName().contains("StatClock")
-                        && !secondsOn())) {
-                    try {
-                        CharSequence st = view.getText();
-                        Spanned stp = st instanceof Spanned ? (Spanned) st : null;
-                        int storedGs = stp == null ? 0 : stp.getSpans(0, stp.length(),
+                        int gs = storedSp == null ? 0 : storedSp.getSpans(0, storedSp.length(),
                                 GradientTextSpan.class).length;
-                        if (!WRITING_CLOCK.get() && storedGs == 0
-                                && view.getClass().getName().contains("StatClock")
-                                && isStatusBarClock(view) && isClockEnabled(view)) {
-                            final TextView fv = view;
-                            view.post(new Runnable() {
-                                @Override public void run() {
-                                    try {
-                                        if (WRITING_CLOCK.get() || secondsOn()) return;
-                                        CharSequence cur = fv.getText();
-                                        Spanned csp = cur instanceof Spanned ? (Spanned) cur : null;
-                                        if (csp != null && csp.getSpans(0, csp.length(),
-                                                GradientTextSpan.class).length > 0) return;
-                                        if (isStatusBarClock(fv) && isClockEnabled(fv)) {
-                                            writeMinuteOnly(fv);
-                                            if (BuildConfig.ENABLE_DIAGNOSTICS) {
-                                                XposedBridge.log(LOG_PREFIX
-                                                        + "SIC-CLOCK-TEXTSET-REAPPLY id="
-                                                        + System.identityHashCode(fv));
-                                            }
-                                        }
-                                    } catch (Throwable ignored) { }
-                                }
-                            });
+                        if (gs == 0 && isStatusBarClock(view) && isClockEnabled(view)) {
+                            writeMinuteOnly(view);
+                            if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                                XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-TEXT-SYNC id="
+                                        + System.identityHashCode(view));
+                            }
                         }
                     } catch (Throwable ignored) { }
                 }
@@ -906,8 +867,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // ColorOS 17 适配：系统自带状态栏显秒，但 5 分钟后会自动关闭；挂 hook 去掉该限制。
         installNativeSecondsHooks(lpparam.classLoader);
 
-        // vc696: DEBUG 包打开 GradientTextSpan 的只读绘制诊断。
-        GradientTextSpan.DEBUG_DRAW = BuildConfig.ENABLE_DIAGNOSTICS;
         // vc692: 只读 alpha 转场诊断；过滤 StatClock，不改绘制。
         installClockAlphaDiagHook();
         // vc401：状态栏图标整排渐变——1s 兜底扫描 + 广播即时刷新，不绑定固定图标名。
@@ -6719,10 +6678,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 if (WRITING_CLOCK.get() || APPLYING_STYLE.get()) {
                                     return;   // 我们自己的写入/换 span，跳过
                                 }
-                                Object removed = param.args.length > 0 ? param.args[0] : null;
-                                boolean grad = removed instanceof GradientTextSpan;
-                                boolean fcs = removed instanceof ForegroundColorSpan;
-                                if (!grad && !fcs) {
+                                if (!(param.args[0] instanceof ForegroundColorSpan)) {
                                     return;
                                 }
                                 if (!(param.thisObject instanceof SpannableStringBuilder)) {
@@ -6740,8 +6696,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 StackTraceElement[] st = Thread.currentThread().getStackTrace();
                                 // 第一遍：折叠框架/hook 自身噪声，突出业务调用方。
                                 StringBuilder sb = new StringBuilder(
-                                        "SPAN-THEFT: " + (grad ? "GradientTextSpan"
-                                                : "ForegroundColorSpan") + " removed from ["
+                                        "SPAN-THEFT: ForegroundColorSpan removed from ["
                                                 + text + "] by:");
                                 for (StackTraceElement e : st) {
                                     String cn = e.getClassName();
@@ -6767,38 +6722,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                             } catch (Throwable ignored) {
                                 // 探针绝不影响主流程
                             }
-                        }
-                    });
-            XposedBridge.hookAllMethods(SpannableStringBuilder.class, "setSpan",
-                    new XC_MethodHook() {
-                        @Override
-                        protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
-                            try {
-                                if (WRITING_CLOCK.get() || APPLYING_STYLE.get()) return;
-                                if (param.args == null || param.args.length == 0
-                                        || !(param.args[0] instanceof GradientTextSpan)) return;
-                                if (!(param.thisObject instanceof SpannableStringBuilder)) return;
-                                String text = param.thisObject.toString();
-                                if (!text.matches(".*\\d{1,2}[:：]\\d{2}.*")) return;
-                                long now = SystemClock.uptimeMillis();
-                                if (now - sLastSpanSetLog < 1000L) return;
-                                sLastSpanSetLog = now;
-                                StringBuilder sb = new StringBuilder(
-                                        "SPAN-SET: GradientTextSpan added to [" + text + "] by:");
-                                for (StackTraceElement e : Thread.currentThread().getStackTrace()) {
-                                    String cn = e.getClassName();
-                                    if (cn.startsWith("android.") || cn.startsWith("java.")
-                                            || cn.startsWith("de.robv.")
-                                            || cn.startsWith("org.lsposed.")
-                                            || cn.startsWith("io.github.kelebao.")) continue;
-                                    sb.append("\n    at ").append(cn).append('#')
-                                            .append(e.getMethodName());
-                                }
-                                if (sb.indexOf("\n    at ") < 0) {
-                                    sb.append(" (all frames filtered)");
-                                }
-                                XposedBridge.log(LOG_PREFIX + sb);
-                            } catch (Throwable ignored) { }
                         }
                     });
             XposedBridge.log(LOG_PREFIX + "span-theft probe installed (DEBUG only)");
@@ -6841,20 +6764,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     try {
                         if (!(param.thisObject instanceof TextView)) {
                             return;
-                        }
-                        if (BuildConfig.ENABLE_DIAGNOSTICS
-                                && param.thisObject.getClass().getName().contains("StatClock")) {
-                            TextView tv = (TextView) param.thisObject;
-                            CharSequence t = tv.getText();
-                            Spanned sp = t instanceof Spanned ? (Spanned) t : null;
-                            int g = sp == null ? 0 : sp.getSpans(0, sp.length(),
-                                    GradientTextSpan.class).length;
-                            int f = sp == null ? 0 : sp.getSpans(0, sp.length(),
-                                    ForegroundColorSpan.class).length;
-                            XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-SETTEXT id="
-                                    + System.identityHashCode(tv) + " writing="
-                                    + WRITING_CLOCK.get() + " alpha=" + tv.getAlpha()
-                                    + " gs=" + g + " fs=" + f + " text=" + t);
                         }
                         if (WRITING_CLOCK.get()) {
                             return;
@@ -7039,7 +6948,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (!cls.contains("StatClock")) return;
             long now = System.currentTimeMillis();
             Long prev = LAST_DRAW_LOG.get(view);
-            if (prev != null && now - prev < 100L) return;
+            if (prev != null && now - prev < 1000L) return;
             LAST_DRAW_LOG.put(view, now);
             CharSequence txt = view.getText();
             Spanned sp = txt instanceof Spanned ? (Spanned) txt : null;
@@ -7058,10 +6967,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     + " gs=" + gs + " fs=" + fs + " ranges=" + ranges
                     + " grad=" + sGradientOn + " sClockId="
                     + (sClockView == null ? 0 : System.identityHashCode(sClockView))
-                    + " paintShader=" + (view.getPaint().getShader() != null)
-                    + " paintColor=" + Integer.toHexString(view.getPaint().getColor())
-                    + " drawTime=" + view.getDrawingTime()
-                    + " textId=" + System.identityHashCode(txt)
                     + " text=" + txt);
         } catch (Throwable ignored) { }
     }
@@ -10441,6 +10346,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 + " gs=" + gs + " fs=" + fs + " text=" + txt
                                 + " sClockId=" + (sClockView == null ? 0
                                 : System.identityHashCode(sClockView)));
+                        // vc693: 只修日志里的反相时序：显示帧 alpha=1 但渐变 span 被洗掉时，
+                        // 必须在这一帧重贴；否则补色落在下一隐藏帧，用户仍看到黑字。
+                        if (!sSelfDisabled && sGradientOn && !secondsOn()
+                                && v instanceof TextView && v.getAlpha() >= 0.99f && gs == 0
+                                && isStatusBarClock((TextView) v)
+                                && isClockEnabled((TextView) v)) {
+                            writeMinuteOnly((TextView) v);
+                            XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-ALPHA-REAPPLY id="
+                                    + System.identityHashCode(v) + " alpha=" + v.getAlpha());
+                        }
                     } catch (Throwable ignored) { }
                 }
             });

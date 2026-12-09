@@ -1,28 +1,22 @@
 # 更新日志（Changelog）
 
-## [vc699] 1.7.19
+## [vc700] 1.7.20
 
 ### 修复
-- 针对 vc698 诊断：系统整份替换 StatClock 的纯文本后，模块在基础 `TextView.setText` after 中检测 `storedGs=0`，`post` 到当前消息末尾执行一次 `writeMinuteOnly()`，确保最后一笔为渐变文本。
-- 不改 AOD/锁屏、电池百分比、行带和现有补色逻辑。
+- 在基础 `TextView.setText` after 中，对 StatClock 的纯文本写入同步调用 `writeMinuteOnly()`；不使用 `view.post`，避免转场动画消息队列导致补色延迟。保留 vc693 的同步 alpha 补色作为兜底。
+- 不改 AOD/锁屏、电池百分比、行带。
 
-## [vc698] 1.7.18
+### 验证
+- 四包门禁、i18n、单测通过；按底部上划最近任务路径复测。仅本地提交，不 push/tag/Release。
 
-### 诊断
-- 新增 `SIC-CLOCK-TEXTSET`：记录 StatClock 的 TextView.setText 前后文本对象身份与 GradientTextSpan 数量；`SIC-CLOCK-DRAW` 增加 textId。
-- 继续不改视觉，用于确认 gs=0 是整份 CharSequence 被替换，还是同一文本对象上的 span 被清掉。
+## [vc693] 1.7.13
 
-## [vc697] 1.7.17
+### 修复
+- 针对 vc692 日志里的 alpha/span 反相：状态栏 StatClock 在 `alpha=1.0` 可见帧被系统洗掉 `GradientTextSpan` 时，调用 `writeMinuteOnly()` 在同一帧重建渐变；只限状态栏、无显秒、alpha≥0.99 且 gs=0。
+- 不改 AOD/锁屏、电池百分比、横竖屏行带、节流逻辑。
 
-### 诊断
-- 扩展 span 探针：`removeSpan` 同时识别 `GradientTextSpan`，新增 `setSpan` 探针；只在 DEBUG 包记录时钟文本上的添加/移除调用栈。
-- 不改视觉、不改补色逻辑。
-
-## [vc696] 1.7.16
-
-### 诊断
-- 撤销 vc693-vc695 修复，回到 vc692 纯诊断基线。
-- 加强：每 100ms 记录 `SIC-CLOCK-DRAW` 的 paint shader/color/drawTime；记录 `SIC-CLOCK-SETTEXT` 的系统写文本后 span 状态；DEBUG 包打开 `ClockSecondsSpan.SPAN-DRAW`，确认 `GradientTextSpan.updateDrawState` 是否真的对 StatClock 调用。
+### 验证
+- 四包门禁、i18n、单测通过；按底部上划最近任务路径复测。仅本地提交，不 push/tag/Release。
 
 ## [vc692] 1.7.12
 
