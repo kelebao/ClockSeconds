@@ -3457,7 +3457,7 @@ public final class ModuleSettingsActivity extends Activity {
 
     private String modeName(int mode) {
         if (mode == ClockSecondsConfig.MARK_SLOT_NONE) {
-            return getString(R.string.settings_mark_custom_empty);
+            return getString(R.string.settings_mark_position_none);
         }
         if (mode == ClockSecondsConfig.MARK_MODE_WEEKDAY) {
             return getString(R.string.settings_mark_mode_weekday);
@@ -3683,8 +3683,8 @@ public final class ModuleSettingsActivity extends Activity {
             styleTab(mMarkTabWeekday, mCfgMarkMode == ClockSecondsConfig.MARK_MODE_WEEKDAY);
             styleTab(mMarkTabDate, mCfgMarkMode == ClockSecondsConfig.MARK_MODE_DATE);
             styleTab(mMarkTabCustom, mCfgMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM);
-            styleTab(mMarkPosBefore, mCfgMarkPosition == ClockSecondsConfig.MARK_POSITION_BEFORE);
-            styleTab(mMarkPosAfter, mCfgMarkPosition == ClockSecondsConfig.MARK_POSITION_AFTER);
+            styleTab(mMarkPosBefore, mCfgMarkPrefixMode == mCfgMarkMode);
+            styleTab(mMarkPosAfter, mCfgMarkSuffixMode == mCfgMarkMode);
 
         }
         if (mMarkCustomRow != null) {

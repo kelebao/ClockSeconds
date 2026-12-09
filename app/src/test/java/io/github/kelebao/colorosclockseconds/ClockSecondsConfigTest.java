@@ -58,9 +58,9 @@ public class ClockSecondsConfigTest {
         java.util.Calendar cal = java.util.Calendar.getInstance();
         cal.clear();
         cal.set(2025, java.util.Calendar.DECEMBER, 5);
-        assertEquals("2025/12/5", ClockSecondsConfig.formatMarkDate(cal.getTime()));
+        assertEquals("25/12/5", ClockSecondsConfig.formatMarkDate(cal.getTime()));
         cal.set(2026, java.util.Calendar.JANUARY, 9);
-        assertEquals("2026/1/9", ClockSecondsConfig.formatMarkDate(cal.getTime()));
+        assertEquals("26/1/9", ClockSecondsConfig.formatMarkDate(cal.getTime()));
     }
 
     @Test

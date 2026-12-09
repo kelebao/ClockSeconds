@@ -6149,8 +6149,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return;
         }
         // vc601: 两行日期实际只占单行文字约一半宽，缩放不该按原始单行长度算。
-        boolean stackedDate = sMarkPrefixMode == ClockSecondsConfig.MARK_MODE_DATE
-                || sMarkSuffixMode == ClockSecondsConfig.MARK_MODE_DATE;
+        // vc714: 两行 StackedDateSpan 会让 ColorOS 隐藏通知 App 图标；状态栏日期改用单行完整文本。
+        boolean stackedDate = false;
         if (stackedDate) {
             labelW *= 0.55f;
         }

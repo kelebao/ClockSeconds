@@ -1296,12 +1296,12 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         }
     }
 
-    /** 年月日显示格式：2026/12/5（月、日不补零）。 */
+    /** 年月日显示格式：26/12/5（两位年份，月、日不补零；避免状态栏挤掉通知图标）。 */
     public static String formatMarkDate(java.util.Date date) {
         if (date == null) {
             return "";
         }
-        return new java.text.SimpleDateFormat("yyyy/M/d", Locale.ROOT).format(date);
+        return new java.text.SimpleDateFormat("yy/M/d", Locale.ROOT).format(date);
     }
 
     /** 写入自定义文字。 */
