@@ -849,6 +849,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // ColorOS 17 适配：系统自带状态栏显秒，但 5 分钟后会自动关闭；挂 hook 去掉该限制。
         installNativeSecondsHooks(lpparam.classLoader);
 
+        // vc696: DEBUG 包打开 GradientTextSpan 的只读绘制诊断。
+        GradientTextSpan.DEBUG_DRAW = BuildConfig.ENABLE_DIAGNOSTICS;
         // vc692: 只读 alpha 转场诊断；过滤 StatClock，不改绘制。
         installClockAlphaDiagHook();
         // vc401：状态栏图标整排渐变——1s 兜底扫描 + 广播即时刷新，不绑定固定图标名。
@@ -6747,6 +6749,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         if (!(param.thisObject instanceof TextView)) {
                             return;
                         }
+                        if (BuildConfig.ENABLE_DIAGNOSTICS
+                                && param.thisObject.getClass().getName().contains("StatClock")) {
+                            TextView tv = (TextView) param.thisObject;
+                            CharSequence t = tv.getText();
+                            Spanned sp = t instanceof Spanned ? (Spanned) t : null;
+                            int g = sp == null ? 0 : sp.getSpans(0, sp.length(),
+                                    GradientTextSpan.class).length;
+                            int f = sp == null ? 0 : sp.getSpans(0, sp.length(),
+                                    ForegroundColorSpan.class).length;
+                            XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-SETTEXT id="
+                                    + System.identityHashCode(tv) + " writing="
+                                    + WRITING_CLOCK.get() + " alpha=" + tv.getAlpha()
+                                    + " gs=" + g + " fs=" + f + " text=" + t);
+                        }
                         if (WRITING_CLOCK.get()) {
                             return;
                         }
@@ -6930,7 +6946,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (!cls.contains("StatClock")) return;
             long now = System.currentTimeMillis();
             Long prev = LAST_DRAW_LOG.get(view);
-            if (prev != null && now - prev < 1000L) return;
+            if (prev != null && now - prev < 100L) return;
             LAST_DRAW_LOG.put(view, now);
             CharSequence txt = view.getText();
             Spanned sp = txt instanceof Spanned ? (Spanned) txt : null;
@@ -6949,6 +6965,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     + " gs=" + gs + " fs=" + fs + " ranges=" + ranges
                     + " grad=" + sGradientOn + " sClockId="
                     + (sClockView == null ? 0 : System.identityHashCode(sClockView))
+                    + " paintShader=" + (view.getPaint().getShader() != null)
+                    + " paintColor=" + Integer.toHexString(view.getPaint().getColor())
+                    + " drawTime=" + view.getDrawingTime()
                     + " text=" + txt);
         } catch (Throwable ignored) { }
     }
@@ -10299,40 +10318,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
-    /** vc694: alpha 0→>0 之前先把渐变 span 补齐，避免第一可见帧是黑字。 */
-    private static void preapplyClockGradientOnAlpha(android.view.View v, float targetAlpha) {
-        try {
-            if (sSelfDisabled || !sGradientOn || secondsOn()) return;
-            if (!(v instanceof TextView) || !v.getClass().getName().contains("StatClock")) return;
-            if (targetAlpha <= 0.01f) return;
-            TextView tv = (TextView) v;
-            CharSequence txt = tv.getText();
-            Spanned sp = txt instanceof Spanned ? (Spanned) txt : null;
-            if (sp != null && sp.getSpans(0, sp.length(), GradientTextSpan.class).length > 0) return;
-            if (!isStatusBarClock(tv) || !isClockEnabled(tv)) return;
-            writeMinuteOnly(tv);
-            if (BuildConfig.ENABLE_DIAGNOSTICS) {
-                XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-ALPHA-PREAPPLY id="
-                        + System.identityHashCode(tv) + " from=" + v.getAlpha()
-                        + " to=" + targetAlpha);
-            }
-        } catch (Throwable ignored) { }
-    }
-
     private static void installClockAlphaDiagHook() {
+        if (!BuildConfig.ENABLE_DIAGNOSTICS) return;
         try {
             XposedBridge.hookAllMethods(android.view.View.class, "setAlpha", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(XC_MethodHook.MethodHookParam param) {
-                    try {
-                        if (!(param.thisObject instanceof android.view.View)
-                                || param.args == null || param.args.length == 0
-                                || !(param.args[0] instanceof Float)) return;
-                        preapplyClockGradientOnAlpha((android.view.View) param.thisObject,
-                                ((Float) param.args[0]).floatValue());
-                    } catch (Throwable ignored) { }
-                }
-
                 @Override
                 protected void afterHookedMethod(XC_MethodHook.MethodHookParam param) {
                     try {
@@ -10358,16 +10347,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 + " gs=" + gs + " fs=" + fs + " text=" + txt
                                 + " sClockId=" + (sClockView == null ? 0
                                 : System.identityHashCode(sClockView)));
-                        // vc693: 只修日志里的反相时序：显示帧 alpha=1 但渐变 span 被洗掉时，
-                        // 必须在这一帧重贴；否则补色落在下一隐藏帧，用户仍看到黑字。
-                        if (!sSelfDisabled && sGradientOn && !secondsOn()
-                                && v instanceof TextView && v.getAlpha() >= 0.99f && gs == 0
-                                && isStatusBarClock((TextView) v)
-                                && isClockEnabled((TextView) v)) {
-                            writeMinuteOnly((TextView) v);
-                            XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-ALPHA-REAPPLY id="
-                                    + System.identityHashCode(v) + " alpha=" + v.getAlpha());
-                        }
                     } catch (Throwable ignored) { }
                 }
             });

@@ -31,6 +31,10 @@ import java.lang.ref.WeakReference;
  */
 public class GradientTextSpan extends CharacterStyle {
 
+    /** vc696: 只读诊断开关，由模块在 DEBUG 包打开；记录 updateDrawState 是否真的执行。 */
+    public static volatile boolean DEBUG_DRAW = false;
+    private static volatile long sLastDiagAt = 0L;
+
     private final WeakReference<TextView> mView;
     private final CharSequence mText;
     /** 色标颜色数组（t6）：2 色标（旧两色渐变）或 4 色标（起点/中间 2/中间 3/终点）。 */
@@ -172,6 +176,20 @@ public class GradientTextSpan extends CharacterStyle {
                 mShaderColorsSet = true;
             }
             tp.setShader(mShader);
+            if (DEBUG_DRAW) {
+                TextView tv = mView.get();
+                if (tv != null && tv.getClass().getName().contains("StatClock")) {
+                    long now = System.currentTimeMillis();
+                    if (now - sLastDiagAt >= 100L) {
+                        sLastDiagAt = now;
+                        android.util.Log.d("ClockSecondsSpan", "SPAN-DRAW id="
+                                + System.identityHashCode(tv) + " cols="
+                                + java.util.Arrays.toString(mColors) + " shader="
+                                + (mShader != null) + " band=" + mBand + " dir=" + mDirection
+                                + " text=" + mText);
+                    }
+                }
+            }
         } catch (Throwable ignored) {
             // 绘制期异常会直接崩掉宿主进程（状态栏 = SystemUI），这里必须兜死。
         } finally {

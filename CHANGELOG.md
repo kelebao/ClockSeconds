@@ -1,29 +1,10 @@
 # 更新日志（Changelog）
 
-## [vc695] 1.7.15
+## [vc696] 1.7.16
 
-### 修复
-- vc694 的 before 条件要求旧 alpha=0，但 ColorOS 动画会在旧 alpha 已非 0 时再次 setAlpha(1)，导致 preapply 未触发。改为目标 alpha>0 且 gs=0 即在 setAlpha before 重贴。
-
-### 验证
-- 四包门禁、i18n、单测通过；按底部上划最近任务路径复测。仅本地提交，不 push/tag/Release。
-
-## [vc694] 1.7.14
-
-### 优化
-- 消除 vc693 仍可见的“先黑一帧再上色”：把渐变重贴从 `setAlpha` after 前移到 before；`alpha 0→>0` 且 `gs=0` 时先把 span 补齐，再显示这一帧。after 逻辑保留兜底。
-
-### 验证
-- 四包门禁、i18n、单测通过；按底部上划最近任务路径复测，确认没有可见黑帧。仅本地提交，不 push/tag/Release。
-
-## [vc693] 1.7.13
-
-### 修复
-- 针对 vc692 日志里的 alpha/span 反相：状态栏 StatClock 在 `alpha=1.0` 可见帧被系统洗掉 `GradientTextSpan` 时，调用 `writeMinuteOnly()` 在同一帧重建渐变；只限状态栏、无显秒、alpha≥0.99 且 gs=0。
-- 不改 AOD/锁屏、电池百分比、横竖屏行带、节流逻辑。
-
-### 验证
-- 四包门禁、i18n、单测通过；按底部上划最近任务路径复测。仅本地提交，不 push/tag/Release。
+### 诊断
+- 撤销 vc693-vc695 修复，回到 vc692 纯诊断基线。
+- 加强：每 100ms 记录 `SIC-CLOCK-DRAW` 的 paint shader/color/drawTime；记录 `SIC-CLOCK-SETTEXT` 的系统写文本后 span 状态；DEBUG 包打开 `ClockSecondsSpan.SPAN-DRAW`，确认 `GradientTextSpan.updateDrawState` 是否真的对 StatClock 调用。
 
 ## [vc692] 1.7.12
 
