@@ -5712,6 +5712,13 @@ public final class ModuleSettingsActivity extends Activity {
         root.addView(card);
     }
 
+    /** vc727: 诊断摘要里只显示类名最后一段。 */
+    private static String shortClass(String s) {
+        if (s == null) return "?";
+        int i = s.lastIndexOf('.');
+        return i >= 0 ? s.substring(i + 1) : s;
+    }
+
     /** vc429：把诊断 JSON 保存到公共 Download/ClockSeconds，文件名=机型+模块版本+时间。 */
     private static String safeFileName(String s) {
         if (s == null) return "";
@@ -6870,6 +6877,55 @@ public final class ModuleSettingsActivity extends Activity {
                         .append(colon.optInt("digitBottom", 0)).append("；冒号：")
                         .append(colon.optInt("colonTop", 0)).append(" ~ ")
                         .append(colon.optInt("colonBottom", 0)).append("\n\n");
+            }
+
+            // vc727: 灵动岛 / 状态栏 App 图标专项摘要（完整明细仍在下载 JSON 的 islandCheck）。
+            JSONObject island = d.optJSONObject("islandCheck");
+            if (island != null) {
+                sb.append("【灵动岛 / 状态栏图标】\n");
+                JSONArray iarr = island.optJSONArray("items");
+                int icount = iarr == null ? 0 : iarr.length();
+                int members = 0, tinted = 0, hidden = 0;
+                sb.append("状态栏区域节点 ").append(icount).append(" 个；");
+                if (iarr != null) {
+                    for (int ii = 0; ii < iarr.length(); ii++) {
+                        JSONObject io = iarr.optJSONObject(ii);
+                        if (io == null) continue;
+                        if (io.optBoolean("statusIconMember", false)) members++;
+                        if (io.optBoolean("tinted", false)) tinted++;
+                        if (io.has("shown") && !io.optBoolean("shown", true)) hidden++;
+                    }
+                }
+                sb.append("模块成员 ").append(members).append(" 个，已上色 ")
+                        .append(tinted).append(" 个，隐藏 ").append(hidden).append(" 个\n");
+                int shownLines = 0;
+                if (iarr != null) {
+                    for (int ii = 0; ii < iarr.length() && shownLines < 12; ii++) {
+                        JSONObject io = iarr.optJSONObject(ii);
+                        if (io == null) continue;
+                        boolean candidate = io.optBoolean("islandCandidate", false)
+                                || io.optBoolean("notificationIcon", false)
+                                || io.optBoolean("statusIconMember", false)
+                                || io.optBoolean("isClockView", false);
+                        if (!candidate) continue;
+                        if (io.optInt("w", 0) <= 0 || io.optInt("h", 0) <= 0) continue;
+                        sb.append("  ").append(io.optString("res", "?"))
+                                .append(" · ").append(shortClass(io.optString("cls", "?")))
+                                .append(" @").append(io.optInt("x", 0)).append(",")
+                                .append(io.optInt("y", 0)).append(" ")
+                                .append(io.optInt("w", 0)).append("x").append(io.optInt("h", 0))
+                                .append(" shown=").append(io.optBoolean("shown", true))
+                                .append(" vis=").append(io.optInt("visibility", 0))
+                                .append(" member=").append(io.optBoolean("statusIconMember", false))
+                                .append(" tinted=").append(io.optBoolean("tinted", false))
+                                .append(" drawHits=").append(io.optInt("drawHits", 0));
+                        String itext = io.optString("text", "");
+                        if (!itext.isEmpty()) sb.append(" text=[").append(itext).append("]");
+                        sb.append("\n");
+                        shownLines++;
+                    }
+                }
+                sb.append("\n");
             }
 
             // 上次点击（含时间，时分秒）

@@ -2741,6 +2741,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     || "secure_observer".equals(type) || "task_show".equals(type)
                     || "module_start".equals(type)) {
                 appendClockEventLog(e);
+                // vc727: 记录显秒开关变化前后的灵动岛/App 图标快照。
+                captureIslandSnapshot(type + ":" + source);
             }
             synchronized (SECONDS_EVENT_LOCK) {
                 if (SECONDS_EVENTS.size() >= SECONDS_EVENTS_MAX) SECONDS_EVENTS.removeFirst();
@@ -3622,6 +3624,205 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return root;
     }
 
+    // ================= vc727: 灵动岛 / 状态栏 App 图标专项诊断 =================
+    private static final int ISLAND_SNAPSHOT_MAX = 10;
+    private static final int ISLAND_ITEM_MAX = 140;
+    private static final Object ISLAND_LOCK = new Object();
+    private static final java.util.ArrayDeque<org.json.JSONObject> ISLAND_SNAPSHOTS =
+            new java.util.ArrayDeque<org.json.JSONObject>();
+
+    /** 判断一个 View 是否属于灵动岛/媒体/胶囊/通知图标区域，只用于诊断采集。 */
+    private static boolean isIslandCandidateView(View v) {
+        if (v == null) return false;
+        try {
+            String cls = v.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            String res = statusIconResName(v).toLowerCase(java.util.Locale.ROOT);
+            String parent = statusIconParentChain(v).toLowerCase(java.util.Locale.ROOT);
+            String s = cls + " " + res + " " + parent;
+            return s.contains("island") || s.contains("dynamic")
+                    || s.contains("capsule") || s.contains("live_alert")
+                    || s.contains("ongoing") || s.contains("media")
+                    || s.contains("chip") || s.contains("marquee")
+                    || s.contains("notification_icon") || s.contains("statusbaricon");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void collectIslandViews(View v, String rootClass, org.json.JSONArray out,
+            java.util.Set<View> seen, int depth) {
+        if (v == null || depth > 20 || out.length() >= ISLAND_ITEM_MAX || !seen.add(v)) return;
+        try {
+            if (!v.isAttachedToWindow()) return;
+            int w = v.getWidth(), h = v.getHeight();
+            int[] loc = new int[2];
+            v.getLocationOnScreen(loc);
+            boolean inStatusArea = loc[1] >= -32 && loc[1] <= 320;
+            boolean interesting = isIslandCandidateView(v)
+                    || STATUS_ICON_VIEWS.contains(v)
+                    || STATUS_ICON_ROW_MEMBERS.contains(v)
+                    || isNotificationIcon(v)
+                    || v == sClockView
+                    || (inStatusArea && (v instanceof ImageView || v instanceof TextView));
+            if (interesting) {
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("rootClass", rootClass);
+                o.put("cls", v.getClass().getName());
+                o.put("res", statusIconResName(v));
+                o.put("x", loc[0]);
+                o.put("y", loc[1]);
+                o.put("w", w);
+                o.put("h", h);
+                o.put("visibility", v.getVisibility());
+                o.put("alpha", Math.round(v.getAlpha() * 100f) / 100f);
+                o.put("attached", true);
+                try { o.put("shown", v.isShown()); } catch (Throwable ignored) {}
+                o.put("clickable", v.isClickable());
+                o.put("parent", statusIconParentChain(v));
+                o.put("contentDesc", v.getContentDescription() == null ? ""
+                        : String.valueOf(v.getContentDescription()));
+                o.put("islandCandidate", isIslandCandidateView(v));
+                o.put("notificationIcon", isNotificationIcon(v));
+                o.put("statusIconMember", STATUS_ICON_VIEWS.contains(v));
+                o.put("rowMember", STATUS_ICON_ROW_MEMBERS.contains(v));
+                o.put("tinted", STATUS_ICON_TINTED.contains(v));
+                Integer dh = STATUS_ICON_DRAW_HITS.get(v);
+                o.put("drawHits", dh == null ? 0 : dh.intValue());
+                Integer mapped = STATUS_ICON_DRAW_COLORS.get(v);
+                o.put("mappedColor", mapped == null ? "" : String.format(
+                        java.util.Locale.US, "#%08X", mapped.intValue()));
+                o.put("isClockView", v == sClockView);
+                o.put("clockCandidate", sClockCandidatesContains(v));
+                o.put("alarmLike", v instanceof TextView && isAlarmUiView((TextView) v));
+                android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+                o.put("layoutWidth", lp == null ? -1 : lp.width);
+                o.put("layoutHeight", lp == null ? -1 : lp.height);
+                if (v instanceof TextView) {
+                    TextView tv = (TextView) v;
+                    CharSequence t = tv.getText();
+                    String text = t == null ? "" : t.toString();
+                    o.put("text", text.length() > 96 ? text.substring(0, 96) : text);
+                    o.put("textColor", String.format(java.util.Locale.US, "#%08X",
+                            tv.getCurrentTextColor()));
+                } else if (v instanceof ImageView) {
+                    android.graphics.drawable.Drawable d = ((ImageView) v).getDrawable();
+                    o.put("drawable", d == null ? "" : d.getClass().getName());
+                    android.graphics.ColorFilter cf = ((ImageView) v).getColorFilter();
+                    o.put("colorFilter", cf == null ? "" : cf.getClass().getName());
+                }
+                out.put(o);
+            }
+            if (v instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++) {
+                    collectIslandViews(g.getChildAt(i), rootClass, out, seen, depth + 1);
+                    if (out.length() >= ISLAND_ITEM_MAX) break;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean sClockCandidatesContains(View v) {
+        try {
+            for (WeakReference<TextView> ref : sClockCandidates) {
+                if (ref.get() == v) return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /** 当前灵动岛视图快照（不带历史，避免递归）。 */
+    private static org.json.JSONObject islandSnapshotJson() {
+        org.json.JSONObject root = new org.json.JSONObject();
+        try {
+            root.put("at", System.currentTimeMillis());
+            root.put("secondsOn", secondsOn());
+            java.util.List<View> roots = new java.util.ArrayList<>();
+            addAllWindowRoots(roots);
+            // vc727-fix: 通知面板等隐藏根会先占满 140 个名额；优先采集可见的状态栏/灵动岛根。
+            roots.sort((a, b) -> {
+                int sa = islandRootScore(a), sb = islandRootScore(b);
+                return Integer.compare(sb, sa);
+            });
+            org.json.JSONArray rootArr = new org.json.JSONArray();
+            boolean anyVisible = false;
+            for (View r : roots) {
+                if (r != null && r.isShown()) { anyVisible = true; break; }
+            }
+            org.json.JSONArray items = new org.json.JSONArray();
+            java.util.Set<View> seen = java.util.Collections.newSetFromMap(
+                    new java.util.IdentityHashMap<View, Boolean>());
+            for (View r : roots) {
+                if (r == null) continue;
+                try {
+                    org.json.JSONObject ro = new org.json.JSONObject();
+                    ro.put("cls", r.getClass().getName());
+                    ro.put("w", r.getWidth());
+                    ro.put("h", r.getHeight());
+                    ro.put("shown", r.isShown());
+                    rootArr.put(ro);
+                } catch (Throwable ignored) {}
+                if (anyVisible && !r.isShown()) continue;
+                String rc = r.getClass().getName();
+                collectIslandViews(r, rc, items, seen, 0);
+                if (items.length() >= ISLAND_ITEM_MAX) break;
+            }
+            root.put("rootCount", roots.size());
+            root.put("roots", rootArr);
+            root.put("count", items.length());
+            root.put("items", items);
+        } catch (Throwable t) {
+            try { root.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
+        }
+        return root;
+    }
+
+    /** 状态栏根优先：StatusBarWindowView/可见/高度较小的窗口排前。 */
+    private static int islandRootScore(View r) {
+        if (r == null) return -100;
+        int s = 0;
+        try {
+            String cls = r.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (cls.contains("statusbarwindow") || cls.contains("status_bar_window")) s += 100;
+            else if (cls.contains("statusbar")) s += 60;
+            if (r.isShown()) s += 20;
+            if (r.getHeight() > 0 && r.getHeight() < 400) s += 10;
+        } catch (Throwable ignored) {}
+        return s;
+    }
+
+    /** 在显秒开关切换/模块状态变化时保留最近快照，供用户前后对照。 */
+    private static void captureIslandSnapshot(String reason) {
+        try {
+            org.json.JSONObject snap = islandSnapshotJson();
+            snap.put("reason", reason == null ? "" : reason);
+            synchronized (ISLAND_LOCK) {
+                if (ISLAND_SNAPSHOTS.size() >= ISLAND_SNAPSHOT_MAX) ISLAND_SNAPSHOTS.removeFirst();
+                ISLAND_SNAPSHOTS.addLast(snap);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static org.json.JSONArray islandSnapshotHistoryJson() {
+        org.json.JSONArray arr = new org.json.JSONArray();
+        synchronized (ISLAND_LOCK) {
+            for (org.json.JSONObject o : ISLAND_SNAPSHOTS) arr.put(o);
+        }
+        return arr;
+    }
+
+    private static org.json.JSONObject islandDiagnosticJson() {
+        org.json.JSONObject o = islandSnapshotJson();
+        try {
+            o.put("history", islandSnapshotHistoryJson());
+        } catch (Throwable ignored) {
+        }
+        return o;
+    }
+
     private static void collectNotificationAlarmViews(View v, org.json.JSONArray out,
             java.util.Set<View> seen, int depth) {
         if (v == null || depth > 24 || out.length() >= 40 || !seen.add(v)) return;
@@ -3690,6 +3891,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // vc628: 锁屏电池数字专项诊断（需按“运行诊断→锁屏→再运行诊断”抓取）。
             root.put("lockscreenBatteryCheck", lockscreenBatteryDiagnosticJson());
             root.put("notificationAlarmCheck", notificationAlarmDiagnosticJson());
+            // vc727: 灵动岛 / 状态栏 App 图标专项只读快照与切换历史。
+            root.put("islandCheck", islandDiagnosticJson());
             root.put("batteryToggleCheck", batteryToggleCheckJson());
             // vc623: 只诊断宽度稳定性，不改变任何布局/渲染行为。
             root.put("clockWidth", clockWidthDiagnosticJson());

@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc727] 1.7.47
+
+### 诊断
+- 新增只读 `islandCheck`：扫描状态栏/灵动岛区域的 TextView、ImageView 与胶囊/媒体节点，记录 res/cls/文本/坐标/宽高/可见性/alpha/isShown、是否被模块当作状态图标成员、是否上色、drawHits；并在显秒开关变化时保留最近 10 次快照。
+- App 诊断摘要新增「灵动岛 / 状态栏图标」一栏，直接显示成员数、已上色数、隐藏数和关键节点，完整明细仍在下载 JSON。
+
+### 验证
+- 四包门禁、i18n、单测通过；真机 vc727 诊断输出 `islandCheck`，包含 StatusBarWindowView/NotificationShadeWindowView 根、notification_icon_area、dynamic_icon_group、privacy_chip 等节点及 shown/member/tinted/drawHits 字段。仅新增诊断，不改可视觉行为。
+
 ## [vc726] 1.7.46
 
 ### 修复
