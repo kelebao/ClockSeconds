@@ -5946,7 +5946,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 sMarkDateText = ClockSecondsConfig.formatMarkDate(cal.getTime());
                 sMarkDateKey = dayKey;
             }
-            label = sMarkDateText;
+            label = "0";
         } else {
             int idx = ClockSecondsConfig.periodIndexForHour(
                     Calendar.getInstance().get(Calendar.HOUR_OF_DAY));
@@ -6149,8 +6149,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return;
         }
         // vc601: 两行日期实际只占单行文字约一半宽，缩放不该按原始单行长度算。
-        // vc714: 两行 StackedDateSpan 会让 ColorOS 隐藏通知 App 图标；状态栏日期改用单行完整文本。
-        boolean stackedDate = false;
+        // vc716: 日期用单字符占位 + 两行 Span 绘制，避免 TextView 按完整日期测量宽度。
+        boolean stackedDate = sMarkPrefixMode == ClockSecondsConfig.MARK_MODE_DATE
+                || sMarkSuffixMode == ClockSecondsConfig.MARK_MODE_DATE;
         if (stackedDate) {
             labelW *= 0.55f;
         }
@@ -6174,10 +6175,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 int applied = Math.round(Math.max(1f, timePx * scale));
                 recordMarkDiag(timePx, applied, scale);
                 String raw = sb.subSequence(a, b).toString();
-                int slash = stackedDate ? raw.indexOf('/') : -1;
-                if (slash > 0 && slash + 1 < raw.length()) {
-                    sb.setSpan(new StackedDateSpan(raw.substring(0, slash),
-                                    raw.substring(slash + 1), applied, stackedColor,
+                String dateRaw = "0".equals(raw.trim()) ? sMarkDateText : raw;
+                int slash = stackedDate ? dateRaw.indexOf('/') : -1;
+                if (slash > 0 && slash + 1 < dateRaw.length()) {
+                    sb.setSpan(new StackedDateSpan(dateRaw.substring(0, slash),
+                                    dateRaw.substring(slash + 1), applied, stackedColor,
                                     stackedGradStart, stackedGradEnd),
                             a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 } else {
