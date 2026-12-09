@@ -704,6 +704,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 }
                 try {
                     TextView view = (TextView) param.thisObject;
+                    logClockDrawDiag(view);
                     if (isBatteryTextLike(view)) {
                         view.setBackgroundColor(android.graphics.Color.TRANSPARENT);
                         // vc679: 状态栏外部百分比不是独立颜色项，它和整排图标同属一套
@@ -749,18 +750,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                             if (sysPrev != null && sysPrev != sysNow
                                     && sMarkOn && isClockEnabled(view)) {
                                 rebuildMarkNow(view, true);
-                            }
-                            // vc690: 切换 App 后系统会改 textColor；此时旧 GradientTextSpan
-                            // 仍在，但绘制层可能不再应用它。像渐变广播一样做一次全量重建。
-                            if (sysPrev != null && sysPrev != sysNow && sGradientOn
-                                    && isStatusBarClock(view) && isClockEnabled(view)
-                                    && !secondsOn()) {
-                                writeMinuteOnly(view);
-                                if (BuildConfig.ENABLE_DIAGNOSTICS) {
-                                    XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-RECOLOR sys="
-                                            + Integer.toHexString(sysNow) + " id="
-                                            + System.identityHashCode(view));
-                                }
                             }
                         } catch (Throwable ignored) {
                             // 颜色同步失败不影响时钟显示
@@ -6332,7 +6321,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             LOSS_PENDING.put(view, now);
             if (BuildConfig.ENABLE_DIAGNOSTICS) {
                 XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-LOST source=" + source
-                        + " key=" + clockKey(view) + " id=" + System.identityHashCode(view)
+                        + " id=" + System.identityHashCode(view)
                         + " text=" + view.getText() + " at=" + now);
             }
             synchronized (LOSS_LOCK) {
@@ -6368,9 +6357,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             long now = System.currentTimeMillis();
             long gapMs = now - lostAt;
             if (BuildConfig.ENABLE_DIAGNOSTICS) {
-                XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-ALIVE key=" + clockKey(view)
-                        + " id=" + System.identityHashCode(view)
-                        + " gapMs=" + gapMs + " text=" + view.getText());
+                XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-ALIVE id="
+                        + System.identityHashCode(view) + " gapMs=" + gapMs
+                        + " text=" + view.getText());
             }
             synchronized (LOSS_LOCK) {
                 sRecoverCount++;
@@ -6439,19 +6428,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     private static boolean hasAllColorSpans(Spanned sp, int[] starts) {
-        // vc684: 渐变模式必须真的有 GradientTextSpan，不能因为还留着逐位
-        // ForegroundColorSpan 就判存活；切换 App 时系统可能只洗掉渐变 span。
-        if (sGradientOn) {
-            GradientTextSpan[] gs = sp.getSpans(0, sp.length(), GradientTextSpan.class);
-            for (GradientTextSpan g : gs) {
-                int gsStart = sp.getSpanStart(g);
-                int gsEnd = sp.getSpanEnd(g);
-                for (int start : starts) {
-                    if (gsStart <= start && gsEnd > start) return true;
-                }
-            }
-            return false;
-        }
+        // 渐变模式没有逐位 ForegroundColorSpan：整串只要还带着我们的 GradientTextSpan，
+        // 就说明颜色存活，属于稳态，无需重写（否则会退化成每秒一次无谓 setText）。
         if (sp.getSpans(0, sp.length(), GradientTextSpan.class).length > 0) {
             return true;
         }
@@ -6940,7 +6918,38 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     // ==================================================================
     /** 每视图上次通过 forceReapplyColors 触发重写的时刻（ms），用于 200ms 节流防抖。 */
     private static final java.util.WeakHashMap<TextView, Long> LAST_FORCE = new java.util.WeakHashMap<>();
-    private static final java.util.WeakHashMap<TextView, Long> LAST_ALIVE_LOG = new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<TextView, Long> LAST_DRAW_LOG =
+            new java.util.WeakHashMap<>();
+    /** vc691: 只读诊断开关：记录 StatClock 每次可见实例的 status/span/color 状态。 */
+    private static void logClockDrawDiag(TextView view) {
+        if (!BuildConfig.ENABLE_DIAGNOSTICS || view == null) return;
+        try {
+            String cls = view.getClass().getName();
+            if (!cls.contains("StatClock")) return;
+            long now = System.currentTimeMillis();
+            Long prev = LAST_DRAW_LOG.get(view);
+            if (prev != null && now - prev < 1000L) return;
+            LAST_DRAW_LOG.put(view, now);
+            CharSequence txt = view.getText();
+            Spanned sp = txt instanceof Spanned ? (Spanned) txt : null;
+            int gs = sp == null ? 0 : sp.getSpans(0, sp.length(), GradientTextSpan.class).length;
+            int fs = sp == null ? 0 : sp.getSpans(0, sp.length(), ForegroundColorSpan.class).length;
+            String ranges = "";
+            if (sp != null) {
+                for (GradientTextSpan g : sp.getSpans(0, sp.length(), GradientTextSpan.class)) {
+                    ranges += "[" + sp.getSpanStart(g) + "," + sp.getSpanEnd(g) + "]";
+                }
+            }
+            XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-DRAW id=" + System.identityHashCode(view)
+                    + " status=" + isStatusBarClock(view) + " enabled=" + isClockEnabled(view)
+                    + " vis=" + view.isShown() + " alpha=" + view.getAlpha()
+                    + " tc=" + Integer.toHexString(view.getCurrentTextColor())
+                    + " gs=" + gs + " fs=" + fs + " ranges=" + ranges
+                    + " grad=" + sGradientOn + " sClockId="
+                    + (sClockView == null ? 0 : System.identityHashCode(sClockView))
+                    + " text=" + txt);
+        } catch (Throwable ignored) { }
+    }
 
     private static void forceReapplyColors(TextView view) {
         try {
@@ -6960,55 +6969,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 colorsAlive = ((Spanned) cur0).getSpans(0, cur0.length(), GradientTextSpan.class).length > 0;
             }
             if (colorsAlive) {
-                if (BuildConfig.ENABLE_DIAGNOSTICS
-                        && view.getClass().getName().contains("StatClock")) {
-                    long nowLog = System.currentTimeMillis();
-                    Long prevLog = LAST_ALIVE_LOG.get(view);
-                    if (prevLog == null || nowLog - prevLog >= 1000L) {
-                        LAST_ALIVE_LOG.put(view, nowLog);
-                        Spanned sp = cur0 instanceof Spanned ? (Spanned) cur0 : null;
-                        int gs = sp == null ? 0 : sp.getSpans(0, sp.length(),
-                                GradientTextSpan.class).length;
-                        int fs = sp == null ? 0 : sp.getSpans(0, sp.length(),
-                                ForegroundColorSpan.class).length;
-                        GradientTextSpan[] gsa = sp == null ? new GradientTextSpan[0]
-                                : sp.getSpans(0, sp.length(), GradientTextSpan.class);
-                        String ranges = "";
-                        String colsText = "";
-                        for (GradientTextSpan g : gsa) {
-                            ranges += "[" + sp.getSpanStart(g) + "," + sp.getSpanEnd(g) + "]";
-                            try {
-                                java.lang.reflect.Field cf = GradientTextSpan.class
-                                        .getDeclaredField("mColors");
-                                cf.setAccessible(true);
-                                colsText += java.util.Arrays.toString((int[]) cf.get(g));
-                            } catch (Throwable ignored) { }
-                        }
-                        XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-ALIVE-SPANS id="
-                                + System.identityHashCode(view) + " gs=" + gs + " fs=" + fs
-                                + " ranges=" + ranges + " cols=" + colsText
-                                + " tc=" + Integer.toHexString(view.getCurrentTextColor())
-                                + " grad=" + sGradientOn + " " + Integer.toHexString(sGradientStart)
-                                + "/" + Integer.toHexString(sGradientEnd)
-                                + " len=" + (sp == null ? 0 : sp.length())
-                                + " shader=" + (view.getPaint().getShader() != null)
-                                + " text=" + view.getText());
-                    }
-                }
                 noteColorAlive(view);
                 return;
             }
-            // vc684: 渐变缺失是确定的掉色，不能被 200ms 节流挡住；首帧就补。
-            boolean gradientMissing = sGradientOn && (!(cur0 instanceof Spanned)
-                    || ((Spanned) cur0).getSpans(0, cur0.length(),
-                    GradientTextSpan.class).length == 0);
+            // 200ms 节流：onDraw 每帧都调，避免每帧重排/重写导致卡顿。8Hz 足够视觉保活。
             Long last = LAST_FORCE.get(view);
             long now = System.currentTimeMillis();
-            if (!gradientMissing && last != null && now - last < 200L) {
-                if (BuildConfig.ENABLE_DIAGNOSTICS) {
-                    XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-THROTTLE gapMs="
-                            + (now - last) + " key=" + clockKey(view));
-                }
+            if (last != null && now - last < 200L) {
                 return;
             }
             LAST_FORCE.put(view, now);
@@ -7650,51 +7617,25 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     // 时钟识别
     // ==================================================================
 
-    private static long sUnknownClockLogAt = 0L;
-
-    /** 判断该 TextView 是否为「状态栏左上角时钟」（目标控件）：内置规则。 */
+    /** 判断该 TextView 是否为「状态栏左上角时钟」（目标控件）：仅内置规则。 */
     private static boolean isStatusBarClock(TextView view) {
         if (view == null) {
             return false;
         }
-        ClockRoleClassifier.Result role = null;
         try {
-            role = classifyClock(view, view.getText());
+            ClockRoleClassifier.Result role = classifyClock(view, view.getText());
             if (role != null) {
                 if (role.role.isStatusBar()) {
                     return true;
                 }
                 if (role.role.isShade()) {
-                    logUnknownStatusClock(view, role);
                     return false;
                 }
             }
         } catch (Throwable ignored) {
             // 分类失败时退回旧规则
         }
-        // vc685: 最近任务点回 App 后会出现新的 StatClock 实例，classifyClock 在
-        // 转场窗口里可能返回 unknown；旧白名单仍能按 id=clock + StatClock 认出来。
-        boolean recognized = matchesLegacyStatusBarName(view);
-        if (!recognized) logUnknownStatusClock(view, role);
-        return recognized;
-    }
-
-    private static void logUnknownStatusClock(TextView view, ClockRoleClassifier.Result role) {
-        if (!BuildConfig.ENABLE_DIAGNOSTICS) return;
-        try {
-            long now = android.os.SystemClock.uptimeMillis();
-            if (now - sUnknownClockLogAt < 1000L) return;
-            sUnknownClockLogAt = now;
-            String rn = resourceName(view);
-            View root = view.getRootView();
-            String roleText = role == null ? "null" : role.role.name();
-            XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-UNKNOWN role=" + roleText
-                    + " res=" + rn + " cls=" + view.getClass().getName()
-                    + " id=" + view.getId() + " text=" + view.getText()
-                    + " root=" + (root == null ? "null" : root.getClass().getName())
-                    + " chain=" + statusIconParentChain(view));
-        } catch (Throwable ignored) {
-        }
+        return false;
     }
 
     /**
