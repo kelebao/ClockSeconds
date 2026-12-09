@@ -10419,7 +10419,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 v.getLocationOnScreen(loc);
                 int vh = v.getHeight();
                 int vc = loc[1] + vh / 2;
-                if (v != batteryAnchor && (vh > maxH || vc < rowTop || vc > rowBottom)) {
+                // vc681: 外部百分比是 70px 高的 TextView，比电池锚点 56px 的
+                // 5/4 行高上限多 3px；它被排除后整排渐变在 1071 结束，百分比
+                // 从 1072 才开始，视觉上就断成两段。百分比必须纳入行带。
+                boolean batteryText = isBatteryTextLike(v) || isBatteryNumberText(v);
+                if (v != batteryAnchor && !batteryText
+                        && (vh > maxH || vc < rowTop || vc > rowBottom)) {
                     continue;
                 }
                 rowLeft = Math.min(rowLeft, loc[0]);
@@ -11211,22 +11216,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return Color.argb(a, r, g, bl);
     }
 
-    /** vc680: 外部百分比自身宽度上的渐变；不跟图标取样，也不再依赖 setTextColor 单色。 */
+    /** vc681: 百分比不再在自己的宽度里重起渐变，而是用整排屏幕坐标取样。
+     *  TextView 的 canvas 是本地坐标，所以把行带原点平移到 -loc；这样本地 x
+     *  对应的就是屏幕 x，整排渐变从 WiFi 到百分比连续。 */
     private static android.graphics.Shader batteryPercentShader(TextView v) {
         try {
             if (!sStatusIconGradientOn) return null;
             int[] stops = STATUS_ICON_GRAD_STOPS;
             if (stops == null || stops.length < 2) return null;
-            int w = Math.max(1, v.getWidth());
-            int h = Math.max(1, v.getHeight());
-            if (STATUS_ICON_GRAD_DIR == ClockSecondsConfig.GRADIENT_DIRECTION_VERTICAL
-                    || STATUS_ICON_GRAD_DIR == ClockSecondsConfig.GRADIENT_DIRECTION_DIAGONAL
-                    || STATUS_ICON_GRAD_DIR == ClockSecondsConfig.GRADIENT_DIRECTION_BTT) {
-                return new android.graphics.LinearGradient(0f, 0f, 0f, h,
-                        stops, null, android.graphics.Shader.TileMode.CLAMP);
-            }
-            return new android.graphics.LinearGradient(0f, 0f, w, 0f,
-                    stops, null, android.graphics.Shader.TileMode.CLAMP);
+            if (STATUS_ICON_GRAD_W <= 0 || STATUS_ICON_GRAD_H <= 0) return null;
+            int[] loc = new int[2];
+            v.getLocationOnScreen(loc);
+            float x0 = STATUS_ICON_GRAD_LEFT - loc[0];
+            float y0 = STATUS_ICON_GRAD_TOP - loc[1];
+            return statusIconGradientShader(stops, STATUS_ICON_GRAD_DIR,
+                    x0, y0, STATUS_ICON_GRAD_W, STATUS_ICON_GRAD_H);
         } catch (Throwable ignored) {
             return null;
         }
