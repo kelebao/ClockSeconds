@@ -9999,6 +9999,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final int SIC_CLASS_UNKNOWN = 4;
     /** vc733: 已确认不参与状态图标绘制的 View（灵动岛、弹窗、闹钟），下帧直接查表返回。 */
     private static final int SIC_CLASS_EXCLUDED = 5;
+    /** vc748: 仅测试包：每个新状态图标第一次绘制打印一次分类现场。 */
+    private static final WeakIdentitySet<View> SIC_NEW_DRAW_LOGGED = new WeakIdentitySet<View>();
     private static final WeakHashMap<View, Integer> STATUS_ICON_DRAW_CLASS =
             new WeakHashMap<View, Integer>();
     private static final WeakHashMap<View, Bitmap[]> STATUS_ICON_SCRATCH =
@@ -10179,6 +10181,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     boolean notification = !ownSystemRow && isNotificationIcon(v);
                     boolean structurallyOk = !notification
                             && (isStructurallyClassified(v) || isStatusIconContainerChild(v));
+                    if (BuildConfig.ENABLE_DIAGNOSTICS && SIC_NEW_DRAW_LOGGED.add(v)) {
+                        try {
+                            int[] l = new int[2];
+                            v.getLocationOnScreen(l);
+                            XposedBridge.log(LOG_PREFIX + "SIC-NEWDRAW res="
+                                    + statusIconResName(v) + " cls=" + v.getClass().getSimpleName()
+                                    + " " + v.getWidth() + "x" + v.getHeight()
+                                    + "@" + l[0] + "," + l[1]
+                                    + " ownRow=" + ownSystemRow + " notif=" + notification
+                                    + " structural=" + structurallyOk
+                                    + " container=" + isStatusIconContainerChild(v)
+                                    + " mapped=" + (mappedColor != null));
+                        } catch (Throwable ignored) {
+                        }
+                    }
                     if (!ownSystemRow && !structurallyOk) {
                         STATUS_ICON_DRAW_CLASS.put(v, notification
                                 ? SIC_CLASS_NOTIF : SIC_CLASS_UNKNOWN);
@@ -10900,6 +10917,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // vc474: 新 View 必须能证明自己住在 SystemUI 自己的状态行里，才允许补上色。
             // 面板的通知正文/磁贴标签没有 statusicons/quick_qs_status_icons 祖先，天然被挡住。
             if (!isShadeSystemRowChild(v) && !isStatusIconContainerChild(v)) {
+                if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                    XposedBridge.log(LOG_PREFIX + "SIC-NEWICON-SKIP res="
+                            + statusIconResName(v) + " cls=" + v.getClass().getSimpleName()
+                            + " notRow=true");
+                }
                 return;
             }
             STATUS_ICON_PENDING.add(v);
@@ -11457,7 +11479,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             try {
                 CharSequence ctext = clock.getText();
                 if (ctext != null && ctext.length() > 0) {
-                    period = clock.getPaint().measureText(ctext.toString());
+                    float measured = clock.getPaint().measureText(ctext.toString());
+                    // vc749: 秒数宽度每秒抖动会让色带周期来回漂，视觉上像 WiFi/5G 在上色；
+                    // 小范围变化沿用上一周期，只有布局真的变了（>8px）才更新。
+                    float prev = STATUS_ICON_GRAD_PERIOD;
+                    if (prev > 2f && Math.abs(measured - prev) <= 8f) {
+                        period = prev;
+                    } else {
+                        period = measured;
+                    }
                 }
             } catch (Throwable ignored) {
                 // 测量失败回退整排行宽
@@ -12261,6 +12291,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         String res = statusIconResName(pv).toLowerCase(Locale.ROOT);
         if ("statusicons".equals(res) || "quick_qs_status_icons".equals(res)
                 || "icons".equals(res)) return true;
+        // vc750: WiFi/5G 这类复合图标的 ImageView 孙节点不直接在 statusicons 下，
+        // 绘制钩子偶发漏帧时会显示系统白色；StatusIconContainer 子孙也允许持久 ColorFilter 兜底。
+        String chain = statusIconParentChain(v).toLowerCase(Locale.ROOT);
+        if (chain.contains("statusiconcontainer") || chain.contains("status_icons")
+                || chain.contains("statusicons")) return true;
         return statusIconNameHasRowContainer(statusIconIdentity(pv));
     }
 

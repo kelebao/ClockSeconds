@@ -1,5 +1,23 @@
 # 更新日志（Changelog）
 
+## [vc750] 1.7.70
+
+### 修复
+- 抓帧确认切 App 时 WiFi/5G 有白色帧：这些 ImageView 不是 statusicons 直接子节点，绘制钩子偶发漏帧时没有持久颜色。vc750 让 StatusIconContainer 子孙 ImageView 也进入 tintStatusIcon 的 ColorFilter 兜底，电池图标继续排除。
+- 不改电池百分比、电池图标、通知/闹钟/灵动岛逻辑。
+- PHK110 抓帧：无白色帧；切换后短暂单色再接渐变，已撤销 vc751 条纹闪烁实验。四包门禁/i18n/单测通过。
+
+## [vc749] 1.7.69
+
+### 修复
+- 切 App 时 WiFi/5G 看起来“逐渐上色”的根因是色带周期每秒按当前时钟文本宽度重算，秒数宽度微调让图标采样位置漂移；vc749 对 8px 内的周期变化沿用上一值，布局真变化才更新。
+- 电池图标/百分比不改；整排状态图标颜色更稳定。
+
+## [vc748] 1.7.68
+
+### 诊断
+- 新增仅测试包 `SIC-NEWDRAW` / `SIC-NEWICON-SKIP`：每个新状态图标第一次绘制打印 res/cls/宽高/坐标/ownRow/notif/结构判定/StatusIconContainer 命中，用于定位切 App 首帧未上色。
+
 ## [vc747] 1.7.67
 
 ### 修复
