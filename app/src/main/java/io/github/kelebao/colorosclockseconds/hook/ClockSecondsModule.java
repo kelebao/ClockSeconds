@@ -12076,6 +12076,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static List<View> statusIconList() {
         List<View> list = new ArrayList<View>();
         int[] loc = new int[2];
+        final java.util.IdentityHashMap<View, Integer> lefts =
+                new java.util.IdentityHashMap<View, Integer>();
         for (View v : STATUS_ICON_VIEWS) {
             if (v == null || !v.isAttachedToWindow() || v.getVisibility() != View.VISIBLE) {
                 continue;
@@ -12108,13 +12110,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (loc[1] < -8 || loc[1] > maxY) {
                 continue;
             }
+            lefts.put(v, Integer.valueOf(loc[0]));
             list.add(v);
         }
         Collections.sort(list, (a, b) -> {
-            int[] la = new int[2], lb = new int[2];
-            a.getLocationOnScreen(la);
-            b.getLocationOnScreen(lb);
-            return Integer.compare(la[0], lb[0]);
+            Integer la = lefts.get(a), lb = lefts.get(b);
+            return Integer.compare(la == null ? 0 : la.intValue(),
+                    lb == null ? 0 : lb.intValue());
         });
         // vc452: 面板顶部行本身就是独立的一排，不要再按最大水平间隙切掉左侧图标/网速。
         if (sStatusIconPanelMode) return list;
@@ -12131,9 +12133,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         int maxGap = -1;
         int[] a = new int[2], b = new int[2];
         for (int i = 1; i < list.size(); i++) {
-            list.get(i - 1).getLocationOnScreen(a);
-            list.get(i).getLocationOnScreen(b);
-            int gap = b[0] - (a[0] + list.get(i - 1).getWidth());
+            int ax = lefts.get(list.get(i - 1)) == null ? 0 : lefts.get(list.get(i - 1)).intValue();
+            int bx = lefts.get(list.get(i)) == null ? 0 : lefts.get(list.get(i)).intValue();
+            int gap = bx - (ax + list.get(i - 1).getWidth());
             if (gap > maxGap) {
                 maxGap = gap;
                 split = i;
