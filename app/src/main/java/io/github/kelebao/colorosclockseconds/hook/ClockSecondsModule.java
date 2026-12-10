@@ -8505,6 +8505,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
     private static final Map<View, Boolean> SIC_HEADSUP_VIEW_CACHE =
             Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    /** vc736: 同一 View 在同一帧被全局/类钩子重复回调时只处理第一次。 */
+    private static final Map<View, Long> SIC_DRAW_LAST_AT =
+            Collections.synchronizedMap(new WeakHashMap<View, Long>());
 
     /** 资源名/类名是否落在「状态栏时钟」排除名单（锁屏/AOD/日期/分隔符/下拉面板无关控件）。 */
     /** vc731: 通知抬头/弹窗（Heads-up）整棵视图树不参与状态图标上色与绘制接管。 */
@@ -10059,6 +10062,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     || v.getVisibility() != View.VISIBLE) {
                 return;
             }
+            // vc736: 全局 View.draw 与类 draw/dispatchDraw 可能同帧回调同一 View，
+            // 2ms 内视为同一次绘制，直接跳过第二次，避免重复离屏渲染和取色。
+            long drawNow = android.os.SystemClock.uptimeMillis();
+            Long drawLast = SIC_DRAW_LAST_AT.get(v);
+            if (drawLast != null && drawNow - drawLast.longValue() <= 2L) {
+                sStatusIconDrawClassFastHits++;
+                return;
+            }
+            SIC_DRAW_LAST_AT.put(v, Long.valueOf(drawNow));
             // vc733: 面板模式变化时清缓存，再在宽高/坐标之前用类缓存快速返回。
             // 已判定 excluded/notif/unknown 的 View 后续每帧只做一次 WeakHashMap 查表，
             // 不再构造类名、资源名和父链字符串。
