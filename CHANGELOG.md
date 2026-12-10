@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## [vc747] 1.7.67
+
+### 修复
+- 切 App 时新出现的 StatusIconContainer 系统图标要等到下一轮 1 秒 ticker 才上色，出现可见的“先白后上色”过程；vc745/746 的排序/反射缓存不影响该时序。
+- vc747 允许 StatusIconContainer 子节点首帧进入结构判定，并在 noteNewStatusIcon 中立即采样上色；真正的通知图标仍排除。
+
+### 验证
+- PHK110 已安装 1.7.67-api102-test.clockprobe，静态状态栏/锁屏图标显示正常。
+- 四包门禁/i18n/单测通过；切换 App 首帧需用户实际再切一次复验。
+
 ## [vc746] 1.7.66
 
 ### 性能

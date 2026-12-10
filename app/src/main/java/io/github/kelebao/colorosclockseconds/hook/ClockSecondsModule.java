@@ -10177,7 +10177,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     // had dropped that acceptance and skipped every right-side icon. Accept a
                     // structurally-classified, non-notification icon here as well.
                     boolean notification = !ownSystemRow && isNotificationIcon(v);
-                    boolean structurallyOk = !notification && isStructurallyClassified(v);
+                    boolean structurallyOk = !notification
+                            && (isStructurallyClassified(v) || isStatusIconContainerChild(v));
                     if (!ownSystemRow && !structurallyOk) {
                         STATUS_ICON_DRAW_CLASS.put(v, notification
                                 ? SIC_CLASS_NOTIF : SIC_CLASS_UNKNOWN);
@@ -10838,6 +10839,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return isPlausibleStatusIconShape(v, sStatusIconPanelMode);
     }
 
+    /** vc747: QS 头部/真实状态栏的 StatusIconContainer 子节点，首帧也允许立即上色。 */
+    private static boolean isStatusIconContainerChild(View v) {
+        try {
+            String chain = statusIconParentChain(v).toLowerCase(java.util.Locale.ROOT);
+            return chain.contains("statusiconcontainer") || chain.contains("status_icons")
+                    || chain.contains("statusicons");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static void noteNewStatusIcon(View v) {
         try {
             if (!isShadeSystemRowChild(v) && isNotificationIcon(v)) {
@@ -10887,7 +10899,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             // vc474: 新 View 必须能证明自己住在 SystemUI 自己的状态行里，才允许补上色。
             // 面板的通知正文/磁贴标签没有 statusicons/quick_qs_status_icons 祖先，天然被挡住。
-            if (!isShadeSystemRowChild(v)) {
+            if (!isShadeSystemRowChild(v) && !isStatusIconContainerChild(v)) {
                 return;
             }
             STATUS_ICON_PENDING.add(v);
