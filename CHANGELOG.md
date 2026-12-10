@@ -1,5 +1,16 @@
 # 更新日志（Changelog）
 
+## [vc735] 1.7.55
+
+### 性能
+- `TextView.onDraw` 每帧调用 `refreshClock` / QS `writeTime` 改为同一 View 同一秒只刷新一次；系统 `setText` 路径仍立即写秒，保证 0 秒跳变。
+- 去掉 QS 分支重复的两次 `refreshClock` 调用。
+- `isBatteryTextLike` 在每个 TextView 每帧都会取资源名/描述，改为 View 身份缓存。
+- 不改视觉、显秒、前后缀、QS、电池上色和闹钟/灵动岛行为。
+
+### 验证
+- 四包门禁/i18n/单测通过；PHK110 安装 1.7.55-api102-test.clockprobe 后控制中心两次展开/收起无崩溃。显秒文本仍按系统 setText 立即补写，主观 QS 流畅度待用户复测。
+
 ## [vc734] 1.7.54
 
 ### 诊断/排除

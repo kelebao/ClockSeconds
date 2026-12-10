@@ -811,7 +811,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                             refreshClockRect(view);
                         }
                         // 绘制前再校准一次，覆盖「锁屏退出动画中系统已准备好但仍是分钟值」的那一帧。
-                        if (secondsOn()) {
+                        if (secondsOn() && shouldRefreshOnDraw(view)) {
                             refreshClock(view);
                         } else if (sMarkOn && isClockEnabled(view)) {
                             // vc606: 解锁后 SystemUI 重建时钟文本但不再 setText；不显秒时
@@ -830,14 +830,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         ensureQsTicker(view);
                         // vc379：可见面板时钟每帧兜底写一次秒。writeTime 自带角色/幂等短路，
                         // 不会重复 setText，但能修「alpha=0 时漏装 ticker、之后只补色不补秒」。
-                        if (isClockEnabled(view) && secondsOn() && isLiveQsClock(view)) {
+                        if (isClockEnabled(view) && secondsOn() && isLiveQsClock(view)
+                                && shouldRefreshOnDraw(view)) {
                             writeTime(view);
                         }
                         if (isClockEnabled(view) && secondsOn()
                                 && isLiveQsClock(view) && !ACTIVE.containsKey(view)) {
                             installTicker(view);
-                            refreshClock(view);
-                            refreshClock(view);
+                            if (shouldRefreshOnDraw(view)) refreshClock(view);
                         } else if (isClockEnabled(view) && !secondsOn() && isLiveQsClock(view)) {
                             if (countColons(view.getText()) > 1) {
                                 // 显秒关掉时面板可能正收着（收着不会 setText），再展开就会残留上一帧
@@ -7632,6 +7632,24 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    /** vc735: onDraw 每帧只对同一 View 做一次秒级刷新；setText 路径仍立即刷新。 */
+    private static final java.util.WeakHashMap<TextView, Long> LAST_DRAW_REFRESH_SEC =
+            new java.util.WeakHashMap<TextView, Long>();
+
+    private static boolean shouldRefreshOnDraw(TextView view) {
+        try {
+            long sec = System.currentTimeMillis() / 1000L;
+            Long last = LAST_DRAW_REFRESH_SEC.get(view);
+            if (!sForceRewrite && last != null && last.longValue() == sec) {
+                return false;
+            }
+            LAST_DRAW_REFRESH_SEC.put(view, Long.valueOf(sec));
+            return true;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
     private static void refreshClock(TextView view) {
         // 下拉面板时钟（qs_footer_clock / oplus_qs_clock）也走这里：
         // isStatusBarClock 对它们是 false（当年为防抢 sClockView 而排除），只放行状态栏会让
@@ -9828,7 +9846,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    /** vc735: onDraw 每帧调用；电池文字识别结果按 View 缓存，避免反复取资源名/描述。 */
+    private static final WeakHashMap<View, Boolean> BATTERY_TEXT_LIKE_CACHE =
+            new WeakHashMap<View, Boolean>();
+
     private static boolean isBatteryTextLike(View v) {
+        if (v == null) return false;
+        Boolean cached = BATTERY_TEXT_LIKE_CACHE.get(v);
+        if (cached != null) return cached.booleanValue();
+        boolean result = computeBatteryTextLike(v);
+        BATTERY_TEXT_LIKE_CACHE.put(v, Boolean.valueOf(result));
+        return result;
+    }
+
+    private static boolean computeBatteryTextLike(View v) {
         try {
             String rn = statusIconResName(v).toLowerCase(java.util.Locale.ROOT);
             if (rn.contains("battery") || rn.contains("percent")) return true;
