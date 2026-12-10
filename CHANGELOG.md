@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## [vc731] 1.7.51
+
+### 修复
+- 通知抬头/弹窗（Heads-up）被状态图标上色/绘制接管：新增 `headsUpCheck` 诊断，并在时钟候选、状态图标成员、`tintStatusIcon`、`handleStatusIconDraw` 四处排除 `HeadsUpNotification*`、`NotificationContentView`、`NotificationRow`、`NotificationHeader`、`NotificationTopLine` 等整棵通知视图树。
+- 通知正文 TextView 的父链含 `NotificationContentView` 也会被识别，避免只拦容器、漏掉标题/正文。
+- `headsUpCheck` 输出每个节点的 res/cls/text/w/h/x/y/shown/alpha/statusIconMember/tinted/drawHits/mappedColor，并给出 `verdict`（`heads-up-clean` / `heads-up-touched` / `no-heads-up`）。
+
+### 验证
+- 远程用户已确认弹窗不再被上色；本机 vc731 诊断 `headsUpCheck.verdict=heads-up-clean`，通知节点 `touchedCount=0`、`drawnCount=0`；四包门禁/i18n/单测通过。
+
 ## [vc730] 1.7.50
 
 ### 修复

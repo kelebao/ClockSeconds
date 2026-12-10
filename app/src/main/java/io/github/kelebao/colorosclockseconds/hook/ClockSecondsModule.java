@@ -3858,6 +3858,109 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return o;
     }
 
+    // ================= vc731: 通知弹窗（Heads-up）专项诊断 =================
+    private static final int HEADS_UP_ITEM_MAX = 120;
+
+    private static void collectHeadsUpViews(View v, String rootClass, org.json.JSONArray out,
+            java.util.Set<View> seen, int depth) {
+        if (v == null || depth > 24 || out.length() >= HEADS_UP_ITEM_MAX || !seen.add(v)) return;
+        try {
+            if (!v.isAttachedToWindow()) return;
+            if (isHeadsUpNotificationView(v)) {
+                int[] loc = new int[2];
+                v.getLocationOnScreen(loc);
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("rootClass", rootClass);
+                o.put("cls", v.getClass().getName());
+                o.put("res", statusIconResName(v));
+                o.put("x", loc[0]);
+                o.put("y", loc[1]);
+                o.put("w", v.getWidth());
+                o.put("h", v.getHeight());
+                o.put("visibility", v.getVisibility());
+                o.put("alpha", Math.round(v.getAlpha() * 100f) / 100f);
+                o.put("attached", true);
+                try { o.put("shown", v.isShown()); } catch (Throwable ignored) {}
+                o.put("parent", statusIconParentChain(v));
+                o.put("contentDesc", v.getContentDescription() == null ? ""
+                        : String.valueOf(v.getContentDescription()));
+                o.put("headsUp", true);
+                o.put("notificationIcon", isNotificationIcon(v));
+                o.put("statusIconMember", STATUS_ICON_VIEWS.contains(v));
+                o.put("rowMember", STATUS_ICON_ROW_MEMBERS.contains(v));
+                o.put("tinted", STATUS_ICON_TINTED.contains(v));
+                Integer dh = STATUS_ICON_DRAW_HITS.get(v);
+                o.put("drawHits", dh == null ? 0 : dh.intValue());
+                Integer mapped = STATUS_ICON_DRAW_COLORS.get(v);
+                o.put("mappedColor", mapped == null ? "" : String.format(
+                        java.util.Locale.US, "#%08X", mapped.intValue()));
+                o.put("isClockView", v == sClockView);
+                o.put("clockCandidate", sClockCandidatesContains(v));
+                o.put("alarmLike", v instanceof TextView && isAlarmUiView((TextView) v));
+                if (v instanceof TextView) {
+                    TextView tv = (TextView) v;
+                    CharSequence t = tv.getText();
+                    String text = t == null ? "" : t.toString();
+                    o.put("text", text.length() > 128 ? text.substring(0, 128) : text);
+                    o.put("textColor", String.format(java.util.Locale.US, "#%08X",
+                            tv.getCurrentTextColor()));
+                } else if (v instanceof ImageView) {
+                    android.graphics.drawable.Drawable d = ((ImageView) v).getDrawable();
+                    o.put("drawable", d == null ? "" : d.getClass().getName());
+                    android.graphics.ColorFilter cf = ((ImageView) v).getColorFilter();
+                    o.put("colorFilter", cf == null ? "" : cf.getClass().getName());
+                }
+                out.put(o);
+            }
+            if (v instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++) {
+                    collectHeadsUpViews(g.getChildAt(i), rootClass, out, seen, depth + 1);
+                    if (out.length() >= HEADS_UP_ITEM_MAX) break;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static org.json.JSONObject headsUpDiagnosticJson() {
+        org.json.JSONObject root = new org.json.JSONObject();
+        try {
+            root.put("at", System.currentTimeMillis());
+            java.util.List<View> roots = new java.util.ArrayList<>();
+            addAllWindowRoots(roots);
+            roots.sort((a, b) -> Integer.compare(islandRootScore(b), islandRootScore(a)));
+            org.json.JSONArray items = new org.json.JSONArray();
+            java.util.Set<View> seen = java.util.Collections.newSetFromMap(
+                    new java.util.IdentityHashMap<View, Boolean>());
+            java.util.Set<View> seenRoots = new java.util.HashSet<View>();
+            for (View r : roots) {
+                if (r == null || !seenRoots.add(r)) continue;
+                String rc = r.getClass().getName();
+                collectHeadsUpViews(r, rc, items, seen, 0);
+                if (items.length() >= HEADS_UP_ITEM_MAX) break;
+            }
+            int touched = 0, drawn = 0, shown = 0;
+            for (int i = 0; i < items.length(); i++) {
+                org.json.JSONObject o = items.optJSONObject(i);
+                if (o == null) continue;
+                if (o.optBoolean("shown", false)) shown++;
+                if (o.optBoolean("statusIconMember", false) || o.optBoolean("tinted", false)) touched++;
+                if (o.optInt("drawHits", 0) > 0) drawn++;
+            }
+            root.put("count", items.length());
+            root.put("shownCount", shown);
+            root.put("touchedCount", touched);
+            root.put("drawnCount", drawn);
+            root.put("items", items);
+            root.put("verdict", items.length() == 0 ? "no-heads-up"
+                    : (touched == 0 && drawn == 0 ? "heads-up-clean" : "heads-up-touched"));
+        } catch (Throwable t) {
+            try { root.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
+        }
+        return root;
+    }
+
     private static void collectNotificationAlarmViews(View v, org.json.JSONArray out,
             java.util.Set<View> seen, int depth) {
         if (v == null || depth > 24 || out.length() >= 40 || !seen.add(v)) return;
@@ -3932,6 +4035,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             root.put("notificationAlarmCheck", notificationAlarmDiagnosticJson());
             // vc727: 灵动岛 / 状态栏 App 图标专项只读快照与切换历史。
             root.put("islandCheck", islandDiagnosticJson());
+            // vc731: 通知弹窗（Heads-up）专项只读快照。
+            root.put("headsUpCheck", headsUpDiagnosticJson());
             root.put("batteryToggleCheck", batteryToggleCheckJson());
             // vc623: 只诊断宽度稳定性，不改变任何布局/渲染行为。
             root.put("clockWidth", clockWidthDiagnosticJson());
@@ -8376,6 +8481,29 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /** 资源名/类名是否落在「状态栏时钟」排除名单（锁屏/AOD/日期/分隔符/下拉面板无关控件）。 */
+    /** vc731: 通知抬头/弹窗（Heads-up）整棵视图树不参与状态图标上色与绘制接管。 */
+    private static boolean isHeadsUpNotificationView(View v) {
+        if (v == null) return false;
+        try {
+            String cls = v.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            String res = statusIconResName(v).toLowerCase(java.util.Locale.ROOT);
+            String parent = statusIconParentChain(v).toLowerCase(java.util.Locale.ROOT);
+            String s = cls + " " + res + " " + parent;
+            // vc731: 只认真正的抬头通知窗口/内容，不能把状态栏的
+            // StartSideExceptHeadsUpLayout（类名也含 HeadsUp）当成弹窗。
+            if (s.contains("headsupnotification") || s.contains("headsupwindow")
+                    || s.contains("heads_up_notification")
+                    || s.contains("notificationcontent") || s.contains("notificationrow")
+                    || s.contains("notificationheader") || s.contains("notificationtopline")) return true;
+            View root = v.getRootView();
+            String rc = root == null ? "" : root.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            return rc.contains("headsupnotification") || rc.contains("headsupwindow")
+                    || rc.contains("heads_up_notification");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     /** vc728: 灵动岛/胶囊/胶囊 App 图标整棵视图树不参与状态图标上色与绘制接管。 */
     private static boolean isDynamicIslandView(View v) {
         if (v == null) return false;
@@ -8446,7 +8574,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      */
     private static void recordCandidate(TextView view) {
         try {
-            if (isAlarmUiView(view)) {
+            if (isHeadsUpNotificationView(view) || isAlarmUiView(view)) {
                 return;
             }
             CharSequence txt = view.getText();
@@ -8484,7 +8612,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      */
     private static void rememberQsTimeProbe(TextView view) {
         try {
-            if (view == null || isAlarmUiView(view) || !looksLikeTimeText(view.getText())
+            if (view == null || isHeadsUpNotificationView(view) || isAlarmUiView(view)
+                    || !looksLikeTimeText(view.getText())
                     || isStatusBarClock(view) || isInsideKeyguard(view)
                     || isDateLikeText(view.getText())) {
                 return;
@@ -9875,6 +10004,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 sStatusIconDrawCheapSkips++;
                 return;
             }
+            // vc731: 通知抬头/弹窗（Heads-up）整棵视图树不接管。
+            if (isHeadsUpNotificationView(v)) {
+                sStatusIconDrawCheapSkips++;
+                return;
+            }
             // vc730: 下拉通知面板/灵动岛/锁屏的闹钟文本一律不接管。
             if (v instanceof TextView && isAlarmUiView((TextView) v)) {
                 sStatusIconDrawCheapSkips++;
@@ -10246,6 +10380,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return n.contains("notificationicon") || n.contains("notificationarea")
                 || n.contains("notificationcontainer") || n.contains("notificationrow")
                 || n.contains("notificationview") || n.contains("notificationbubble")
+                || n.contains("notificationcontent") || n.contains("notificationheader")
+                || n.contains("notificationtopline") || n.contains("notificationtext")
+                || n.contains("headsup") || n.contains("heads_up")
                 || n.equals("notification") || n.contains("notification_");
     }
 
@@ -11783,6 +11920,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 STATUS_ICON_SKIP_REASONS.put(v, "灵动岛/胶囊（不参与状态图标上色）");
                 continue;
             }
+            // vc731: 通知抬头/弹窗（Heads-up）整棵视图树不参与状态图标上色。
+            if (isHeadsUpNotificationView(v)) {
+                STATUS_ICON_SKIP_REASONS.put(v, "通知弹窗（不上色）");
+                continue;
+            }
             // vc730: 闹钟文本（通知面板/灵动岛/锁屏）不参与状态图标上色。
             if (v instanceof TextView && isAlarmUiView((TextView) v)) {
                 STATUS_ICON_SKIP_REASONS.put(v, "闹钟/计时器文本（不上色）");
@@ -11876,6 +12018,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     private static boolean tintStatusIcon(View v, int color) {
         if (isDynamicIslandView(v)) return false;
+        if (isHeadsUpNotificationView(v)) return false;
         if (v instanceof TextView && isAlarmUiView((TextView) v)) return false;
         if (v instanceof TextView) {
             TextView tv = (TextView) v;

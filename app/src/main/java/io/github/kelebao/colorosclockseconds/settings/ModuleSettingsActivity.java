@@ -6936,6 +6936,44 @@ public final class ModuleSettingsActivity extends Activity {
                 sb.append("\n");
             }
 
+            // vc731: 通知弹窗（Heads-up）专项摘要。
+            JSONObject hu = d.optJSONObject("headsUpCheck");
+            if (hu != null) {
+                String hv = hu.optString("verdict", "");
+                sb.append("【通知弹窗】\n");
+                if ("heads-up-clean".equals(hv)) {
+                    sb.append("结论：通知弹窗已排除，模块没有再上色/接管 ✓\n");
+                } else if ("heads-up-touched".equals(hv)) {
+                    sb.append("⚠ 结论：仍有通知弹窗节点被模块上色或绘制接管，请把本诊断发给开发者\n");
+                } else if ("no-heads-up".equals(hv)) {
+                    sb.append("本次没抓到通知弹窗（可能当前没有 Heads-up）\n");
+                }
+                sb.append("节点 ").append(hu.optInt("count", 0)).append(" 个，显示 ")
+                        .append(hu.optInt("shownCount", 0)).append(" 个，模块成员/已上色 ")
+                        .append(hu.optInt("touchedCount", 0)).append(" 个，绘制接管 ")
+                        .append(hu.optInt("drawnCount", 0)).append(" 个\n");
+                JSONArray harr = hu.optJSONArray("items");
+                int hlines = 0;
+                if (harr != null) {
+                    for (int hi = 0; hi < harr.length() && hlines < 8; hi++) {
+                        JSONObject ho = harr.optJSONObject(hi);
+                        if (ho == null || ho.optInt("w", 0) <= 0 || ho.optInt("h", 0) <= 0) continue;
+                        sb.append("  ").append(ho.optString("res", "?"))
+                                .append(" · ").append(shortClass(ho.optString("cls", "?")))
+                                .append(" ").append(ho.optInt("w", 0)).append("x")
+                                .append(ho.optInt("h", 0)).append(" shown=")
+                                .append(ho.optBoolean("shown", true))
+                                .append(" tinted=").append(ho.optBoolean("tinted", false))
+                                .append(" drawHits=").append(ho.optInt("drawHits", 0));
+                        String htext = ho.optString("text", "");
+                        if (!htext.isEmpty()) sb.append(" text=[").append(htext).append("]");
+                        sb.append("\n");
+                        hlines++;
+                    }
+                }
+                sb.append("\n");
+            }
+
             // 上次点击（含时间，时分秒）
             sb.append("【上次点击】\n");
             long t = d.optLong("lastTouchTime", 0L);
