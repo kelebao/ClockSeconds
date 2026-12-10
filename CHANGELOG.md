@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## [vc734] 1.7.54
+
+### 诊断/排除
+- vc730 的 `islandCheck` 已检测到小米 `ongoing_activity_chip_*`、`TimerTextEffectView focus_content`，但 `islandCount` 只按 `islandCandidate` 统计，漏掉 `coreIsland` 的 `focus_content`（用户文件显示 islandCount=1）。
+- vc734 把 `ongoing / chip / marquee / media` 纳入 `isDynamicIslandView` 与 `isCoreIslandView`，并让时钟候选/QS 探针也跳过灵动岛视图；`islandCount` 统计完整。
+- 不改变闹钟、状态栏图标、显秒和通知弹窗行为。
+
+### 验证
+- PHK110 vc734 真机：`islandCheck.verdict=island-clean`、`islandCount=18`（含 `ongoing_activity_chip_*`）、`islandTouchedCount=0`、`islandDrawnCount=0`；四包门禁/i18n/单测通过。
+
 ## [vc733] 1.7.53
 
 ### 性能

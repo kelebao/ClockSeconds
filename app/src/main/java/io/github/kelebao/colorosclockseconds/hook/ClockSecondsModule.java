@@ -3660,7 +3660,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return s.contains("capsule") || s.contains("seeding")
                     || s.contains("dynamic_icon") || s.contains("dynamiccontent")
                     || s.contains("island") || s.contains("timertexteffect")
-                    || s.contains("focus_title") || s.contains("focus_content");
+                    || s.contains("focus_title") || s.contains("focus_content")
+                    || s.contains("ongoing") || s.contains("chip")
+                    || s.contains("marquee") || s.contains("media");
         } catch (Throwable ignored) {
             return false;
         }
@@ -8534,6 +8536,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     || s.contains("dynamic_icon") || s.contains("dynamiccontent")
                     || s.contains("island") || s.contains("circleimagelottie")
                     || s.contains("circleimageview")
+                    // vc734: 小米 HyperOS 灵动岛的 ongoing activity chip / 媒体区也一并排除。
+                    || s.contains("ongoing") || s.contains("chip")
+                    || s.contains("marquee") || s.contains("media")
                     // vc730: 小米 HyperOS 灵动岛/焦点通知闹钟（07:54再响 / 闹钟再响 / 07:54:31）。
                     // focus_title 是「07:54」，focus_content 是「闹钟再响」，island_title 是「07:54再响」，
                     // 都在 TimerTextEffectView 里，既不是状态栏时钟，也不该被加秒或上色。
@@ -8594,7 +8599,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      */
     private static void recordCandidate(TextView view) {
         try {
-            if (isHeadsUpNotificationView(view) || isAlarmUiView(view)) {
+            if (isHeadsUpNotificationView(view) || isDynamicIslandView(view)
+                    || isAlarmUiView(view)) {
                 return;
             }
             CharSequence txt = view.getText();
@@ -8632,7 +8638,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      */
     private static void rememberQsTimeProbe(TextView view) {
         try {
-            if (view == null || isHeadsUpNotificationView(view) || isAlarmUiView(view)
+            if (view == null || isHeadsUpNotificationView(view)
+                    || isDynamicIslandView(view) || isAlarmUiView(view)
                     || !looksLikeTimeText(view.getText())
                     || isStatusBarClock(view) || isInsideKeyguard(view)
                     || isDateLikeText(view.getText())) {
