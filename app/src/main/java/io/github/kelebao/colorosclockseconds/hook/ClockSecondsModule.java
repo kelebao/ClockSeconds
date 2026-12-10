@@ -1289,6 +1289,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         try {
             ClockRoleClassifier.Result role = classifyClock(view, view.getText());
             if (role != null) {
+                // vc741: 通知头/通知顶行里的时间不是面板大钟，不能写秒/上色。
+                if (role.role == ClockRoleClassifier.Role.NOTIFICATION_HEADER
+                        && qsMatchReason(view).isEmpty()) {
+                    return false;
+                }
                 if (role.role.isShade()) {
                     return true;
                 }
@@ -8408,6 +8413,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     if (cn.contains("expandablenotificationrow") || cn.contains("notificationrow")
                             || cn.contains("notificationcontent") || cn.contains("notificationmainline")
                             || cn.contains("notificationmedia") || cn.contains("media_container")
+                            || cn.contains("notificationtopline") || cn.contains("notificationheader")
                             || cn.contains("notificationview") || cn.contains("notificationbigpicture")) {
                         inside = true;
                         break;
@@ -8666,6 +8672,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         try {
             if (view == null || isHeadsUpNotificationView(view)
                     || isDynamicIslandView(view) || isAlarmUiView(view)
+                    || isInsideNotificationRow(view)
                     || !looksLikeTimeText(view.getText())
                     || isStatusBarClock(view) || isInsideKeyguard(view)
                     || isDateLikeText(view.getText())) {

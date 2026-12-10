@@ -1,5 +1,16 @@
 # 更新日志（Changelog）
 
+## [vc741] 1.7.61
+
+### 修复
+- 修复显秒时通知头时间被追加秒/上色：OplusNotificationDateTimeView 被角色分类器判为 NOTIFICATION_HEADER，而 isQsClock() 将 NOTIFICATION_HEADER 当面板时钟，导致 writeTime 写入秒。
+- vc741 在 isQsClock() 明确拒绝无 QS 名称的 NOTIFICATION_HEADER；isInsideNotificationRow() 补上 notificationtopline/notificationheader；QS 探针池也跳过通知行时间。
+- 小米/ColorOS 真正识别到的 big_time / qs_footer_clock / oplus_qs_clock 仍保留。
+
+### 验证
+- PHK110 vc741 真机：通知栏头时间恢复 `13:24`/`12:31`/`12:23`，不再追加秒或上色；顶部 QS 大钟仍 `15:08:33`，状态栏/QS 显秒正常。
+- 四包门禁/i18n/单测通过。
+
 ## [vc740] 1.7.60
 
 ### 性能
