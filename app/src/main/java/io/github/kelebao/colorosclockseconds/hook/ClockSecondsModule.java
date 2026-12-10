@@ -131,6 +131,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static volatile float sFontDigitSpreadPx = -1f;
     private static volatile boolean sFontTnumEffective = true;
     private static volatile int sFontSecondsPadCount;
+    private static volatile int sFontFixedAdvanceCount;
     private static volatile int sFontUnstableFrames;
     /** vc627: 显秒开关被谁改变的只读事件环形记录（诊断用）。 */
     private static final int SECONDS_EVENTS_MAX = 80;
@@ -1716,10 +1717,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         String timeText = hhmm + (withSeconds
                 ? String.format(Locale.US, ":%02d", (int) ((System.currentTimeMillis() / 1000) % 60))
                 : "");
-        // vc625: 只在 ColorOS 状态栏显秒时按字体能力补偿秒数段；默认字体/其它 ROM 原样返回。
-        if (withSeconds && isStatusBarClock(view) && isOplusDevice()) {
-            timeText = equalizeSecondsDigits(view, timeText);
-        }
         int timeEnd = timeText.length();
         boolean qs = isQsClock(view);
         int timeStart = 0;
@@ -1785,6 +1782,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             outGapStart[0] = gapStart;
         }
         SpannableStringBuilder out = new SpannableStringBuilder(text);
+        // vc755: 非等宽字体下只给两位秒数套固定 advance，不固定 View/LayoutParams 宽度。
+        if (withSeconds && isStatusBarClock(view) && isOplusDevice()) {
+            applyFixedAdvanceToSeconds(view, out, timeText);
+        }
         // vc719: 前缀 / 后缀各自独立上样式，单后缀也必须走到 applyMarkColor。
         if (markStart >= 0 && markEnd > markStart) {
             styleMarkRanges(out, view, new int[]{markStart}, new int[]{markEnd});
@@ -2701,6 +2702,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("digitSpreadPx", Math.round(spread * 100f) / 100f);
             o.put("tnumEffective", spread <= 0.6f);
             o.put("fontSecondsPadCount", sFontSecondsPadCount);
+            o.put("fontFixedAdvanceCount", sFontFixedAdvanceCount);
             o.put("fontUnstableFrames", sFontUnstableFrames);
             o.put("viewId", System.identityHashCode(clock));
             o.put("writeTrace", clockWidthTraceJson());
@@ -5475,6 +5477,38 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (w < min) min = w;
         }
         return max - min;
+    }
+
+
+    /** vc755: 只给 ColorOS 状态栏显秒的两位秒数套固定 advance，避免 pin 随数字宽度跳动。 */
+    private static void applyFixedAdvanceToSeconds(TextView view, SpannableStringBuilder out,
+            String timeText) {
+        if (view == null || out == null || timeText == null) return;
+        int colon = timeText.lastIndexOf(':');
+        if (colon < 0 || colon + 3 > timeText.length()) return;
+        float[] widths = new float[10];
+        float spread = fontDigitSpread(view, widths);
+        sFontDigitSpreadPx = spread;
+        sFontTnumEffective = spread <= 0.6f;
+        if (sFontTnumEffective) {
+            sFontUnstableFrames = 0;
+            return;
+        }
+        if (++sFontUnstableFrames < 3) return;
+        float fixed = 0f;
+        for (float w : widths) if (w > fixed) fixed = w;
+        if (fixed <= 0f) return;
+        for (int i = 0; i < 2; i++) {
+            char ch = timeText.charAt(colon + 1 + i);
+            if (ch < '0' || ch > '9') return;
+            float w = widths[ch - '0'];
+            if (w <= 0f) return;
+            float scale = fixed / w;
+            if (Math.abs(scale - 1f) < 0.01f) continue;
+            out.setSpan(new android.text.style.ScaleXSpan(scale),
+                    colon + 1 + i, colon + 2 + i, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sFontFixedAdvanceCount++;
+        }
     }
 
     /** vc625: 只给秒数段的不等宽数字补不可见细空格；保留用户字形和原有颜色 Span。 */
