@@ -10080,6 +10080,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // 不再构造类名、资源名和父链字符串。
             if (sStatusIconClassCachePanelMode != sStatusIconPanelMode) {
                 STATUS_ICON_DRAW_CLASS.clear();
+                SIC_SHADER_CACHE.clear();
                 sStatusIconClassCachePanelMode = sStatusIconPanelMode;
             }
             Integer fastCls = STATUS_ICON_DRAW_CLASS.get(v);
@@ -10282,7 +10283,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             tinted.eraseColor(0);
             Canvas tc = new Canvas(tinted);
             float periodW = STATUS_ICON_GRAD_PERIOD;
-            android.graphics.Shader sh = statusIconGradientShader(stops,
+            android.graphics.Shader sh = cachedStatusIconShader(v, stops,
                     STATUS_ICON_GRAD_DIR,
                     STATUS_ICON_GRAD_LEFT - loc[0], statusIconBandOffsetY(loc[1], h),
                     periodW > 0f ? periodW : STATUS_ICON_GRAD_W, STATUS_ICON_GRAD_H);
@@ -11559,6 +11560,41 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     }
 
     /** 与 GradientTextSpan 同语义的色带 shader：0..7 MIRROR，8/9 中心对称，10+ 走共享特效工厂。 */
+    /** vc739: 绘制热路径的 Shader 缓存，按 View + 色标/方向/坐标参数复用。 */
+    private static final WeakHashMap<View, ShaderCacheEntry> SIC_SHADER_CACHE =
+            new WeakHashMap<View, ShaderCacheEntry>();
+
+    private static final class ShaderCacheEntry {
+        final int key;
+        final android.graphics.Shader shader;
+        ShaderCacheEntry(int key, android.graphics.Shader shader) {
+            this.key = key;
+            this.shader = shader;
+        }
+    }
+
+    private static android.graphics.Shader cachedStatusIconShader(View v, int[] colors, int dir,
+                                                                   float x0, float y0,
+                                                                   float band, float height) {
+        try {
+            int key = java.util.Arrays.hashCode(colors) * 31 + dir;
+            key = key * 31 + Float.floatToIntBits(x0);
+            key = key * 31 + Float.floatToIntBits(y0);
+            key = key * 31 + Float.floatToIntBits(band);
+            key = key * 31 + Float.floatToIntBits(height);
+            ShaderCacheEntry cached = SIC_SHADER_CACHE.get(v);
+            if (cached != null && cached.key == key && cached.shader != null) {
+                return cached.shader;
+            }
+            android.graphics.Shader sh = statusIconGradientShader(colors, dir,
+                    x0, y0, band, height);
+            SIC_SHADER_CACHE.put(v, new ShaderCacheEntry(key, sh));
+            return sh;
+        } catch (Throwable ignored) {
+            return statusIconGradientShader(colors, dir, x0, y0, band, height);
+        }
+    }
+
     private static android.graphics.Shader statusIconGradientShader(int[] colors, int dir,
                                                                      float x0, float y0,
                                                                      float band, float height) {
@@ -12178,6 +12214,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             try { v.invalidate(); } catch (Throwable ignored) { }
         }
         STATUS_ICON_ORIG_TEXT_COLORS.clear();
+        SIC_SHADER_CACHE.clear();
         STATUS_ICON_GRAD_STOPS = null;
         if (STATUS_ICON_GRAD_BAND != null) {
             try { STATUS_ICON_GRAD_BAND.recycle(); } catch (Throwable ignored) {}
