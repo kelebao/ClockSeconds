@@ -616,14 +616,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     // 状态（显秒 / 通知栏开关 / 识别名）在第一次 setText 前加载好，
                     // 否则面板时钟的接管理由要等状态栏时钟先跑一次 configureClockView 才成立。
                     ensureStateLoaded(view);
+                    CharSequence sysArg = (param.args != null && param.args.length > 0
+                            && param.args[0] instanceof CharSequence)
+                            ? (CharSequence) param.args[0] : null;
+                    // vc740: 真正需要接管的文本必然像时钟；通知列表滚动时大量普通文本
+                    // 不必再跑日期/角色/候选分类。状态注册和状态加载仍在门槛之前。
+                    if (sysArg == null || !looksLikeClockText(sysArg)) {
+                        return;
+                    }
                     // 缓存系统原始文本（追加的秒继承系统时钟文字色），供 writeTime 在其后追加秒。
                     // 日期行防护（vc357）：小米/澎湃等 ROM 的「11月19日 星期四」日期 TextView 与状态栏
                     // 时钟同类（statusbar.views.MiuiClock），会被内置规则误判成时钟，进而被追加秒数
                     // 变成「周四:41」（用户反馈）。这里按「本次系统写入的文本」再做一次否决：
                     // 含 月/日/周/星期/年 且不是纯时间形态的，一律不当时钟。
-                    CharSequence sysArg = (param.args != null && param.args.length > 0
-                            && param.args[0] instanceof CharSequence)
-                            ? (CharSequence) param.args[0] : null;
                     final boolean dateLike = isDateLikeText(sysArg);
                     final boolean timeLike = looksLikeClockText(sysArg);
                     final boolean dateClock = isStatusBarDateClock(view, sysArg);
