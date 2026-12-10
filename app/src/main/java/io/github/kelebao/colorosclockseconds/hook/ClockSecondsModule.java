@@ -10494,6 +10494,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         String n = s.toLowerCase(java.util.Locale.ROOT);
         // 根容器 NotificationShadeWindowView 包含整个状态栏，不能因为它跳过所有系统图标。
         if (n.contains("notificationshade")) return false;
+        if (n.contains("notification_container_parent") || n.contains("notificationpanel")
+                || n.contains("notification_panel")) return false;
         return n.contains("notificationicon") || n.contains("notificationarea")
                 || n.contains("notificationcontainer") || n.contains("notificationrow")
                 || n.contains("notificationview") || n.contains("notificationbubble")

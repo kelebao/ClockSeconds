@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## [vc744] 1.7.64
+
+### 修复
+- 下拉通知栏顶部 quick_qs_status_icons 里的 NFC/HD 等系统图标处于 StatusIconContainer，但父链含通用 notification_container_parent / NotificationPanelView，被 isNotificationIcon() 误判为通知图标而未上色。
+- vc744 忽略这两个通用面板祖先；真正的 NotificationIconContainer / NotificationRow / NotificationContentView 通知图标仍保持排除。
+
+### 验证
+- PHK110 vc744 真机下拉通知栏截图：NFC `N` 图标已从白色恢复为绿色渐变，其他系统图标正常；通知内容未受影响。
+- 四包门禁/i18n/单测通过。
+
 ## [vc743] 1.7.63
 
 ### 性能
