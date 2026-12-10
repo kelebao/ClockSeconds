@@ -9933,6 +9933,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final int SIC_CLASS_SYSTEM_ROW_NO_COLOR = 2;
     private static final int SIC_CLASS_NOTIF = 3;
     private static final int SIC_CLASS_UNKNOWN = 4;
+    /** vc733: 已确认不参与状态图标绘制的 View（灵动岛、弹窗、闹钟），下帧直接查表返回。 */
+    private static final int SIC_CLASS_EXCLUDED = 5;
     private static final WeakHashMap<View, Integer> STATUS_ICON_DRAW_CLASS =
             new WeakHashMap<View, Integer>();
     private static final WeakHashMap<View, Bitmap[]> STATUS_ICON_SCRATCH =
@@ -10019,6 +10021,23 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     || v.getVisibility() != View.VISIBLE) {
                 return;
             }
+            // vc733: 面板模式变化时清缓存，再在宽高/坐标之前用类缓存快速返回。
+            // 已判定 excluded/notif/unknown 的 View 后续每帧只做一次 WeakHashMap 查表，
+            // 不再构造类名、资源名和父链字符串。
+            if (sStatusIconClassCachePanelMode != sStatusIconPanelMode) {
+                STATUS_ICON_DRAW_CLASS.clear();
+                sStatusIconClassCachePanelMode = sStatusIconPanelMode;
+            }
+            Integer fastCls = STATUS_ICON_DRAW_CLASS.get(v);
+            if (fastCls != null) {
+                int fc = fastCls.intValue();
+                if (fc == SIC_CLASS_NOTIF || fc == SIC_CLASS_UNKNOWN
+                        || fc == SIC_CLASS_EXCLUDED) {
+                    sStatusIconDrawClassFastHits++;
+                    if (fc == SIC_CLASS_NOTIF) clearStaleStatusIconTint(v, true);
+                    return;
+                }
+            }
             // vc732: 先做最便宜的宽高/屏幕位置过滤；灵动岛/弹窗/闹钟判断放在后面，
             // 避免每帧对每个 SystemUI View 都构造类名与父链字符串导致控制中心下拉卡顿。
             int w = v.getWidth(), h = v.getHeight();
@@ -10034,22 +10053,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             // vc728: 灵动岛/胶囊 App 图标绝不能走状态图标绘制接管。
             if (isDynamicIslandView(v)) {
+                STATUS_ICON_DRAW_CLASS.put(v, SIC_CLASS_EXCLUDED);
                 sStatusIconDrawCheapSkips++;
                 return;
             }
             // vc731: 通知抬头/弹窗（Heads-up）整棵视图树不接管。
             if (isHeadsUpNotificationView(v)) {
+                STATUS_ICON_DRAW_CLASS.put(v, SIC_CLASS_EXCLUDED);
                 sStatusIconDrawCheapSkips++;
                 return;
             }
             // vc730: 下拉通知面板/灵动岛/锁屏的闹钟文本一律不接管。
             if (v instanceof TextView && isAlarmUiView((TextView) v)) {
+                STATUS_ICON_DRAW_CLASS.put(v, SIC_CLASS_EXCLUDED);
                 sStatusIconDrawCheapSkips++;
                 return;
-            }
-            if (sStatusIconClassCachePanelMode != sStatusIconPanelMode) {
-                STATUS_ICON_DRAW_CLASS.clear();
-                sStatusIconClassCachePanelMode = sStatusIconPanelMode;
             }
             Integer cls = STATUS_ICON_DRAW_CLASS.get(v);
             Integer mappedColor = STATUS_ICON_DRAW_COLORS.get(v);
