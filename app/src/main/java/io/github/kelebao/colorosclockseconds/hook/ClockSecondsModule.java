@@ -736,7 +736,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     logClockDrawDiag(view);
                     // vc701: 无显秒时系统会整份替换纯文本，GradientTextSpan 可能暂时不在；
                     // 在绘制前直接给 paint 上同色标 shader，绘制后恢复，避免可见黑帧。
-                    if (!secondsOn() && sGradientOn && isStatusBarClock(view)
+                    // vc756: 无显秒补色兜底必须同时尊重数字颜色总开关；
+                    // 否则关色后系统重建纯文本，这里又按 sGradientOn 把 shader 画回去。
+                    if (!secondsOn() && sGradientOn && sHourColorOn && isStatusBarClock(view)
                             && isClockEnabled(view) && !isBatteryTextLike(view)) {
                         try {
                             CharSequence ct = view.getText();
