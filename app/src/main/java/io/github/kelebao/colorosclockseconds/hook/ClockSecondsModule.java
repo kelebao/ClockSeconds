@@ -10473,16 +10473,40 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      *  Reflecting the hooked method re-enters this hook; with BYPASS set the
      *  original body never runs and the offscreen bitmap stays empty, so the
      *  icon is silently skipped. Call the nearest superclass draw instead. */
+    /** vc746: 反射查找 Method 按类缓存，避免状态图标每帧重复 getDeclaredMethod。 */
+    private static final WeakHashMap<Class<?>, Boolean> CLASS_HAS_DRAW_METHOD =
+            new WeakHashMap<Class<?>, Boolean>();
+    private static final WeakHashMap<Class<?>, java.lang.reflect.Method> DRAW_METHOD_BY_CLASS =
+            new WeakHashMap<Class<?>, java.lang.reflect.Method>();
+
     private static java.lang.reflect.Method drawMethodForTint(View v,
                                                               java.lang.reflect.Method hooked) {
         try {
-            v.getClass().getDeclaredMethod("draw", android.graphics.Canvas.class);
-            for (Class<?> c = v.getClass().getSuperclass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                try { return c.getDeclaredMethod("draw", android.graphics.Canvas.class); }
-                catch (NoSuchMethodException ignored) { }
+            Class<?> clazz = v.getClass();
+            Boolean hasDraw = CLASS_HAS_DRAW_METHOD.get(clazz);
+            if (hasDraw == null) {
+                try {
+                    clazz.getDeclaredMethod("draw", android.graphics.Canvas.class);
+                    hasDraw = Boolean.TRUE;
+                } catch (NoSuchMethodException ignored) {
+                    hasDraw = Boolean.FALSE;
+                }
+                CLASS_HAS_DRAW_METHOD.put(clazz, hasDraw);
             }
-        } catch (NoSuchMethodException ignored) {
-            return hooked; // class does not override draw; hooked method is safe
+            if (!hasDraw.booleanValue()) {
+                return hooked; // class does not override draw; hooked method is safe
+            }
+            java.lang.reflect.Method cached = DRAW_METHOD_BY_CLASS.get(clazz);
+            if (cached != null) return cached;
+            for (Class<?> c = clazz.getSuperclass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                try {
+                    java.lang.reflect.Method found =
+                            c.getDeclaredMethod("draw", android.graphics.Canvas.class);
+                    DRAW_METHOD_BY_CLASS.put(clazz, found);
+                    return found;
+                } catch (NoSuchMethodException ignored) { }
+            }
+        } catch (Throwable ignored) {
         }
         return hooked;
     }
