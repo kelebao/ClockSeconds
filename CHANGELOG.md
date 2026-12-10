@@ -1,5 +1,16 @@
 # 更新日志（Changelog）
 
+## [vc730] 1.7.50
+
+### 修复
+- 根据小米 HyperOS 远程诊断，灵动岛/焦点通知闹钟是 `miuix.colorful.texteffect.TimerTextEffectView`：`focus_title`（07:54）、`focus_content`（闹钟再响）、`island_title`（07:54再响）。vc729 只排除了名字含 `island` 的 `island_title`，`focus_title` 仍会被当成时钟候选。
+- vc730 将 `TimerTextEffectView` / `focus_title` / `focus_content` / `island_title` 加入时钟候选、闹钟视图和灵动岛排除规则，避免小米灵动岛闹钟被加秒/上色。
+- `notificationAlarmCheck` 新增 `clockExcluded` / `alarmUiExcluded` / `clockCandidate`，远程诊断可直接确认该闹钟视图是否已被排除。
+
+### 验证
+- 四包门禁/i18n/单测通过，四包正式签名 2850e82a…；真机 vc730 诊断 `islandCheck.verdict=island-clean`（14 个核心灵动岛节点，touched=0、drawn=0），`notificationAlarmCheck` 新字段正常输出。
+- 现有 `23127PN0CC` vc726 诊断已确认三处闹钟：下拉面板 `focus_content=闹钟再响`、灵动岛 `island_title=07:54再响`/`focus_title=07:54`、锁屏 `Chronometer alarm_display=07:54`；vc730 规则全部覆盖。
+
 ## [vc729] 1.7.49
 
 ### 诊断

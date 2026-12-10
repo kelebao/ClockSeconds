@@ -3649,6 +3649,23 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    /** vc730: 只把真正的灵动岛/胶囊/焦点通知算进结论，普通状态栏图标不算。 */
+    private static boolean isCoreIslandView(View v) {
+        if (v == null) return false;
+        try {
+            String cls = v.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            String res = statusIconResName(v).toLowerCase(java.util.Locale.ROOT);
+            String parent = statusIconParentChain(v).toLowerCase(java.util.Locale.ROOT);
+            String s = cls + " " + res + " " + parent;
+            return s.contains("capsule") || s.contains("seeding")
+                    || s.contains("dynamic_icon") || s.contains("dynamiccontent")
+                    || s.contains("island") || s.contains("timertexteffect")
+                    || s.contains("focus_title") || s.contains("focus_content");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static void collectIslandViews(View v, String rootClass, org.json.JSONArray out,
             java.util.Set<View> seen, int depth) {
         if (v == null || depth > 20 || out.length() >= ISLAND_ITEM_MAX || !seen.add(v)) return;
@@ -3682,6 +3699,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 o.put("contentDesc", v.getContentDescription() == null ? ""
                         : String.valueOf(v.getContentDescription()));
                 o.put("islandCandidate", isIslandCandidateView(v));
+                o.put("coreIsland", isCoreIslandView(v));
                 o.put("notificationIcon", isNotificationIcon(v));
                 o.put("statusIconMember", STATUS_ICON_VIEWS.contains(v));
                 o.put("rowMember", STATUS_ICON_ROW_MEMBERS.contains(v));
@@ -3777,7 +3795,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             int islandN = 0, touchedN = 0, drawnN = 0, visibleN = 0;
             for (int i = 0; i < items.length(); i++) {
                 org.json.JSONObject io = items.optJSONObject(i);
-                if (io == null || !io.optBoolean("islandCandidate", false)) continue;
+                if (io == null || !io.optBoolean("coreIsland", io.optBoolean("islandCandidate", false))) continue;
                 islandN++;
                 if (io.optInt("w", 0) > 0 && io.optInt("h", 0) > 0) visibleN++;
                 if (io.optBoolean("statusIconMember", false) || io.optBoolean("tinted", false)) touchedN++;
@@ -3875,6 +3893,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     o.put("y", loc[1]);
                     o.put("timeLike", timeLike);
                     o.put("alarmLike", alarmLike);
+                    // vc730: 让远程诊断直接看出该闹钟视图是否已被模块排除，不再靠猜。
+                    o.put("clockExcluded", isClockNameExcluded(lres, lc));
+                    o.put("alarmUiExcluded", isAlarmUiView(tv));
+                    o.put("clockCandidate", sClockCandidatesContains(v));
                     try { o.put("insideShade", isInsideShade(v)); } catch (Throwable ignored) {}
                     try { o.put("insideKeyguard", isInsideKeyguard(v)); } catch (Throwable ignored) {}
                     o.put("parent", statusIconParentChain(v));
@@ -8365,7 +8387,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return s.contains("capsule") || s.contains("seeding")
                     || s.contains("dynamic_icon") || s.contains("dynamiccontent")
                     || s.contains("island") || s.contains("circleimagelottie")
-                    || s.contains("circleimageview");
+                    || s.contains("circleimageview")
+                    // vc730: 小米 HyperOS 灵动岛/焦点通知闹钟（07:54再响 / 闹钟再响 / 07:54:31）。
+                    // focus_title 是「07:54」，focus_content 是「闹钟再响」，island_title 是「07:54再响」，
+                    // 都在 TimerTextEffectView 里，既不是状态栏时钟，也不该被加秒或上色。
+                    || s.contains("timertexteffect") || s.contains("texteffect")
+                    || s.contains("focus_title") || s.contains("focus_content")
+                    // vc730: 锁屏闹钟/计时器也是 Chronometer，整棵闹钟视图不做状态图标接管。
+                    || s.contains("chronometer") || s.contains("alarm_display")
+                    || s.contains("alarm");
         } catch (Throwable ignored) {
             return false;
         }
@@ -8378,7 +8408,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         String cls = view.getClass().getName().toLowerCase(Locale.ROOT);
         return name.contains("ongoing_activity_chip_time") || name.contains("chip_time")
                 || name.contains("simplemarquee") || cls.contains("simplemarquee")
-                || cls.contains("chronometer");
+                || cls.contains("chronometer")
+                // vc730: 小米 HyperOS 灵动岛/焦点通知闹钟时间。
+                || name.contains("focus_title") || name.contains("focus_content")
+                || name.contains("island_title") || cls.contains("timertexteffect")
+                // vc730: 锁屏闹钟/计时器（Chronometer alarm_display）和其他 alarm 文本。
+                || name.contains("alarm") || cls.contains("alarm");
     }
 
     private static boolean isClockNameExcluded(String name, String className) {
@@ -8390,6 +8425,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 || name.contains("island") || className.contains("circleimagelottie")
                 || name.contains("ongoing_activity_chip_time") || name.contains("chip_time")
                 || className.contains("chronometer")
+                // vc730: 小米 HyperOS 灵动岛/焦点通知时间（focus_title / island_title），不是状态栏时钟。
+                || name.contains("focus_title") || name.contains("focus_content")
+                || name.contains("island_title") || className.contains("timertexteffect")
                 || name.contains("aod") || name.contains("date")
                 || name.contains("separator") || name.startsWith("no_carrier")
                 || name.contains("shade_") || name.contains("quick_setting")
@@ -9834,6 +9872,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             // vc728: 灵动岛/胶囊 App 图标绝不能走状态图标绘制接管。
             if (isDynamicIslandView(v)) {
+                sStatusIconDrawCheapSkips++;
+                return;
+            }
+            // vc730: 下拉通知面板/灵动岛/锁屏的闹钟文本一律不接管。
+            if (v instanceof TextView && isAlarmUiView((TextView) v)) {
                 sStatusIconDrawCheapSkips++;
                 return;
             }
@@ -11740,6 +11783,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 STATUS_ICON_SKIP_REASONS.put(v, "灵动岛/胶囊（不参与状态图标上色）");
                 continue;
             }
+            // vc730: 闹钟文本（通知面板/灵动岛/锁屏）不参与状态图标上色。
+            if (v instanceof TextView && isAlarmUiView((TextView) v)) {
+                STATUS_ICON_SKIP_REASONS.put(v, "闹钟/计时器文本（不上色）");
+                continue;
+            }
             boolean systemRowChild = isShadeSystemRowChild(v);
             if ((!systemRowChild && isNotificationIcon(v)) || isNonIconChrome(v)
                     || !isPlausibleStatusIconShape(v, sStatusIconPanelMode)) {
@@ -11828,6 +11876,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     private static boolean tintStatusIcon(View v, int color) {
         if (isDynamicIslandView(v)) return false;
+        if (v instanceof TextView && isAlarmUiView((TextView) v)) return false;
         if (v instanceof TextView) {
             TextView tv = (TextView) v;
             if (!STATUS_ICON_ORIG_TEXT_COLORS.containsKey(v)) {
