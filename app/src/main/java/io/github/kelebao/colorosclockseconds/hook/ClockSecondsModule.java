@@ -10519,8 +10519,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return false;
     }
 
+    private static final WeakHashMap<View, Boolean> NOTIFICATION_ICON_CACHE =
+            new WeakHashMap<View, Boolean>();
+
     private static boolean isNotificationIcon(View v) {
         if (v == null) return false;
+        Boolean cached = NOTIFICATION_ICON_CACHE.get(v);
+        if (cached != null) return cached.booleanValue();
+        boolean result = computeNotificationIcon(v);
+        NOTIFICATION_ICON_CACHE.put(v, Boolean.valueOf(result));
+        return result;
+    }
+
+    private static boolean computeNotificationIcon(View v) {
         boolean statusBarIconView = false;
         for (Class<?> c = v.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             String n = c.getName();
@@ -12238,6 +12249,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         STATUS_ICON_ORIG_TEXT_COLORS.clear();
         BATTERY_ICON_CACHE.clear();
+        NOTIFICATION_ICON_CACHE.clear();
         SIC_SHADER_CACHE.clear();
         STATUS_ICON_GRAD_STOPS = null;
         if (STATUS_ICON_GRAD_BAND != null) {

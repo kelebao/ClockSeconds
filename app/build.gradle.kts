@@ -27,8 +27,8 @@ android {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 742
-        versionName = "1.7.62"
+        versionCode = 743
+        versionName = "1.7.63"
     }
 
     signingConfigs {
