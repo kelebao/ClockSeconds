@@ -10065,7 +10065,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // vc737: 只对同一个 draw 方法做同帧去重；电池 StatBatteryMeterView
             // 真正绘制在 dispatchDraw，绝不能被全局 View.draw 的时间戳误伤。
             String drawMethodName = param.method == null ? "" : param.method.getName();
-            if (!"dispatchDraw".equals(drawMethodName)) {
+            // vc738: 电池视图依赖多次回调中的最后一次着笔，完全不做同帧去重。
+            if (!isBatteryIcon(v) && !"dispatchDraw".equals(drawMethodName)) {
                 long drawNow = android.os.SystemClock.uptimeMillis();
                 Long drawLast = SIC_DRAW_LAST_AT.get(v);
                 if (drawLast != null && drawNow - drawLast.longValue() <= 2L) {
