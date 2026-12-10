@@ -10062,15 +10062,18 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     || v.getVisibility() != View.VISIBLE) {
                 return;
             }
-            // vc736: 全局 View.draw 与类 draw/dispatchDraw 可能同帧回调同一 View，
-            // 2ms 内视为同一次绘制，直接跳过第二次，避免重复离屏渲染和取色。
-            long drawNow = android.os.SystemClock.uptimeMillis();
-            Long drawLast = SIC_DRAW_LAST_AT.get(v);
-            if (drawLast != null && drawNow - drawLast.longValue() <= 2L) {
-                sStatusIconDrawClassFastHits++;
-                return;
+            // vc737: 只对同一个 draw 方法做同帧去重；电池 StatBatteryMeterView
+            // 真正绘制在 dispatchDraw，绝不能被全局 View.draw 的时间戳误伤。
+            String drawMethodName = param.method == null ? "" : param.method.getName();
+            if (!"dispatchDraw".equals(drawMethodName)) {
+                long drawNow = android.os.SystemClock.uptimeMillis();
+                Long drawLast = SIC_DRAW_LAST_AT.get(v);
+                if (drawLast != null && drawNow - drawLast.longValue() <= 2L) {
+                    sStatusIconDrawClassFastHits++;
+                    return;
+                }
+                SIC_DRAW_LAST_AT.put(v, Long.valueOf(drawNow));
             }
-            SIC_DRAW_LAST_AT.put(v, Long.valueOf(drawNow));
             // vc733: 面板模式变化时清缓存，再在宽高/坐标之前用类缓存快速返回。
             // 已判定 excluded/notif/unknown 的 View 后续每帧只做一次 WeakHashMap 查表，
             // 不再构造类名、资源名和父链字符串。

@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc737] 1.7.57
+
+### 修复
+- 修复 vc736 电池图标不上色：vc736 的 2ms 同帧重复 draw 保护把电池 `StatBatteryMeterView` 的 `dispatchDraw` 也拦掉了；电池真实绘制在 `dispatchDraw`，而全局 `View.draw` 先占用了同帧时间戳。
+- vc737 只对同名 `draw` 方法做同帧去重，`dispatchDraw` 永不拦截，恢复电池图标上色；其他重复回调保护保留。
+
+### 验证
+- 四包门禁/i18n/单测通过；真机电池截图待设备重连复验（当前 adb 无设备）。
+
 ## [vc736] 1.7.56
 
 ### 性能
