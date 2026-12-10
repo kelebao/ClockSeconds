@@ -8480,10 +8480,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    /** vc732: 这两类判断在每帧 draw 里按 View 身份缓存，避免反复 construct 类名/父链字符串。 */
+    private static final Map<View, Boolean> SIC_ISLAND_VIEW_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    private static final Map<View, Boolean> SIC_HEADSUP_VIEW_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+
     /** 资源名/类名是否落在「状态栏时钟」排除名单（锁屏/AOD/日期/分隔符/下拉面板无关控件）。 */
     /** vc731: 通知抬头/弹窗（Heads-up）整棵视图树不参与状态图标上色与绘制接管。 */
     private static boolean isHeadsUpNotificationView(View v) {
         if (v == null) return false;
+        Boolean cached = SIC_HEADSUP_VIEW_CACHE.get(v);
+        if (cached != null) return cached.booleanValue();
+        boolean result = false;
         try {
             String cls = v.getClass().getName().toLowerCase(java.util.Locale.ROOT);
             String res = statusIconResName(v).toLowerCase(java.util.Locale.ROOT);
@@ -8494,25 +8503,34 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (s.contains("headsupnotification") || s.contains("headsupwindow")
                     || s.contains("heads_up_notification")
                     || s.contains("notificationcontent") || s.contains("notificationrow")
-                    || s.contains("notificationheader") || s.contains("notificationtopline")) return true;
-            View root = v.getRootView();
-            String rc = root == null ? "" : root.getClass().getName().toLowerCase(java.util.Locale.ROOT);
-            return rc.contains("headsupnotification") || rc.contains("headsupwindow")
-                    || rc.contains("heads_up_notification");
+                    || s.contains("notificationheader") || s.contains("notificationtopline")) {
+                result = true;
+            } else {
+                View root = v.getRootView();
+                String rc = root == null ? "" : root.getClass().getName()
+                        .toLowerCase(java.util.Locale.ROOT);
+                result = rc.contains("headsupnotification") || rc.contains("headsupwindow")
+                        || rc.contains("heads_up_notification");
+            }
         } catch (Throwable ignored) {
-            return false;
+            result = false;
         }
+        SIC_HEADSUP_VIEW_CACHE.put(v, Boolean.valueOf(result));
+        return result;
     }
 
     /** vc728: 灵动岛/胶囊/胶囊 App 图标整棵视图树不参与状态图标上色与绘制接管。 */
     private static boolean isDynamicIslandView(View v) {
         if (v == null) return false;
+        Boolean cached = SIC_ISLAND_VIEW_CACHE.get(v);
+        if (cached != null) return cached.booleanValue();
+        boolean result = false;
         try {
             String cls = v.getClass().getName().toLowerCase(java.util.Locale.ROOT);
             String res = statusIconResName(v).toLowerCase(java.util.Locale.ROOT);
             String parent = statusIconParentChain(v).toLowerCase(java.util.Locale.ROOT);
             String s = cls + " " + res + " " + parent;
-            return s.contains("capsule") || s.contains("seeding")
+            result = s.contains("capsule") || s.contains("seeding")
                     || s.contains("dynamic_icon") || s.contains("dynamiccontent")
                     || s.contains("island") || s.contains("circleimagelottie")
                     || s.contains("circleimageview")
@@ -8525,8 +8543,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     || s.contains("chronometer") || s.contains("alarm_display")
                     || s.contains("alarm");
         } catch (Throwable ignored) {
-            return false;
+            result = false;
         }
+        SIC_ISLAND_VIEW_CACHE.put(v, Boolean.valueOf(result));
+        return result;
     }
 
     /** vc724: 闹钟/计时器 chip 与 SimpleMarqueeView 不是可接管的时钟。 */
@@ -9999,6 +10019,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     || v.getVisibility() != View.VISIBLE) {
                 return;
             }
+            // vc732: 先做最便宜的宽高/屏幕位置过滤；灵动岛/弹窗/闹钟判断放在后面，
+            // 避免每帧对每个 SystemUI View 都构造类名与父链字符串导致控制中心下拉卡顿。
+            int w = v.getWidth(), h = v.getHeight();
+            if (w < 8 || h < 8 || w > 180 || h > 120) {
+                sStatusIconDrawCheapSkips++;
+                return;
+            }
+            int[] loc = new int[2];
+            v.getLocationOnScreen(loc);
+            if (loc[1] < -8 || loc[1] > 300) {
+                sStatusIconDrawCheapSkips++;
+                return;
+            }
             // vc728: 灵动岛/胶囊 App 图标绝不能走状态图标绘制接管。
             if (isDynamicIslandView(v)) {
                 sStatusIconDrawCheapSkips++;
@@ -10011,18 +10044,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             // vc730: 下拉通知面板/灵动岛/锁屏的闹钟文本一律不接管。
             if (v instanceof TextView && isAlarmUiView((TextView) v)) {
-                sStatusIconDrawCheapSkips++;
-                return;
-            }
-            // vc466: most shade views never reach any parent-chain or resource-name work.
-            int w = v.getWidth(), h = v.getHeight();
-            if (w < 8 || h < 8 || w > 180 || h > 120) {
-                sStatusIconDrawCheapSkips++;
-                return;
-            }
-            int[] loc = new int[2];
-            v.getLocationOnScreen(loc);
-            if (loc[1] < -8 || loc[1] > 300) {
                 sStatusIconDrawCheapSkips++;
                 return;
             }

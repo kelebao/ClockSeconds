@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc732] 1.7.52
+
+### 修复性能
+- vc730/vc731 把 `isDynamicIslandView()` / `isHeadsUpNotificationView()` 放在 `handleStatusIconDraw` 最前面，每次 `View.draw` 都构造类名、资源名和父链字符串；QS/控制中心下拉动画每帧几十个 View 都要执行，导致明显变慢。
+- vc732 把这两类判断移到宽高/屏幕坐标的便宜过滤之后，并用 View 身份缓存（WeakHashMap）避免重复计算；视觉、排除范围、闹钟/灵动岛行为不变。
+
+### 验证
+- 四包门禁/i18n/单测通过；设备在安装阶段掉线，真机 QS 手感复测待设备重连后补。
+
 ## [vc731] 1.7.51
 
 ### 修复
