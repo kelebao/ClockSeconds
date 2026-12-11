@@ -63,7 +63,11 @@ final class StackedDateSpan extends ReplacementSpan {
         float timeSize = Math.max(1f, paint.getTextSize());
         float shift = 0.36f * timeSize - 0.27f * size;
         float gap = size * 1.05f;
-        canvas.drawText(year, x, y - shift - gap / 2f, p);
-        canvas.drawText(monthDay, x, y - shift + gap / 2f, p);
+        // vc771: 年份与月/日在各自行内水平居中；占位宽度仍按最长行动态计算，不写死两格。
+        float maxW = Math.max(p.measureText(year), p.measureText(monthDay));
+        float yearW = p.measureText(year);
+        float monthDayW = p.measureText(monthDay);
+        canvas.drawText(year, x + (maxW - yearW) / 2f, y - shift - gap / 2f, p);
+        canvas.drawText(monthDay, x + (maxW - monthDayW) / 2f, y - shift + gap / 2f, p);
     }
 }
