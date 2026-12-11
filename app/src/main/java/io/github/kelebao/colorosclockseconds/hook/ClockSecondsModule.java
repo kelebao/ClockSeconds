@@ -427,8 +427,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             new java.util.IdentityHashMap<View, String>();
     private static final java.util.ArrayList<View> sStatusIconLastMembers =
             new java.util.ArrayList<View>();
-    /** vc760: 方向切换那一拍不做显式失效，交给系统旋转重绘。 */
-    private static int sStatusIconGateOrientation = -1;
     /** vc476: 颜色/预设类广播到达后置位，强制下一轮采集即使签名未变也重绘整行（静态电池 View 不会自己 invalidate）。 */
     private static volatile boolean sStatusIconForceRepaint;
     /** vc702: hue-mismatch 的整根 requestLayout 最多 1.5 秒一次，避免每轮 force。 */
@@ -11638,17 +11636,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (prevGeom == null || !prevGeom.equals(nowGeom)) geometryChanged.add(cv);
         }
         boolean changed = !geometryChanged.isEmpty();
-        int gateOrientation = ctx.getResources().getConfiguration().orientation;
-        boolean orientationChanged = sStatusIconGateOrientation != gateOrientation;
-        sStatusIconGateOrientation = gateOrientation;
-        boolean forceRequested = sStatusIconForceRepaint;
-        boolean force = forceRequested;
+        boolean force = sStatusIconForceRepaint;
         sStatusIconForceRepaint = false;
         // G20: a hue-class mismatch means the composed on-canvas colour disagrees with
         // the current mapping (panel tile hijack during the shade animation).  Only the
         // force path (recursive invalidate + root requestLayout) actually repaints the
         // static battery, so promote it just like a preset-colour broadcast.
-        if (hueMismatch && !orientationChanged) {
+        if (hueMismatch) {
             long hueNow = android.os.SystemClock.uptimeMillis();
             long hueGap = hueNow - sLastHueForceAt;
             if (hueGap >= 1500L) {
@@ -11667,18 +11661,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         sStatusIconLastMembers.addAll(icons);
         if (BuildConfig.ENABLE_DIAGNOSTICS) {
             XposedBridge.log(LOG_PREFIX + "SIC-GATE changedViews=" + geometryChanged.size()
-                    + " force=" + force + " orientChanged=" + orientationChanged
-                    + " panel=" + sStatusIconPanelMode + " icons=" + icons.size());
+                    + " force=" + force + " panel=" + sStatusIconPanelMode
+                    + " icons=" + icons.size());
         }
         if (BuildConfig.ENABLE_DIAGNOSTICS && (changed || force || sStatusIconPanelMode)) {
             XposedBridge.log(LOG_PREFIX + statusIconRowDebug(icons));
         }
         // G22: remember what this pass considered the row, for the next toggle repaint.
         sStatusIconPaintedMembers = new ArrayList<View>(icons);
-        // vc760: on the frame where orientation changes, the system already performs the
-        // rotation redraw. Skip our explicit invalidations unless a real colour broadcast
-        // requested force, otherwise the whole row visibly flashes.
-        if (orientationChanged && !forceRequested) return;
         if (!changed && !force) return;
         if (!force) {
             // vc760: only invalidate icons whose own identity/geometry changed.

@@ -18,9 +18,8 @@
 
 ### 验证
 - 四包门禁 760/1.7.80 同签名 2850e82a…、i18n、单测通过，dist/vc760 四包归档。
-- PHK110 静置 20 秒：57 次 SIC-GATE 中 changedViews>2 为 0；network_speed 出现 changedViews=2（自身+临时容器），消失=0。
-- PHK110 真实横转竖（wm fixed-to-user-rotation）：旋转帧 changedViews=0 force=false orientChanged=true，不再整行/递归 invalidate；随后稳定 changedViews=0。
-- 抓帧 .tmp-vc760-orient-suppress/frames-sheet.png 未见旧版图标颜色跳变。
+- PHK110 静置 20 秒：57 次 SIC-GATE 中 changedViews>2 为 0；network_speed 出现 changedViews=2（自身+临时容器），消失=0，不再整行 invalidate。
+- 自动化横屏切换受设备限制未成功；需用户实机横转竖复验视觉闪色。
 
 ## [vc757] 1.7.77
 
