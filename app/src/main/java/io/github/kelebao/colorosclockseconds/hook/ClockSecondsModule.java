@@ -588,35 +588,101 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    private static void adjustClockMeasuredWidth(View view) {
+        try {
+            if (!(view instanceof TextView)) return;
+            TextView tv = (TextView) view;
+            int extra = stackedDateExtraWidth(tv);
+            if (extra <= 0) return;
+            int w = tv.getMeasuredWidth() + extra;
+            int h = tv.getMeasuredHeight();
+            if (w > tv.getMeasuredWidth() && h > 0) {
+                invokeSetMeasuredDimension(tv, w, h);
+            }
+        } catch (Throwable ignored) {
+            // Never let width bridging break the clock.
+        }
+    }
+
+    private static final String[] CLOCK_MEASURE_CANDIDATES = new String[]{
+            "com.oplus.systemui.statusbar.widget.StatClock",
+            "com.android.systemui.statusbar.views.MiuiClock",
+            "com.android.systemui.statusbar.policy.Clock"
+    };
+    private static final java.util.Set<String> sClockMeasureDeclared =
+            new java.util.HashSet<>();
+    private static final java.util.Set<String> sClockMeasureInherited =
+            new java.util.HashSet<>();
+
     private static void installStatClockMeasureHook(ClassLoader cl) {
         try {
-            Class<?> statClock = Class.forName(
-                    "com.oplus.systemui.statusbar.widget.StatClock", false, cl);
-            if (statClock == null) return;
-            XposedBridge.hookAllMethods(statClock, "onMeasure", new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    try {
-                        if (!(param.thisObject instanceof TextView)) return;
-                        TextView view = (TextView) param.thisObject;
-                        int extra = stackedDateExtraWidth(view);
-                        if (extra <= 0) return;
-                        int w = view.getMeasuredWidth() + extra;
-                        int h = view.getMeasuredHeight();
-                        if (w > view.getMeasuredWidth() && h > 0) {
-                            invokeSetMeasuredDimension(view, w, h);
+            for (String className : CLOCK_MEASURE_CANDIDATES) {
+                Class<?> candidate;
+                try {
+                    candidate = Class.forName(className, false, cl);
+                } catch (Throwable missing) {
+                    if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                        XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-MEASURE skip missing " + className);
+                    }
+                    continue;
+                }
+                boolean declared = false;
+                try {
+                    for (java.lang.reflect.Method m : candidate.getDeclaredMethods()) {
+                        Class<?>[] ps = m.getParameterTypes();
+                        if ("onMeasure".equals(m.getName()) && ps.length == 2
+                                && ps[0] == int.class && ps[1] == int.class) {
+                            declared = true;
+                            break;
                         }
-                    } catch (Throwable ignored) {
-                        // Never let width bridging break the clock.
+                    }
+                } catch (Throwable ignored) {
+                    // Treat inaccessible/odd class as inherited fallback candidate.
+                }
+                if (declared) {
+                    sClockMeasureDeclared.add(className);
+                    XposedBridge.hookAllMethods(candidate, "onMeasure", new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            // Exact class, or a subclass known to inherit this method.
+                            if (param.thisObject != null) {
+                                String actual = param.thisObject.getClass().getName();
+                                if (className.equals(actual) || sClockMeasureInherited.contains(actual)) {
+                                    adjustClockMeasuredWidth((View) param.thisObject);
+                                }
+                            }
+                        }
+                    });
+                    if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                        XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-MEASURE hook installed " + className);
+                    }
+                } else {
+                    sClockMeasureInherited.add(className);
+                    if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                        XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-MEASURE inherited " + className);
                     }
                 }
-            });
-            if (BuildConfig.ENABLE_DIAGNOSTICS) {
-                XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-MEASURE hook installed");
+            }
+            if (!sClockMeasureInherited.isEmpty()) {
+                // Some ROM clocks inherit TextView.onMeasure without overriding it.
+                XposedBridge.hookAllMethods(TextView.class, "onMeasure", new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        try {
+                            if (param.thisObject instanceof TextView
+                                    && sClockMeasureInherited.contains(
+                                            param.thisObject.getClass().getName())) {
+                                adjustClockMeasuredWidth((View) param.thisObject);
+                            }
+                        } catch (Throwable ignored) {
+                            // Never let width bridging break the clock.
+                        }
+                    }
+                });
             }
         } catch (Throwable t) {
             if (BuildConfig.ENABLE_DIAGNOSTICS) {
-                XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-MEASURE hook skipped: " + t);
+                XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-MEASURE setup skipped: " + t);
             }
         }
     }

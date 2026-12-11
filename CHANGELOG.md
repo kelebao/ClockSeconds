@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## [vc774] 1.7.86
+
+### 实验
+- vc773 的测宽桥扩展为候选类识别：`com.oplus.systemui.statusbar.widget.StatClock`、`com.android.systemui.statusbar.views.MiuiClock`、`com.android.systemui.statusbar.policy.Clock`。
+- 每个候选类先 `Class.forName`，找到 `onMeasure(II)` 或继承 `TextView.onMeasure` 才 hook；找不到/反射异常自动跳过，其它机型默认不动。
+
+### 验证
+- 四包门禁 774/1.7.86 全绿，i18n 与单测通过；dist/vc774 四包归档，modern 诊断版已装机。
+- ColorOS 真机 WRITE-CHECK：日期模式下时钟宽度由旧 264 提升到 316，时间秒位完整，证明 StatClock 测宽桥生效；其它候选类缺失时按保护逻辑跳过。
+
 ## [vc773] 1.7.85
 
 ### 实验
