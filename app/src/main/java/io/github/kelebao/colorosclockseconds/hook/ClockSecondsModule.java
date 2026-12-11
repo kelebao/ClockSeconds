@@ -422,6 +422,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             java.util.Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
     private static int sStatusIconInitAttempts;
     private static volatile String sStatusIconLastSignature;
+    /** vc762: 旋转 settle 期抑制时钟 setText 重写，避免旋转时 WRITE 爆发造成闪色。 */
+    private static int sClockWriteOrientation = -1;
+    private static volatile long sClockWriteSuppressUntil = 0L;
+    private static volatile long sLastClockRotateSuppressLogAt = 0L;
     /** vc476: 颜色/预设类广播到达后置位，强制下一轮采集即使签名未变也重绘整行（静态电池 View 不会自己 invalidate）。 */
     private static volatile boolean sStatusIconForceRepaint;
     /** vc702: hue-mismatch 的整根 requestLayout 最多 1.5 秒一次，避免每轮 force。 */
@@ -738,7 +742,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     // 在绘制前直接给 paint 上同色标 shader，绘制后恢复，避免可见黑帧。
                     // vc756: 无显秒补色兜底必须同时尊重数字颜色总开关；
                     // 否则关色后系统重建纯文本，这里又按 sGradientOn 把 shader 画回去。
-                    if (!secondsOn() && sGradientOn && sHourColorOn && isStatusBarClock(view)
+                    if ((!secondsOn() || isClockRotationWriteSuppressed(view))
+                            && sGradientOn && sHourColorOn && isStatusBarClock(view)
                             && isClockEnabled(view) && !isBatteryTextLike(view)) {
                         try {
                             CharSequence ct = view.getText();
@@ -5653,6 +5658,28 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    /** vc762: 方向切换后短暂跳过时钟文本重写，交给 onDraw shader 维持颜色。 */
+    private static boolean isClockRotationWriteSuppressed(TextView view) {
+        if (view == null || !secondsOn()) return false;
+        try {
+            int orientation = view.getResources().getConfiguration().orientation;
+            long now = android.os.SystemClock.uptimeMillis();
+            if (sClockWriteOrientation != orientation) {
+                sClockWriteOrientation = orientation;
+                sClockWriteSuppressUntil = now + 500L;
+            }
+            if (now < sClockWriteSuppressUntil) {
+                if (BuildConfig.ENABLE_DIAGNOSTICS
+                        && now - sLastClockRotateSuppressLogAt > 500L) {
+                    sLastClockRotateSuppressLogAt = now;
+                    XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-ROT-SUPPRESS orient=" + orientation);
+                }
+                return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
     /** 用「系统原文本 + :ss」覆写时钟（追加的秒继承系统时钟文字色，自动跟随 12/24 制）。 */
     private static void writeTime(TextView view) {
         writeTime(view, false);
@@ -5663,6 +5690,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      *        即使视图尚未达到 live（alpha<51、尚未完全 laidOut）。只对 shade 角色放开。
      */
     private static void writeTime(TextView view, boolean allowShadeTransition) {
+        if (isClockRotationWriteSuppressed(view)) return;
         // 面板/大钟在展开收起动画里会被缩放，动画期间每次 setText 都会让动画重新测量 → 视觉抖动。
         // 检测到尺寸正在剧烈变化就跳过这一帧写入（动画结束尺寸稳定后自然恢复）。
         // vc383：QS ticker 的过渡写入不受该限制，否则下拉全程都不走秒。
