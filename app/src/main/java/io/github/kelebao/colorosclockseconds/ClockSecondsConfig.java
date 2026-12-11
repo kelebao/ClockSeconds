@@ -72,6 +72,10 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     public static final String HOUR_COLOR_ENABLED_KEY =
             "coloros_clock_seconds_hour_color_enabled";
 
+    /** 长按状态栏时间显示悬浮窗时间（1 = 启用，默认启用）。 */
+    public static final String FLOAT_PREVIEW_ENABLED_KEY =
+            "coloros_clock_seconds_float_preview_enabled";
+
     /** 时钟数字字形模式：0=默认 tnum，1=tnum 且关闭斜杠零，2=关闭 tnum 恢复比例数字。 */
     public static final String FONT_FEATURE_MODE_KEY =
             "coloros_clock_seconds_font_feature_mode";
@@ -152,6 +156,9 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
             "io.github.kelebao.colorosclockseconds.action.SET_GESTURE";
     public static final String ACTION_SET_HOUR_COLOR_ENABLED =
             "io.github.kelebao.colorosclockseconds.action.SET_HOUR_COLOR_ENABLED";
+    /** 设置页 → SystemUI：开关长按悬浮窗时间。 */
+    public static final String ACTION_SET_FLOAT_PREVIEW_ENABLED =
+            "io.github.kelebao.colorosclockseconds.action.SET_FLOAT_PREVIEW_ENABLED";
     /** 设置页 → SystemUI：切换数字字形模式（见 FONT_FEATURE_MODE_*）。 */
     public static final String ACTION_SET_FONT_FEATURE_MODE =
             "io.github.kelebao.colorosclockseconds.action.SET_FONT_FEATURE_MODE";
@@ -454,6 +461,16 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     /** 写入小时颜色开关。 */
     public static void setHourColorEnabled(ContentResolver resolver, boolean enabled) {
         Settings.Secure.putInt(resolver, HOUR_COLOR_ENABLED_KEY, enabled ? 1 : 0);
+    }
+
+    /** 长按状态栏时间是否允许弹出悬浮窗，默认开启。 */
+    public static boolean isFloatPreviewEnabled(ContentResolver resolver) {
+        return Settings.Secure.getInt(resolver, FLOAT_PREVIEW_ENABLED_KEY, 1) == 1;
+    }
+
+    /** 写入长按悬浮窗开关。 */
+    public static void setFloatPreviewEnabled(ContentResolver resolver, boolean enabled) {
+        Settings.Secure.putInt(resolver, FLOAT_PREVIEW_ENABLED_KEY, enabled ? 1 : 0);
     }
 
     /** 读取数字字形模式，越界值归一为默认 tnum。 */

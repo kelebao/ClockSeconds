@@ -4465,7 +4465,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     final Runnable task = () -> {
                         if (sPendingTap) {
                             sPendingTap = false;
-                            showFloatPreview(sClockView);
+                            // vc769: 长按悬浮窗总开关，默认开启；关闭后长按不弹窗。
+                            if (sClockView != null && ClockSecondsConfig.isFloatPreviewEnabled(
+                                    sClockView.getContext().getContentResolver())) {
+                                showFloatPreview(sClockView);
+                            }
                         }
                     };
                     sLongPressTask = task;
@@ -9064,6 +9068,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 IntentFilter filter = new IntentFilter();
                 filter.addAction(ClockSecondsConfig.ACTION_SET_HOUR_COLOR);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_HOUR_COLOR_ENABLED);
+                filter.addAction(ClockSecondsConfig.ACTION_SET_FLOAT_PREVIEW_ENABLED);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_FONT_FEATURE_MODE);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_DIGIT_COLOR);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_ADAPTIVE_COLOR);
@@ -9393,6 +9398,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                     GRADIENT_UNRELIABLE.clear();
                                 }
                                 refreshClockNow();
+                            } else if (ClockSecondsConfig.ACTION_SET_FLOAT_PREVIEW_ENABLED.equals(action)) {
+                                boolean floatEnabled = intent.getIntExtra(
+                                        ClockSecondsConfig.EXTRA_ENABLED, 1) == 1;
+                                ClockSecondsConfig.setFloatPreviewEnabled(cr, floatEnabled);
+                                if (!floatEnabled) dismissFloatPreview();
                             } else if (ClockSecondsConfig.ACTION_SET_FONT_FEATURE_MODE.equals(action)) {
                                 int mode = intent.getIntExtra(
                                         ClockSecondsConfig.EXTRA_FONT_FEATURE_MODE,

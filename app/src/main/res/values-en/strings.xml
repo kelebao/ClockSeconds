@@ -265,4 +265,6 @@ Source code of this module: MIT © kelebao</string>
     <string name="settings_font_feature_default">Default</string>
     <string name="settings_font_feature_zero_off">No slashed zero</string>
     <string name="settings_font_feature_proportional">Proportional</string>
+    <string name="settings_float_preview_title">Long-press floating time</string>
+    <string name="settings_float_preview_desc">Long-press the status bar time to show a floating live network clock; turn off to disable it.</string>
 </resources>

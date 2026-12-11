@@ -266,4 +266,6 @@
     <string name="settings_font_feature_default">默认</string>
     <string name="settings_font_feature_zero_off">去斜杠零</string>
     <string name="settings_font_feature_proportional">比例数字</string>
+    <string name="settings_float_preview_title">长按显示悬浮时间</string>
+    <string name="settings_float_preview_desc">长按状态栏时间弹出悬浮窗显示实时网络时间；关闭后长按不再弹出。</string>
 </resources>

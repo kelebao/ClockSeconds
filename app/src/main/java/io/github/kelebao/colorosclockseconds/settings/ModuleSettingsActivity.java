@@ -2096,6 +2096,8 @@ public final class ModuleSettingsActivity extends Activity {
         card.addView(dashedDivider());
         buildClockBoldSection(card);
         card.addView(dashedDivider());
+        buildFloatPreviewSection(card);
+        card.addView(dashedDivider());
         buildFontFeatureSection(card);
         card.addView(dashedDivider());
         card.addView(buildModuleIconRow());
@@ -2345,6 +2347,53 @@ public final class ModuleSettingsActivity extends Activity {
         applyConfig(ClockSecondsConfig.CLOCK_BOLD_KEY, on ? 1 : 0, intent, ok -> {
             if (!ok) {
                 toastWriteFailed();
+            }
+        });
+    }
+
+    /** vc769：长按状态栏时间是否弹出悬浮时间，默认开启。 */
+    private void buildFloatPreviewSection(LinearLayout card) {
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.settings_float_preview_title);
+        title.setTextSize(15f);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setTextColor(text());
+        titleRow.addView(title);
+
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+        titleRow.addView(spacer);
+
+        Switch sw = new Switch(this);
+        sw.setChecked(ClockSecondsConfig.isFloatPreviewEnabled(getContentResolver()));
+        styleSwitch(sw);
+        sw.setOnCheckedChangeListener((button, checked) -> applyFloatPreviewConfig(checked, sw));
+        titleRow.addView(sw);
+        card.addView(titleRow);
+
+        TextView desc = new TextView(this);
+        desc.setText(R.string.settings_float_preview_desc);
+        desc.setTextSize(11f);
+        desc.setTextColor(text2());
+        desc.setPadding(0, dp(6), 0, 0);
+        card.addView(desc);
+
+        titleRow.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+        desc.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+    }
+
+    /** 写入长按悬浮窗开关（SystemUI 持 WRITE_SECURE_SETTINGS 代写）。 */
+    private void applyFloatPreviewConfig(boolean on, Switch sw) {
+        Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_FLOAT_PREVIEW_ENABLED)
+                .putExtra(ClockSecondsConfig.EXTRA_ENABLED, on ? 1 : 0);
+        applyConfig(ClockSecondsConfig.FLOAT_PREVIEW_ENABLED_KEY, on ? 1 : 0, intent, ok -> {
+            if (!ok) {
+                toastWriteFailed();
+                if (sw != null) sw.setChecked(!on);
             }
         });
     }
