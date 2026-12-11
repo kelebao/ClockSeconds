@@ -141,7 +141,8 @@ public class PressTiltEffect {
         }
         // vc603: 自定义文字的「时间前面 / 时间后面」输入框点击/聚焦时也不该带动整张卡片倾斜。
         if (v instanceof android.widget.Switch || v instanceof android.widget.SeekBar
-                || v instanceof android.widget.EditText) {
+                || v instanceof android.widget.EditText
+                || v instanceof android.widget.RadioButton) {
             v.getGlobalVisibleRect(mRect);
             if (mRect.contains((int) rx, (int) ry)) {
                 return true;

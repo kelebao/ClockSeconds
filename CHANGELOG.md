@@ -1,5 +1,17 @@
 # 更新日志（Changelog）
 
+## [vc767] 1.7.79
+
+### 修复
+- 数字字形三态选项自带 RadioButton 按压反馈，vc767 将其加入 PressTiltEffect 的自有反馈控件过滤，点击选项不再带动整张卡片倾斜/缩放。
+
+### 诊断
+- 用户在“不显秒时关数字颜色 → 开前后缀 → 开显秒 → 关前后缀 → 开数字颜色”后看到冒号不上色。代码路径确认：关色期间 `applyDigitColors` 不挂任何 span，`noteGradientResult` 会把该时钟计入缺失；连续 5 次后视图进入 `GRADIENT_UNRELIABLE`，之后改走 `applyGradientAsForeground`，该路径按设计跳过非数字位（冒号）只加 `ColonLiftSpan`，所以冒号没有颜色。本轮只诊断，未改上色逻辑。
+
+### 验证
+- 四包门禁 767/1.7.79 全绿，i18n 与单测通过；dist/vc767 四包归档，api102 test 包已装机并重启 SystemUI。
+- RadioButton 已加入 PressTiltEffect 自有反馈控件过滤，数字字形三态点击不再触发整卡按压倾斜。
+
 ## [vc766] 1.7.78
 
 ### 修复
