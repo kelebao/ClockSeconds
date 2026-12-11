@@ -340,6 +340,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final int[] sRowSampleRight = new int[SIC_ROW_SAMPLE_MAX];
     private static int sRowSampleCount = 0;
     private static int sStatusIconOrientation = -1;
+    /** vc758: 方向切换后短暂锁定新坐标系里的行带，避免 network_speed 瞬时进出导致色带跳变。 */
+    private static volatile long sRowOrientationLockUntil = 0L;
+    private static int sRowLockedLeft = 0;
+    private static int sRowLockedRight = 0;
     /** vc476: 充电态 number/TextView 与电池体分离，单独缓存后在绘制时压暗，恢复数字对比。 */
     private static final WeakIdentitySet<View> STATUS_ICON_BATTERY_NUMBERS = new WeakIdentitySet<View>();
     /** vc632: 只读记录电池本体/闪电的字形提取分支与像素数，供导出诊断确认数字层未被误判。 */
@@ -11419,51 +11423,58 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (!sStatusIconPanelMode && isOplusDevice()) {
             synchronized (SIC_ROW_BOUNDS_LOCK) {
                 long now = android.os.SystemClock.uptimeMillis();
-                // vc678: 横竖屏坐标不兼容，绝不能把竖屏 left 和横屏 right 拼在一起。
-                // 方向变化时清空窗口，并用上一帧带宽在新坐标系里做种子。
+                // vc678/vc758: 横竖屏坐标不兼容，绝不能把竖屏 left 和横屏 right 拼在一起。
+                // 方向变化时清空窗口；不再用上一方向带宽做种子，改为锁定新方向首帧行带 2 秒。
                 int orientation = ctx.getResources().getConfiguration().orientation;
                 if (sStatusIconOrientation != orientation) {
-                    int prevBand = STATUS_ICON_GRAD_W;
                     sStatusIconOrientation = orientation;
                     sRowSampleCount = 0;
-                    if (prevBand > 0 && rowRight > prevBand) {
+                    sRowLockedLeft = rowLeft;
+                    sRowLockedRight = rowRight;
+                    sRowOrientationLockUntil = now + SIC_ROW_WINDOW_MS;
+                }
+                if (sRowOrientationLockUntil > now && sRowLockedRight > sRowLockedLeft) {
+                    rowLeft = sRowLockedLeft;
+                    rowRight = sRowLockedRight;
+                    sRowSampleCount = 0;
+                    sRowSampleAt[0] = now;
+                    sRowSampleLeft[0] = rowLeft;
+                    sRowSampleRight[0] = rowRight;
+                    sRowSampleCount = 1;
+                } else {
+                    sRowOrientationLockUntil = 0L;
+                    // vc677: 面板停留超过 2 秒会让窗口为空，旋转/收起后的第一拍又会塌成 91。
+                    // 用上一帧已生效的行带做种子，只桥接这一拍，随后仍按新样本收敛。
+                    if (sRowSampleCount == 0 && STATUS_ICON_GRAD_W > 0) {
                         sRowSampleAt[0] = now;
-                        sRowSampleLeft[0] = rowRight - prevBand;
-                        sRowSampleRight[0] = rowRight;
+                        sRowSampleLeft[0] = STATUS_ICON_GRAD_LEFT;
+                        sRowSampleRight[0] = STATUS_ICON_GRAD_LEFT + STATUS_ICON_GRAD_W;
                         sRowSampleCount = 1;
                     }
+                    int kept = 0;
+                    for (int i = 0; i < sRowSampleCount; i++) {
+                        if (now - sRowSampleAt[i] > SIC_ROW_WINDOW_MS) continue;
+                        sRowSampleAt[kept] = sRowSampleAt[i];
+                        sRowSampleLeft[kept] = sRowSampleLeft[i];
+                        sRowSampleRight[kept] = sRowSampleRight[i];
+                        kept++;
+                    }
+                    sRowSampleCount = kept;
+                    if (sRowSampleCount < SIC_ROW_SAMPLE_MAX) {
+                        sRowSampleAt[sRowSampleCount] = now;
+                        sRowSampleLeft[sRowSampleCount] = rowLeft;
+                        sRowSampleRight[sRowSampleCount] = rowRight;
+                        sRowSampleCount++;
+                    }
+                    int stableLeft = rowLeft;
+                    int stableRight = rowRight;
+                    for (int i = 0; i < sRowSampleCount; i++) {
+                        stableLeft = Math.min(stableLeft, sRowSampleLeft[i]);
+                        stableRight = Math.max(stableRight, sRowSampleRight[i]);
+                    }
+                    rowLeft = stableLeft;
+                    rowRight = stableRight;
                 }
-                // vc677: 面板停留超过 2 秒会让窗口为空，旋转/收起后的第一拍又会塌成 91。
-                // 用上一帧已生效的行带做种子，只桥接这一拍，随后仍按新样本收敛。
-                if (sRowSampleCount == 0 && STATUS_ICON_GRAD_W > 0) {
-                    sRowSampleAt[0] = now;
-                    sRowSampleLeft[0] = STATUS_ICON_GRAD_LEFT;
-                    sRowSampleRight[0] = STATUS_ICON_GRAD_LEFT + STATUS_ICON_GRAD_W;
-                    sRowSampleCount = 1;
-                }
-                int kept = 0;
-                for (int i = 0; i < sRowSampleCount; i++) {
-                    if (now - sRowSampleAt[i] > SIC_ROW_WINDOW_MS) continue;
-                    sRowSampleAt[kept] = sRowSampleAt[i];
-                    sRowSampleLeft[kept] = sRowSampleLeft[i];
-                    sRowSampleRight[kept] = sRowSampleRight[i];
-                    kept++;
-                }
-                sRowSampleCount = kept;
-                if (sRowSampleCount < SIC_ROW_SAMPLE_MAX) {
-                    sRowSampleAt[sRowSampleCount] = now;
-                    sRowSampleLeft[sRowSampleCount] = rowLeft;
-                    sRowSampleRight[sRowSampleCount] = rowRight;
-                    sRowSampleCount++;
-                }
-                int stableLeft = rowLeft;
-                int stableRight = rowRight;
-                for (int i = 0; i < sRowSampleCount; i++) {
-                    stableLeft = Math.min(stableLeft, sRowSampleLeft[i]);
-                    stableRight = Math.max(stableRight, sRowSampleRight[i]);
-                }
-                rowLeft = stableLeft;
-                rowRight = stableRight;
             }
         }
 
