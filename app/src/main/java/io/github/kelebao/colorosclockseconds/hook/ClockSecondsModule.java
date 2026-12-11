@@ -376,12 +376,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** vc475: 线性渐变时图标色带的「一个完整周期」= 时钟文字实测宽度（与 GradientTextSpan 同口径），
      *  由 MIRROR 平铺整排；0 表示不适用（单色模式 / 径向扫掠特效），回退整排行宽（vc474 行为）。 */
     private static volatile float STATUS_ICON_GRAD_PERIOD;
-    /** vc764: 方向和行带变化都保持电池所在位置的渐变相位（主映射/缓存采样/实际绘制三路统一）。 */
-    private static volatile float STATUS_ICON_GRAD_PHASE_OFFSET = 0f;
-    private static int sStatusIconPhaseOrientation = -1;
-    private static int sStatusIconPhaseBatteryX = 0;
-    private static int sStatusIconPhaseLeft = 0;
-    private static int sStatusIconPhaseBand = 0;
     /** vc418: cached gradient band bitmap for instant colouring of newly created icons. */
     private static volatile Bitmap STATUS_ICON_GRAD_BAND;
     private static boolean sStatusIconDrawHooked;
@@ -10354,8 +10348,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             float periodW = STATUS_ICON_GRAD_PERIOD;
             android.graphics.Shader sh = cachedStatusIconShader(v, stops,
                     STATUS_ICON_GRAD_DIR,
-                    STATUS_ICON_GRAD_LEFT - STATUS_ICON_GRAD_PHASE_OFFSET - loc[0],
-                    statusIconBandOffsetY(loc[1], h),
+                    STATUS_ICON_GRAD_LEFT - loc[0], statusIconBandOffsetY(loc[1], h),
                     periodW > 0f ? periodW : STATUS_ICON_GRAD_W, STATUS_ICON_GRAD_H);
             // vc478: 回到 vc472 的色带 + DST_IN 口径。ColorOS15/16 的电量数字都是独立 TextView，
             // 充电闪电是独立 ImageView；vc476 的整块亮度乘法会同时把数字拖灰，属于负优化。
@@ -10967,15 +10960,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
-    /** vc763: 把行内相对 x 映射到带相位偏移的色带坐标。 */
-    private static int statusIconPhaseX(int relX, int band) {
-        if (band <= 0) return 0;
-        int out = relX + Math.round(STATUS_ICON_GRAD_PHASE_OFFSET);
-        out %= band;
-        if (out < 0) out += band;
-        return out;
-    }
-
     /** vc418: sample the cached gradient band at this View centre. */
     private static int sampleStatusIconColor(View v) {
         try {
@@ -10986,7 +10970,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             int cy = loc[1] + v.getHeight() / 2;
             Bitmap band = STATUS_ICON_GRAD_BAND;
             if (band != null && !band.isRecycled()) {
-                int px = statusIconPhaseX(cx - STATUS_ICON_GRAD_LEFT, STATUS_ICON_GRAD_W);
+                int px = Math.max(0, Math.min(band.getWidth() - 1, cx - STATUS_ICON_GRAD_LEFT));
                 int py = Math.max(0, Math.min(band.getHeight() - 1, cy - STATUS_ICON_GRAD_TOP));
                 return band.getPixel(px, py);
             }
@@ -11534,47 +11518,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (period < 2f) period = 0f;
         final float gradPeriod = period;
         final int band = rowRight - rowLeft;
-        // vc764: network_speed 进出会改变 rowLeft/band，方向不变也会让相位漂移；
-        // 只要行带几何变了就以电池中心为锚重算，不再只在方向切换时重算。
-        boolean ordinaryBandRebase = false;
-        int phaseBatteryX = 0;
-        try {
-            if (batteryAnchor != null) {
-                int[] bl = new int[2];
-                batteryAnchor.getLocationOnScreen(bl);
-                phaseBatteryX = bl[0] + batteryAnchor.getWidth() / 2;
-            }
-        } catch (Throwable ignored) {}
-        if (band > 0 && phaseBatteryX > 0) {
-            int phaseOrientation = ctx.getResources().getConfiguration().orientation;
-            boolean phaseChanged = sStatusIconPhaseOrientation != phaseOrientation
-                    || sStatusIconPhaseBand != band
-                    || sStatusIconPhaseLeft != rowLeft
-                    || Math.abs(sStatusIconPhaseBatteryX - phaseBatteryX) > 1;
-            if (phaseChanged && sStatusIconPhaseBand > 0 && sStatusIconPhaseBatteryX > 0) {
-                float oldT = (sStatusIconPhaseBatteryX - sStatusIconPhaseLeft
-                        + STATUS_ICON_GRAD_PHASE_OFFSET) / sStatusIconPhaseBand;
-                oldT -= (float) Math.floor(oldT);
-                float newT = (phaseBatteryX - rowLeft) / (float) band;
-                float off = (oldT - newT) * band;
-                off %= band;
-                if (off < 0f) off += band;
-                float oldOffset = STATUS_ICON_GRAD_PHASE_OFFSET;
-                STATUS_ICON_GRAD_PHASE_OFFSET = off;
-                // 方向未变的纯行带变化：映射已重新对齐，不再走递归 requestLayout 强制重绘。
-                ordinaryBandRebase = sStatusIconPhaseOrientation == phaseOrientation;
-                if (BuildConfig.ENABLE_DIAGNOSTICS) {
-                    XposedBridge.log(LOG_PREFIX + "SIC-PHASE band " + sStatusIconPhaseBand + "->" + band
-                            + " left " + sStatusIconPhaseLeft + "->" + rowLeft
-                            + " off " + oldOffset + "->" + off
-                            + " ordinary=" + ordinaryBandRebase);
-                }
-            }
-            sStatusIconPhaseOrientation = phaseOrientation;
-            sStatusIconPhaseBatteryX = phaseBatteryX;
-            sStatusIconPhaseLeft = rowLeft;
-            sStatusIconPhaseBand = band;
-        }
         final int height = Math.max(1, rowBottom - rowTop);
         noteStatusIconRow(icons, batteryAnchor, batteryLeaf,
                 rowLeft, rowRight, rowTop, rowBottom, band, height);
@@ -11624,7 +11567,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 int centerY = loc[1] + v.getHeight() / 2;
                 int color;
                 if (bandBmp != null) {
-                    int px = statusIconPhaseX(centerX - rowLeft, band);
+                    int px = Math.max(0, Math.min(band - 1, centerX - rowLeft));
                     // G21: same vertical re-anchoring as the draw path, otherwise the mapped
                     // colour gets clamped to the band's top row (the wave's red half) while the
                     // composed bitmap is re-anchored — mapping and pixels must agree.
@@ -11684,7 +11627,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // the current mapping (panel tile hijack during the shade animation).  Only the
         // force path (recursive invalidate + root requestLayout) actually repaints the
         // static battery, so promote it just like a preset-colour broadcast.
-        if (hueMismatch && !ordinaryBandRebase) {
+        if (hueMismatch) {
             long hueNow = android.os.SystemClock.uptimeMillis();
             long hueGap = hueNow - sLastHueForceAt;
             if (hueGap >= 1500L) {
@@ -11695,8 +11638,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                             + " gap=" + hueGap);
                 }
             }
-        } else if (hueMismatch && ordinaryBandRebase && BuildConfig.ENABLE_DIAGNOSTICS) {
-            XposedBridge.log(LOG_PREFIX + "SIC-FORCE suppressed by phase rebase");
         }
         sStatusIconLastSignature = nextSig;
         if (BuildConfig.ENABLE_DIAGNOSTICS) {
