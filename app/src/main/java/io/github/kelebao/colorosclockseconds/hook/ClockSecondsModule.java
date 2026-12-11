@@ -422,9 +422,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             java.util.Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
     private static int sStatusIconInitAttempts;
     private static volatile String sStatusIconLastSignature;
-    /** vc761: 方向切换后短暂跳过显式整行失效，交给系统旋转重绘。 */
-    private static int sStatusIconGateOrientation = -1;
-    private static volatile long sStatusIconRotationSuppressUntil = 0L;
     /** vc476: 颜色/预设类广播到达后置位，强制下一轮采集即使签名未变也重绘整行（静态电池 View 不会自己 invalidate）。 */
     private static volatile boolean sStatusIconForceRepaint;
     /** vc702: hue-mismatch 的整根 requestLayout 最多 1.5 秒一次，避免每轮 force。 */
@@ -11624,22 +11621,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // 真机证据：换预设后新色已映射，wifi 等普通 View 会重绘，唯独静态电池 View drawHits=0。
         String nextSig = sig.toString();
         boolean changed = !nextSig.equals(sStatusIconLastSignature);
-        long gateNow = android.os.SystemClock.uptimeMillis();
-        int gateOrientation = ctx.getResources().getConfiguration().orientation;
-        if (sStatusIconGateOrientation != gateOrientation) {
-            sStatusIconGateOrientation = gateOrientation;
-            sStatusIconRotationSuppressUntil = gateNow + 500L;
-        }
-        boolean suppressRotation = gateNow < sStatusIconRotationSuppressUntil;
-        boolean forceRequested = sStatusIconForceRepaint;
-        boolean force = forceRequested;
+        boolean force = sStatusIconForceRepaint;
         sStatusIconForceRepaint = false;
         // G20: a hue-class mismatch means the composed on-canvas colour disagrees with
         // the current mapping (panel tile hijack during the shade animation).  Only the
         // force path (recursive invalidate + root requestLayout) actually repaints the
         // static battery, so promote it just like a preset-colour broadcast.
-        if (hueMismatch && !suppressRotation) {
-            long hueNow = gateNow;
+        if (hueMismatch) {
+            long hueNow = android.os.SystemClock.uptimeMillis();
             long hueGap = hueNow - sLastHueForceAt;
             if (hueGap >= 1500L) {
                 sLastHueForceAt = hueNow;
@@ -11653,17 +11642,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         sStatusIconLastSignature = nextSig;
         if (BuildConfig.ENABLE_DIAGNOSTICS) {
             XposedBridge.log(LOG_PREFIX + "SIC-GATE changed=" + changed + " force=" + force
-                    + " suppressRot=" + suppressRotation + " panel=" + sStatusIconPanelMode
-                    + " icons=" + icons.size());
+                    + " panel=" + sStatusIconPanelMode + " icons=" + icons.size());
         }
         if (BuildConfig.ENABLE_DIAGNOSTICS && (changed || force || sStatusIconPanelMode)) {
             XposedBridge.log(LOG_PREFIX + statusIconRowDebug(icons));
         }
         // G22: remember what this pass considered the row, for the next toggle repaint.
         sStatusIconPaintedMembers = new ArrayList<View>(icons);
-        // vc761: rotation changes every icon's coordinates. Suppress our explicit repaint
-        // during the settle window unless a real colour/preset broadcast asked for force.
-        if (suppressRotation && !forceRequested) return;
         if (!changed && !force) return;
         // vc410: static icons (signal / battery / charging) may not repaint after a toggle;
         // force a redraw so the new draw-hook tint is visible immediately.
