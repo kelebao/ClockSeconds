@@ -8,7 +8,8 @@
 
 ### 验证
 - 四包门禁 769/1.7.81 全绿，i18n 与单测通过；dist/vc769 四包归档，api102 test 已装机并重启 SystemUI。
-- Secure 键 `coloros_clock_seconds_float_preview_enabled` 未写入时按默认 1（开启）处理，老用户升级行为不变；开关与长按门控已落代码，真机长按复验待用户回传。
+- Secure 键 `coloros_clock_seconds_float_preview_enabled` 未写入时按默认 1（开启）处理，老用户升级行为不变。
+- 用户真机复验：开关位于“状态栏时间加粗”下面，升级后默认开启；关闭后长按状态栏时间不再弹出悬浮窗。
 
 ## [vc768] 1.7.80
 
