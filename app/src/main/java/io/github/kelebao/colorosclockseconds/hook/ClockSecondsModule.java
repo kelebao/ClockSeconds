@@ -434,6 +434,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     // ===== vc373：掉色事件环形记录（测试包给明细，正式包只留计数）=====
     /** 小时颜色总开关缓存：渲染热路径与掉色判定共用，不再每次打 binder。 */
     private static volatile boolean sHourColorOn = true;
+    /** vc766: 数字字形模式，0=tnum / 1=tnum+'zero' 0 / 2=比例数字。 */
+    private static volatile int sFontFeatureMode = ClockSecondsConfig.FONT_FEATURE_MODE_TNUM;
     private static final int LOSS_EVENTS_MAX = 50;
     private static final java.util.ArrayDeque<org.json.JSONObject> LOSS_EVENTS =
             new java.util.ArrayDeque<org.json.JSONObject>();
@@ -5782,12 +5784,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      */
     private static void applyTnumKeepingExisting(TextView view) {
         try {
-            String existing = view.getFontFeatureSettings();
-            if (existing != null && existing.toLowerCase(Locale.ROOT).contains("tnum")) {
-                return;
-            }
-            view.setFontFeatureSettings(existing == null || existing.trim().isEmpty()
-                    ? "tnum" : existing + ",tnum");
+            view.setFontFeatureSettings(
+                    ClockSecondsConfig.fontFeaturesForMode(sFontFeatureMode,
+                            view.getFontFeatureSettings()));
         } catch (Throwable ignored) {
             // 字体特性不支持时保持原样
         }
@@ -6404,6 +6403,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (sStatusIconGradientOn) startStatusIconTicker(); else stopStatusIconTicker();
             // vc373：小时颜色总开关同批缓存，掉色判定用（渲染路径零 binder）。
             sHourColorOn = ClockSecondsConfig.isHourColorEnabled(ctx.getContentResolver());
+            // vc766：数字字形模式同批缓存，状态栏/面板时钟共用。
+            sFontFeatureMode = ClockSecondsConfig.getFontFeatureMode(ctx.getContentResolver());
             // 明暗自适应（issue #11）：开关与浅色副键同批读取，渲染路径零 binder。
             sAdaptiveColor = ClockSecondsConfig.isAdaptiveColorEnabled(ctx.getContentResolver());
             Integer[] light = new Integer[ClockSecondsConfig.DIGIT_COUNT];
@@ -9056,6 +9057,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 IntentFilter filter = new IntentFilter();
                 filter.addAction(ClockSecondsConfig.ACTION_SET_HOUR_COLOR);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_HOUR_COLOR_ENABLED);
+                filter.addAction(ClockSecondsConfig.ACTION_SET_FONT_FEATURE_MODE);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_DIGIT_COLOR);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_ADAPTIVE_COLOR);
                 filter.addAction(ClockSecondsConfig.ACTION_SET_DIGIT_LIGHT_COLOR);
@@ -9377,6 +9379,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                         ClockSecondsConfig.EXTRA_ENABLED, 1) == 1);
                                 sFloatHourColorEnabled =
                                         ClockSecondsConfig.isHourColorEnabled(cr);
+                                // vc766: 立即同步总缓存，否则关色后绘制期仍按旧 true 补 shader。
+                                sHourColorOn = sFloatHourColorEnabled;
+                                refreshClockNow();
+                            } else if (ClockSecondsConfig.ACTION_SET_FONT_FEATURE_MODE.equals(action)) {
+                                int mode = intent.getIntExtra(
+                                        ClockSecondsConfig.EXTRA_FONT_FEATURE_MODE,
+                                        ClockSecondsConfig.FONT_FEATURE_MODE_TNUM);
+                                ClockSecondsConfig.setFontFeatureMode(cr, mode);
+                                sFontFeatureMode = ClockSecondsConfig.getFontFeatureMode(cr);
+                                synchronized (CONFIGURED) {
+                                    for (TextView v : CONFIGURED) applyTnumKeepingExisting(v);
+                                }
+                                synchronized (QS_CONFIGURED) {
+                                    QS_CONFIGURED.clear();
+                                }
                                 refreshClockNow();
                             } else if (ClockSecondsConfig.ACTION_SET_GESTURE.equals(action)) {
                                 ClockSecondsConfig.setGesture(cr, intent.getIntExtra(

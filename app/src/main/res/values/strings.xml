@@ -260,4 +260,9 @@ Source code of this module: MIT © kelebao</string>
     <string name="settings_hide_module_icon">Hide module app icon</string>
     <string name="settings_hide_module_icon_sum">Hide the desktop icon; the LSPosed module keeps working</string>
     <string name="settings_hide_module_icon_failed">Unable to change the desktop icon state</string>
+    <string name="settings_font_feature_title">数字字形</string>
+    <string name="settings_font_feature_desc">默认等宽数字；部分字体的等宽 0 带斜线。可试关闭斜杠零或改回比例数字。</string>
+    <string name="settings_font_feature_default">默认</string>
+    <string name="settings_font_feature_zero_off">去斜杠零</string>
+    <string name="settings_font_feature_proportional">比例数字</string>
 </resources>

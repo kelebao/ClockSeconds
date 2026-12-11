@@ -764,7 +764,8 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
         mPreviewClock.setTextSize(44f);
         mPreviewClock.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         mPreviewClock.getPaint().setFakeBoldText(true);
-        mPreviewClock.setFontFeatureSettings("tnum");
+        mPreviewClock.setFontFeatureSettings(ClockSecondsConfig.fontFeaturesForMode(
+                ClockSecondsConfig.getFontFeatureMode(getContentResolver()), null));
         mPreviewClock.setGravity(Gravity.CENTER);
         mPreviewClock.setTextColor(text());
         // 取景框（t11）：单色页框住当前编辑位；颜色跟 accent，随明暗页签在 refreshPreview 里刷新
@@ -957,6 +958,9 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
     /** 写入/切页签/应用预设后立即重画预览钟（编辑即所见）。 */
     private void refreshPreview() {
         if (mPreviewClock != null) {
+            // vc766: 字形模式可能被设置页主界面改过，刷新预览时同步读取。
+            mPreviewClock.setFontFeatureSettings(ClockSecondsConfig.fontFeaturesForMode(
+                    ClockSecondsConfig.getFontFeatureMode(getContentResolver()), null));
             // 取景框（t11）：单色页跟随编辑位，渐变页不显示；颜色随明暗页签
             mPreviewClock.setActiveDigit(mGradPage ? -1 : mSlotTarget);
             mPreviewClock.setViewfinderColor(accent());

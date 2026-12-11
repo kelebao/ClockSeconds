@@ -261,4 +261,9 @@
     <string name="settings_hide_module_icon">隐藏模块 App 图标</string>
     <string name="settings_hide_module_icon_sum">隐藏桌面入口，不影响 LSPosed 模块功能</string>
     <string name="settings_hide_module_icon_failed">无法修改桌面图标显示状态</string>
+    <string name="settings_font_feature_title">数字字形</string>
+    <string name="settings_font_feature_desc">默认等宽数字；部分字体的等宽 0 带斜线。可试关闭斜杠零或改回比例数字。</string>
+    <string name="settings_font_feature_default">默认</string>
+    <string name="settings_font_feature_zero_off">去斜杠零</string>
+    <string name="settings_font_feature_proportional">比例数字</string>
 </resources>

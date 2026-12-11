@@ -323,6 +323,7 @@ public final class ModuleSettingsActivity extends Activity {
     /** 「网络时间」那一行。展开取色时临时藏起来，把位置让给 X 圆钮。 */
     private LinearLayout mNetRow;
     private Switch mDigitSwitch;
+    private android.widget.RadioGroup mFontFeatureGroup;
     /** 选中的渐变端点色点的呼吸光晕（只驱动当前选中的那一个）。 */
     private BreathSwatchDrawable mGradBreath;
     /** 数字颜色卡的两个页面容器与页签。 */
@@ -1138,7 +1139,8 @@ public final class ModuleSettingsActivity extends Activity {
         previewView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         previewView.getPaint().setFakeBoldText(true);
         // 等宽数字：否则「1」比别的数字窄，秒数一跳整行就左右抖，下划线和发光会跟着抖。
-        previewView.setFontFeatureSettings("tnum");
+        previewView.setFontFeatureSettings(ClockSecondsConfig.fontFeaturesForMode(
+                ClockSecondsConfig.getFontFeatureMode(getContentResolver()), null));
         previewView.setTextColor(text());
         previewView.setGravity(Gravity.CENTER_HORIZONTAL);
         // 真机调参：整组数字向上移 10dp（数字整体 -10dp）。
@@ -2094,6 +2096,8 @@ public final class ModuleSettingsActivity extends Activity {
         card.addView(dashedDivider());
         buildClockBoldSection(card);
         card.addView(dashedDivider());
+        buildFontFeatureSection(card);
+        card.addView(dashedDivider());
         card.addView(buildModuleIconRow());
         card.addView(dashedDivider());
         buildDesktopWidgetSection(card);
@@ -2342,6 +2346,75 @@ public final class ModuleSettingsActivity extends Activity {
             if (!ok) {
                 toastWriteFailed();
             }
+        });
+    }
+
+    /** vc766：数字字形三态——默认 tnum / tnum 且关闭斜杠零 / 关闭 tnum。 */
+    private void buildFontFeatureSection(LinearLayout card) {
+        TextView title = new TextView(this);
+        title.setText(R.string.settings_font_feature_title);
+        title.setTextSize(15f);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setTextColor(text());
+        card.addView(title);
+
+        mFontFeatureGroup = new android.widget.RadioGroup(this);
+        mFontFeatureGroup.setOrientation(android.widget.RadioGroup.HORIZONTAL);
+        mFontFeatureGroup.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        int current = ClockSecondsConfig.getFontFeatureMode(getContentResolver());
+        String[] labels = {
+                getString(R.string.settings_font_feature_default),
+                getString(R.string.settings_font_feature_zero_off),
+                getString(R.string.settings_font_feature_proportional)
+        };
+        for (int i = 0; i < labels.length; i++) {
+            android.widget.RadioButton rb = new android.widget.RadioButton(this);
+            rb.setId(View.generateViewId());
+            rb.setTag(Integer.valueOf(i));
+            rb.setText(labels[i]);
+            rb.setTextSize(12f);
+            rb.setTextColor(text());
+            rb.setPadding(rb.getPaddingLeft(), dp(2), rb.getPaddingRight(), dp(2));
+            rb.setChecked(i == current);
+            mFontFeatureGroup.addView(rb);
+        }
+        mFontFeatureGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            android.widget.RadioButton rb = group.findViewById(checkedId);
+            if (rb == null || !(rb.getTag() instanceof Integer)) return;
+            applyFontFeatureMode(((Integer) rb.getTag()).intValue());
+        });
+        card.addView(mFontFeatureGroup);
+
+        TextView desc = new TextView(this);
+        desc.setText(R.string.settings_font_feature_desc);
+        desc.setTextSize(11f);
+        desc.setTextColor(text2());
+        desc.setPadding(0, dp(6), 0, 0);
+        card.addView(desc);
+    }
+
+    /** 写入字形模式；失败时把单选项恢复到 Secure 里的真实值。 */
+    private void applyFontFeatureMode(int mode) {
+        Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_FONT_FEATURE_MODE)
+                .putExtra(ClockSecondsConfig.EXTRA_FONT_FEATURE_MODE, mode);
+        applyConfig(ClockSecondsConfig.FONT_FEATURE_MODE_KEY, mode, intent, ok -> {
+            if (!ok) {
+                toastWriteFailed();
+                if (mFontFeatureGroup != null) {
+                    int real = ClockSecondsConfig.getFontFeatureMode(getContentResolver());
+                    for (int i = 0; i < mFontFeatureGroup.getChildCount(); i++) {
+                        android.widget.RadioButton rb =
+                                (android.widget.RadioButton) mFontFeatureGroup.getChildAt(i);
+                        if (rb.getTag() instanceof Integer && ((Integer) rb.getTag()).intValue() == real) {
+                            rb.setChecked(true);
+                            break;
+                        }
+                    }
+                }
+                return;
+            }
+            updatePreview();
         });
     }
 
@@ -7391,6 +7464,8 @@ public final class ModuleSettingsActivity extends Activity {
             }
         }
         previewView.setText(sb);
+        previewView.setFontFeatureSettings(ClockSecondsConfig.fontFeaturesForMode(
+                ClockSecondsConfig.getFontFeatureMode(getContentResolver()), null));
 
         // 状态胶囊也每秒跟随：用户在状态栏点击切换后，页面能立刻反映真实状态。
         if (chipView != null) {

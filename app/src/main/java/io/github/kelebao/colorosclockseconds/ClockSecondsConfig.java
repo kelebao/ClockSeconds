@@ -72,6 +72,13 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     public static final String HOUR_COLOR_ENABLED_KEY =
             "coloros_clock_seconds_hour_color_enabled";
 
+    /** 时钟数字字形模式：0=默认 tnum，1=tnum 且关闭斜杠零，2=关闭 tnum 恢复比例数字。 */
+    public static final String FONT_FEATURE_MODE_KEY =
+            "coloros_clock_seconds_font_feature_mode";
+    public static final int FONT_FEATURE_MODE_TNUM = 0;
+    public static final int FONT_FEATURE_MODE_ZERO_OFF = 1;
+    public static final int FONT_FEATURE_MODE_PROPORTIONAL = 2;
+
     /**
      * 网络时间相对系统时间的偏移（毫秒，网络 - 系统），由设置页测得后写入。
      * SystemUI 内的浮窗用它显示网络时间，无需自己发网络请求。
@@ -145,6 +152,11 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
             "io.github.kelebao.colorosclockseconds.action.SET_GESTURE";
     public static final String ACTION_SET_HOUR_COLOR_ENABLED =
             "io.github.kelebao.colorosclockseconds.action.SET_HOUR_COLOR_ENABLED";
+    /** 设置页 → SystemUI：切换数字字形模式（见 FONT_FEATURE_MODE_*）。 */
+    public static final String ACTION_SET_FONT_FEATURE_MODE =
+            "io.github.kelebao.colorosclockseconds.action.SET_FONT_FEATURE_MODE";
+    /** Int extra：目标字形模式。 */
+    public static final String EXTRA_FONT_FEATURE_MODE = "fontFeatureMode";
     /** 设置页 → SystemUI 写入某一位数字颜色（含 {@link #EXTRA_COLOR} 与 {@link #EXTRA_SLOT}）。 */
     public static final String ACTION_SET_DIGIT_COLOR =
             "io.github.kelebao.colorosclockseconds.action.SET_DIGIT_COLOR";
@@ -442,6 +454,48 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     /** 写入小时颜色开关。 */
     public static void setHourColorEnabled(ContentResolver resolver, boolean enabled) {
         Settings.Secure.putInt(resolver, HOUR_COLOR_ENABLED_KEY, enabled ? 1 : 0);
+    }
+
+    /** 读取数字字形模式，越界值归一为默认 tnum。 */
+    public static int getFontFeatureMode(ContentResolver resolver) {
+        int v = Settings.Secure.getInt(resolver, FONT_FEATURE_MODE_KEY, FONT_FEATURE_MODE_TNUM);
+        if (v < FONT_FEATURE_MODE_TNUM || v > FONT_FEATURE_MODE_PROPORTIONAL) {
+            return FONT_FEATURE_MODE_TNUM;
+        }
+        return v;
+    }
+
+    /** 写入数字字形模式。 */
+    public static void setFontFeatureMode(ContentResolver resolver, int mode) {
+        Settings.Secure.putInt(resolver, FONT_FEATURE_MODE_KEY,
+                mode < FONT_FEATURE_MODE_TNUM || mode > FONT_FEATURE_MODE_PROPORTIONAL
+                        ? FONT_FEATURE_MODE_TNUM : mode);
+    }
+
+    /**
+     * 按字形模式生成 Paint.fontFeatureSettings，保留视图原有的其它字体特性。
+     * 模式 1 用 OpenType {@code 'zero' 0} 显式关闭斜杠零；模式 2 去掉 tnum 恢复比例数字。
+     */
+    public static String fontFeaturesForMode(int mode, String existing) {
+        String base = existing == null ? "" : existing.trim();
+        if (mode == FONT_FEATURE_MODE_PROPORTIONAL) {
+            if (base.isEmpty()) return null;
+            StringBuilder out = new StringBuilder();
+            for (String part : base.split(",")) {
+                String token = part.trim();
+                if (token.isEmpty() || token.contains("tnum")) continue;
+                if (out.length() > 0) out.append(',');
+                out.append(token);
+            }
+            return out.length() == 0 ? null : out.toString();
+        }
+        if (!base.contains("tnum")) {
+            base = base.isEmpty() ? "tnum" : base + ",tnum";
+        }
+        if (mode == FONT_FEATURE_MODE_ZERO_OFF && !base.contains("zero")) {
+            base = base + ",'zero' 0";
+        }
+        return base;
     }
 
     /** 读取自定义任务列表 JSON（空串表示没有任务）。 */

@@ -260,4 +260,9 @@
     <string name="settings_hide_module_icon">Hide module app icon</string>
     <string name="settings_hide_module_icon_sum">Hide the desktop icon; the LSPosed module keeps working</string>
     <string name="settings_hide_module_icon_failed">Unable to change the desktop icon state</string>
+    <string name="settings_font_feature_title">Digit style</string>
+    <string name="settings_font_feature_desc">Tabular digits by default; some fonts draw a slashed zero. Try disabling slashed zero or use proportional digits.</string>
+    <string name="settings_font_feature_default">Default</string>
+    <string name="settings_font_feature_zero_off">No slashed zero</string>
+    <string name="settings_font_feature_proportional">Proportional</string>
 </resources>
