@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## [vc773] 1.7.85
+
+### 实验
+- 从 vc771 增加受保护的测宽桥：仅在 ColorOS `com.oplus.systemui.statusbar.widget.StatClock` 类存在且 `onMeasure(II)` 可 hook 时，按年月日 `StackedDateSpan` 真实宽度补 measured width；类/方法不存在或调用异常自动回退，不影响其它 ROM。
+- 目的：让系统按年月日真实宽度布局，日期可放大且时间秒位不被裁；不固定两格宽、不改日期绘制。
+
+### 验证
+- 四包门禁 773/1.7.85 全绿，i18n 与单测通过；dist/vc773 四包归档，modern 诊断版已装机。
+- 真机 120%/140% 截图：年月日日期可增大、两行仍各自水平居中，状态栏时间秒位完整显示；hook 仅命中 ColorOS StatClock，失败时自动回退。
+
 ## [vc771] 1.7.83
 
 ### 修复

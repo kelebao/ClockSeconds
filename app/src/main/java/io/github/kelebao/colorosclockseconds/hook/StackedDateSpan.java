@@ -35,6 +35,13 @@ final class StackedDateSpan extends ReplacementSpan {
         return Math.max(8f, baseSize * 0.60f);
     }
 
+    /** vc773: 真实两行宽度，供 StatClock.onMeasure 的测宽桥使用。 */
+    static float measureWidth(Paint basePaint, float appliedSize, String year, String monthDay) {
+        Paint p = new Paint(basePaint);
+        p.setTextSize(Math.max(8f, appliedSize * 0.60f));
+        return Math.max(p.measureText(year), p.measureText(monthDay)) + 2f;
+    }
+
     @Override
     public int getSize(Paint paint, CharSequence text, int start, int end,
             Paint.FontMetricsInt fm) {

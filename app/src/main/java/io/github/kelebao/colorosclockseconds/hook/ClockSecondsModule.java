@@ -543,6 +543,83 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final long COLOR_COOLDOWN_MS = 5 * 60 * 1000L;
     /** SPAN-THEFT 探针日志节流（DEBUG，1s）。 */
     private static long sLastSpanTheftLog;
+    /** vc773: cached View.setMeasuredDimension for the protected StatClock.onMeasure width patch. */
+    private static volatile java.lang.reflect.Method sSetMeasuredDimension;
+
+    // ==================================================================
+    // vc773: StatClock measured-width bridge for stacked year/month/day
+    // ==================================================================
+
+    private static int stackedDateExtraWidth(TextView view) {
+        try {
+            if (!sMarkLoaded && view != null && view.getContext() != null) {
+                loadMarkConfig(view.getContext());
+            }
+            boolean hasDate = sMarkPrefixMode == ClockSecondsConfig.MARK_MODE_DATE
+                    || sMarkSuffixMode == ClockSecondsConfig.MARK_MODE_DATE;
+            if (!hasDate || sMarkDateText == null) return 0;
+            String dateText = sMarkDateText;
+            int slash = dateText.indexOf('/');
+            if (slash <= 0 || slash + 1 >= dateText.length()) return 0;
+            int count = (sMarkPrefixMode == ClockSecondsConfig.MARK_MODE_DATE ? 1 : 0)
+                    + (sMarkSuffixMode == ClockSecondsConfig.MARK_MODE_DATE ? 1 : 0);
+            if (count <= 0) return 0;
+            float dateAtBase = StackedDateSpan.measureWidth(view.getPaint(),
+                    view.getTextSize() * (sMarkPercent / 100f),
+                    dateText.substring(0, slash), dateText.substring(slash + 1));
+            float placeholder = view.getPaint().measureText("0");
+            return Math.max(0, Math.round((dateAtBase - placeholder) * count));
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    private static void invokeSetMeasuredDimension(View view, int width, int height) {
+        try {
+            java.lang.reflect.Method method = sSetMeasuredDimension;
+            if (method == null) {
+                method = View.class.getDeclaredMethod("setMeasuredDimension", int.class, int.class);
+                method.setAccessible(true);
+                sSetMeasuredDimension = method;
+            }
+            method.invoke(view, Integer.valueOf(width), Integer.valueOf(height));
+        } catch (Throwable ignored) {
+            // Reflection failure must never break SystemUI measurement.
+        }
+    }
+
+    private static void installStatClockMeasureHook(ClassLoader cl) {
+        try {
+            Class<?> statClock = Class.forName(
+                    "com.oplus.systemui.statusbar.widget.StatClock", false, cl);
+            if (statClock == null) return;
+            XposedBridge.hookAllMethods(statClock, "onMeasure", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.thisObject instanceof TextView)) return;
+                        TextView view = (TextView) param.thisObject;
+                        int extra = stackedDateExtraWidth(view);
+                        if (extra <= 0) return;
+                        int w = view.getMeasuredWidth() + extra;
+                        int h = view.getMeasuredHeight();
+                        if (w > view.getMeasuredWidth() && h > 0) {
+                            invokeSetMeasuredDimension(view, w, h);
+                        }
+                    } catch (Throwable ignored) {
+                        // Never let width bridging break the clock.
+                    }
+                }
+            });
+            if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-MEASURE hook installed");
+            }
+        } catch (Throwable t) {
+            if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-MEASURE hook skipped: " + t);
+            }
+        }
+    }
 
     // ==================================================================
     // 入口
@@ -558,6 +635,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (!SYSTEM_UI.equals(lpparam.packageName) || !isSystemUiProcess(lpparam.processName)) {
             return;
         }
+        // vc773: only if the ColorOS StatClock class and onMeasure(II) exist; otherwise no-op.
+        installStatClockMeasureHook(lpparam.classLoader);
 
         XposedBridge.hookAllMethods(TextView.class, "setText", new XC_MethodHook() {
             @Override
