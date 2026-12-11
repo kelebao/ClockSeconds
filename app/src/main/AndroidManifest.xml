@@ -6,19 +6,6 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- 该权限仅系统应用天然持有；本模块由用户通过 adb pm grant 显式授予（README 已说明），
-         或在 SystemUI 进程内代写 Secure。lint 的 ProtectedPermissions 属预期行为。 -->
-    <uses-permission
-        android:name="android.permission.WRITE_SECURE_SETTINGS"
-        tools:ignore="ProtectedPermissions" />
-
-    <!-- vc435：天气组件需要运行时定位（系统定位，无城市手选） -->
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
     <!-- 安全加固（F1）：SystemUI 内注册的配置接收器要求发送方持有本 signature 级权限。
          设置页 / 磁贴与本模块同签名，天然持有；其它已安装 App 无此签名 → 无法广播代写
@@ -60,12 +47,6 @@
             android:exported="false"
             android:label="@string/settings_advanced_title" />
 
-        <!-- vc435：天气组件定位授权 / 卡片预览页（无 intent-filter，仅由组件和桌面入口显式调用） -->
-        <activity
-            android:name=".settings.WeatherWidgetActivity"
-            android:exported="false"
-            android:label="@string/weather_widget_label" />
-
         <!-- 下拉通知栏磁贴：一键切换状态栏显秒。图标/文案来自应用资源。 -->
         <service
             android:name=".tile.SecondsTileService"
@@ -94,133 +75,5 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
-        <!-- 桌面时间组件（默认关闭；用户在设置页打开后，从桌面长按添加） -->
-        <receiver
-            android:name=".widget.DesktopClockWidgetProvider"
-            android:exported="false"
-            android:label="@string/widget_desktop_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.USER_UNLOCKED" />
-                <action android:name="android.intent.action.SCREEN_ON" />
-                <action android:name="android.intent.action.USER_PRESENT" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/desktop_clock_widget_info" />
-        </receiver>
-
-        <!-- vc569: 五个桌面组件不再在桌面显示名字，receiver label 统一用零宽空格 widget_desktop_label；
-             设置页预览名与 WeatherWidgetActivity 标题不受影响 -->
-        <!-- 桌面天气组件（04 状态栏渐变联动 · 虚线版）：默认可用，用户从桌面组件选择器添加 -->
-        <receiver
-            android:name=".widget.WeatherClockWidgetProvider"
-            android:exported="false"
-            android:label="@string/widget_desktop_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.USER_UNLOCKED" />
-                <action android:name="android.intent.action.SCREEN_ON" />
-                <action android:name="android.intent.action.USER_PRESENT" />
-                <action android:name="android.intent.action.SCREEN_OFF" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/weather_clock_widget_info" />
-        </receiver>
-
-        <!-- vc483 桌面海岸票组件：票券造型的天气时钟，用户在桌面长按从组件选择器添加 -->
-        <receiver
-            android:name=".widget.CoastTicketWidgetProvider"
-            android:exported="false"
-            android:label="@string/widget_desktop_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.USER_UNLOCKED" />
-                <action android:name="android.intent.action.SCREEN_ON" />
-                <action android:name="android.intent.action.USER_PRESENT" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/coast_ticket_widget_info" />
-        </receiver>
-
-        <!-- vc509 浅黄绿复古天气时钟：实时地点/星期/天气/逐小时温度 -->
-        <receiver
-            android:name=".widget.LimeWeatherClockWidgetProvider"
-            android:exported="false"
-            android:label="@string/widget_desktop_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="io.github.kelebao.colorosclockseconds.widget.LIME_WEATHER_FETCH" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.USER_UNLOCKED" />
-                <action android:name="android.intent.action.SCREEN_ON" />
-                <action android:name="android.intent.action.USER_PRESENT" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/lime_weather_widget_info" />
-        </receiver>
-
-        <!-- vc522: 晚霞枯树刻度时钟 -->
-        <receiver
-            android:name=".widget.AutumnTreeClockWidgetProvider"
-            android:exported="false"
-            android:label="@string/widget_desktop_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.USER_UNLOCKED" />
-                <action android:name="android.intent.action.SCREEN_ON" />
-                <action android:name="android.intent.action.USER_PRESENT" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/autumn_tree_widget_info" />
-        </receiver>
-
-        <!-- vc516: 桌面组件独立看门狗，公共服务停止后恢复秒刷新 -->
-        <receiver
-            android:name=".widget.DesktopClockWatchdogReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="io.github.kelebao.colorosclockseconds.widget.DESKTOP_WATCHDOG" />
-            </intent-filter>
-        </receiver>
-
-        <!-- vc547: screen-off standby battery test phase alarm and screen state recorder -->
-        <receiver
-            android:name=".settings.BatteryTestAlarmReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="io.github.kelebao.colorosclockseconds.action.BATTERY_TEST_PHASE" />
-                <action android:name="android.intent.action.SCREEN_OFF" />
-                <action android:name="android.intent.action.SCREEN_ON" />
-            </intent-filter>
-        </receiver>
-
-        <service
-            android:name=".widget.DesktopClockWidgetService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="desktop clock widget second hand refresh" />
-        </service>
     </application>
 </manifest>

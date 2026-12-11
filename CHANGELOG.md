@@ -1,5 +1,17 @@
 # 更新日志（Changelog）
 
+## [vc770] 1.7.82
+
+### 变更
+- 正式版全线去掉桌面组件：modern release、legacy release、legacy debug 不再包含五个 AppWidget、DesktopClockWidgetService、DesktopClockWatchdogReceiver、WeatherWidgetActivity 及组件入口；组件与前台服务只保留在 modern api102 诊断版（modern debug / test.clockprobe）。
+- 正式版权限清单只保留 INTERNET（及内部 signature CONFIG）：去掉定位、前台服务/特殊前台服务、精确闹钟、开机广播、WRITE_SECURE_SETTINGS；设置写入走 SystemUI 广播兜底。诊断版保留 WRITE_SECURE_SETTINGS、电池测试与组件相关能力。
+- 设置页组件入口按 `modern + debug` 门控；电池测试仍在诊断版显示。
+
+### 验证
+- 四包门禁 770/1.7.82 全绿，i18n 与单测通过；dist/vc770 四包归档。
+- 四包实际 Manifest 核对：modern debug 与 legacy debug 均保留组件/前台服务/定位/开机/精确闹钟/WRITE_SECURE_SETTINGS/电池测试；modern release 与 legacy release 只剩 INTERNET + CONFIG。
+- modern api102 诊断版已装机并重启 SystemUI；正式版无组件入口与权限，待用户装机复验。
+
 ## [vc769] 1.7.81
 
 ### 新增

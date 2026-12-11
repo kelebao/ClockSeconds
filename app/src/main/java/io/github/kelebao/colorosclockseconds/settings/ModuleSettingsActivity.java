@@ -682,9 +682,12 @@ public final class ModuleSettingsActivity extends Activity {
         refreshStatus();
         refreshConfigCache();
         reconcileBatteryTestSession();
-        // vc391：已有桌面组件时，回到设置页即恢复秒刷新（升级/重启后系统不一定再发 onUpdate）。
-        io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.sync(this);
-        refreshDesktopWidgetAddButton();
+        // vc770：桌面组件只在 modern api102 诊断版存在；其它包不启动组件服务。
+        if (hasWidgetUi()) {
+            // vc391：已有桌面组件时，回到设置页即恢复秒刷新（升级/重启后系统不一定再发 onUpdate）。
+            io.github.kelebao.colorosclockseconds.widget.DesktopClockWidgetProvider.sync(this);
+            refreshDesktopWidgetAddButton();
+        }
         // U-20261115⑭：首页跟随系统深浅色模式决定编辑哪一组键（mLightMode 原本从未赋值恒 false，
         // 浅色系统下改色全写常规键；若浅色调色板已启用，状态栏显示浅色组 → 改色“看不到”）。
         mLightMode = ClockSecondsConfig.isSystemLightMode(getContentResolver(),
@@ -2101,8 +2104,10 @@ public final class ModuleSettingsActivity extends Activity {
         buildFontFeatureSection(card);
         card.addView(dashedDivider());
         card.addView(buildModuleIconRow());
-        card.addView(dashedDivider());
-        buildDesktopWidgetSection(card);
+        if (hasWidgetUi()) {
+            card.addView(dashedDivider());
+            buildDesktopWidgetSection(card);
+        }
         card.addView(dashedDivider());
         buildMarkSection(card);
 
@@ -2177,6 +2182,11 @@ public final class ModuleSettingsActivity extends Activity {
         // 合并卡里不能挂整卡点击（会误触其它条目）：点标题行 / 描述行切开关，与右侧开关等价。
         titleRow.setOnClickListener(v -> mQsClockSwitch.setChecked(!mQsClockSwitch.isChecked()));
         desc.setOnClickListener(v -> mQsClockSwitch.setChecked(!mQsClockSwitch.isChecked()));
+    }
+
+    /** vc770：桌面组件只保留在 modern api102 诊断版。 */
+    private boolean hasWidgetUi() {
+        return BuildConfig.DEBUG;
     }
 
     /** 桌面时间组件：默认开启；设置页只提供组件预览入口。 */
