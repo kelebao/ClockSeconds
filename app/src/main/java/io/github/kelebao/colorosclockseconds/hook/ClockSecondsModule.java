@@ -6585,6 +6585,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      * 不会出现前面缩、后面不缩。
      */
     private static float markScaleForWidth(TextView view, CharSequence full, float labelW) {
+        return markScaleForWidth(view, full, labelW, 0f);
+    }
+
+    /** vc772: extraWidth = StackedDateSpan 真实宽度 - 占位字符宽度，补进整串宽度。 */
+    private static float markScaleForWidth(TextView view, CharSequence full, float labelW,
+                                           float extraWidth) {
         float base = sMarkPercent / 100f;
         if (view == null || full == null || labelW <= 0f) {
             return base;
@@ -6594,7 +6600,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             // 拿它当槽位会把任何字号变化都压回去（真机实测要求 140%、实际只画到 19px，
             // 用户反馈「调不了大小」）。这类时钟交给布局自己撑开，不按视图宽度压缩。
             android.view.ViewGroup.LayoutParams lp = view.getLayoutParams();
-            if (lp != null && lp.width == android.view.ViewGroup.LayoutParams.WRAP_CONTENT) {
+            if (lp != null && lp.width == android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                    && extraWidth <= 0f) {
                 return base;
             }
             int slot = view.getWidth()
@@ -6614,8 +6621,41 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (slot <= 0) {
                 return base;
             }
-            float fullW = view.getPaint().measureText(full.toString());
-            float safety = 2f * view.getResources().getDisplayMetrics().density;
+            float density = view.getResources().getDisplayMetrics().density;
+            // vc772: 状态栏实际可用宽度不是整条 view.getWidth()——右侧图标会盖住尾部。
+            // 用状态图标行左边界把槽位截到图标之前，否则日期前缀永远算得“够宽”，时间被裁。
+            try {
+                int[] loc = new int[2];
+                view.getLocationOnScreen(loc);
+                int safetyForIcons = Math.round(2f * density);
+                int iconLeft = STATUS_ICON_GRAD_LEFT;
+                // 状态图标渐变未开启时 STATUS_ICON_GRAD_LEFT 可能为 0：
+                // 退化为在时钟父容器里找右侧最近的可见兄弟（通常就是状态图标容器）。
+                if (iconLeft <= loc[0] + 8 || iconLeft >= loc[0] + view.getWidth()) {
+                    android.view.ViewParent vp = view.getParent();
+                    if (vp instanceof android.view.ViewGroup) {
+                        int best = Integer.MAX_VALUE;
+                        android.view.ViewGroup pg = (android.view.ViewGroup) vp;
+                        for (int i = 0; i < pg.getChildCount(); i++) {
+                            View sibling = pg.getChildAt(i);
+                            if (sibling == view || sibling.getVisibility() != View.VISIBLE
+                                    || sibling.getWidth() <= 0) continue;
+                            int[] sl = new int[2];
+                            sibling.getLocationOnScreen(sl);
+                            if (sl[0] > loc[0] + 8 && sl[0] < best) best = sl[0];
+                        }
+                        if (best != Integer.MAX_VALUE) iconLeft = best;
+                    }
+                }
+                if (iconLeft > loc[0] + 8 && iconLeft < loc[0] + view.getWidth()) {
+                    int iconLimit = iconLeft - loc[0] - safetyForIcons;
+                    if (iconLimit > 0) slot = Math.min(slot, iconLimit);
+                }
+            } catch (Throwable ignored) {
+                // 拿不到图标行就沿用 view 宽度
+            }
+            float fullW = view.getPaint().measureText(full.toString()) + extraWidth;
+            float safety = 2f * density;
             float available = slot - safety;
             if (available <= 0f) {
                 return base;
@@ -6688,6 +6728,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         int[] to = new int[count];
         int n = 0;
         float labelW = 0f;
+        // vc772: 两行日期在文本里只占一个 "0" 占位，真实宽度由 StackedDateSpan 决定；
+        // 缩放必须先按真实宽度算，否则大字体会把时间挤出固定槽位。
+        boolean stackedDate = sMarkPrefixMode == ClockSecondsConfig.MARK_MODE_DATE
+                || sMarkSuffixMode == ClockSecondsConfig.MARK_MODE_DATE;
+        String dateText = sMarkDateText == null ? "" : sMarkDateText;
+        int dateSlash = dateText.indexOf('/');
+        int datePlaceholderCount = 0;
+        float datePlaceholderBaseW = 0f;
         for (int i = 0; i < count; i++) {
             int a = Math.max(0, Math.min(starts[i], sb.length()));
             int b = Math.max(a, Math.min(ends[i], sb.length()));
@@ -6701,7 +6749,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             to[n] = b;
             n++;
             try {
-                labelW += view.getPaint().measureText(sb.subSequence(a, b).toString());
+                String raw = sb.subSequence(a, b).toString();
+                float rawW = view.getPaint().measureText(raw);
+                labelW += rawW;
+                if (stackedDate && dateSlash > 0 && "0".equals(raw.trim())) {
+                    datePlaceholderCount++;
+                    datePlaceholderBaseW += rawW;
+                }
             } catch (Throwable ignored) {
                 // 量不到就只是少了这一段的宽度
             }
@@ -6709,14 +6763,16 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (n == 0) {
             return;
         }
-        // vc601: 两行日期实际只占单行文字约一半宽，缩放不该按原始单行长度算。
-        // vc716: 日期用单字符占位 + 两行 Span 绘制，避免 TextView 按完整日期测量宽度。
-        boolean stackedDate = sMarkPrefixMode == ClockSecondsConfig.MARK_MODE_DATE
-                || sMarkSuffixMode == ClockSecondsConfig.MARK_MODE_DATE;
-        if (stackedDate) {
-            labelW *= 0.55f;
+        float stackedExtraW = 0f;
+        if (stackedDate && datePlaceholderCount > 0 && dateSlash > 0) {
+            float dateAtBase = StackedDateSpan.measureWidth(view.getPaint(),
+                    view.getTextSize() * (sMarkPercent / 100f),
+                    dateText.substring(0, dateSlash), dateText.substring(dateSlash + 1));
+            labelW = labelW - datePlaceholderBaseW + dateAtBase * datePlaceholderCount;
+            stackedExtraW = (dateAtBase - datePlaceholderBaseW / datePlaceholderCount)
+                    * datePlaceholderCount;
         }
-        float scale = markScaleForWidth(view, sb, labelW);
+        float scale = markScaleForWidth(view, sb, labelW, stackedExtraW);
         // vc604: 关闭前后缀颜色时不再用 70% 黑色淡化，完全跟随系统文字色，
         // 系统按背景自适应黑白，前后缀必须和时间同一套颜色。
         int stackedColor = stackedDate && sMarkColor ? markSolidColor(view) : 0;
