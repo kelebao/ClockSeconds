@@ -6248,6 +6248,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (!sGradientOn || view == null) {
             return;
         }
+        // vc768: 关色/全跟随系统时本来就不会挂 GradientTextSpan，
+        // 不能把这种"预期无 span"计成渐变不可靠，否则重开色后会永久降级 FCS 并漏掉冒号。
+        if (!needsDigitColor(view)) {
+            GRADIENT_MISSES.remove(view);
+            GRADIENT_UNRELIABLE.remove(view);
+            return;
+        }
         if (isGradientSpanAlive(view)) {
             GRADIENT_MISSES.remove(view);
             GRADIENT_UNRELIABLE.remove(view);
@@ -9381,6 +9388,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                         ClockSecondsConfig.isHourColorEnabled(cr);
                                 // vc766: 立即同步总缓存，否则关色后绘制期仍按旧 true 补 shader。
                                 sHourColorOn = sFloatHourColorEnabled;
+                                if (sHourColorOn) {
+                                    GRADIENT_MISSES.clear();
+                                    GRADIENT_UNRELIABLE.clear();
+                                }
                                 refreshClockNow();
                             } else if (ClockSecondsConfig.ACTION_SET_FONT_FEATURE_MODE.equals(action)) {
                                 int mode = intent.getIntExtra(
