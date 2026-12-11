@@ -422,11 +422,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             java.util.Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
     private static int sStatusIconInitAttempts;
     private static volatile String sStatusIconLastSignature;
-    /** vc760: 按 View 跟踪几何状态，只重绘真正新增/移动的图标。 */
-    private static final java.util.IdentityHashMap<View, String> sStatusIconLastGeom =
-            new java.util.IdentityHashMap<View, String>();
-    private static final java.util.ArrayList<View> sStatusIconLastMembers =
-            new java.util.ArrayList<View>();
     /** vc476: 颜色/预设类广播到达后置位，强制下一轮采集即使签名未变也重绘整行（静态电池 View 不会自己 invalidate）。 */
     private static volatile boolean sStatusIconForceRepaint;
     /** vc702: hue-mismatch 的整根 requestLayout 最多 1.5 秒一次，避免每轮 force。 */
@@ -11562,8 +11557,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         STATUS_ICON_SCRATCH.clear();
         STATUS_ICON_BOLT_COLORS.clear();
         STATUS_ICON_BATTERY_NUMBERS.clear();
-        java.util.IdentityHashMap<View, String> curGeom =
-                new java.util.IdentityHashMap<View, String>();
         StringBuilder sig = new StringBuilder();
         boolean hueMismatch = false;
         try {
@@ -11611,8 +11604,6 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         .append(loc[1]).append(',').append(v.getWidth()).append('x')
                         .append(v.getHeight()).append('#').append(color)
                         .append('~').append(drawnHue).append('/').append(mappedHue).append(';');
-                curGeom.put(v, v.hashCode() + "@" + loc[0] + "," + loc[1] + ","
-                        + v.getWidth() + "x" + v.getHeight());
                 STATUS_ICON_DRAW_COLORS.put(v, color);
                 if (tintStatusIcon(v, color)) {
                     STATUS_ICON_TINTED.add(v);
@@ -11629,13 +11620,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // vc411/vc476: 签名未变时跳过重绘；但颜色/预设广播置位的强制标记必须照常重绘——
         // 真机证据：换预设后新色已映射，wifi 等普通 View 会重绘，唯独静态电池 View drawHits=0。
         String nextSig = sig.toString();
-        ArrayList<View> geometryChanged = new ArrayList<View>();
-        for (View cv : icons) {
-            String nowGeom = curGeom.get(cv);
-            String prevGeom = sStatusIconLastGeom.get(cv);
-            if (prevGeom == null || !prevGeom.equals(nowGeom)) geometryChanged.add(cv);
-        }
-        boolean changed = !geometryChanged.isEmpty();
+        boolean changed = !nextSig.equals(sStatusIconLastSignature);
         boolean force = sStatusIconForceRepaint;
         sStatusIconForceRepaint = false;
         // G20: a hue-class mismatch means the composed on-canvas colour disagrees with
@@ -11655,14 +11640,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
         }
         sStatusIconLastSignature = nextSig;
-        sStatusIconLastGeom.clear();
-        sStatusIconLastGeom.putAll(curGeom);
-        sStatusIconLastMembers.clear();
-        sStatusIconLastMembers.addAll(icons);
         if (BuildConfig.ENABLE_DIAGNOSTICS) {
-            XposedBridge.log(LOG_PREFIX + "SIC-GATE changedViews=" + geometryChanged.size()
-                    + " force=" + force + " panel=" + sStatusIconPanelMode
-                    + " icons=" + icons.size());
+            XposedBridge.log(LOG_PREFIX + "SIC-GATE changed=" + changed + " force=" + force
+                    + " panel=" + sStatusIconPanelMode + " icons=" + icons.size());
         }
         if (BuildConfig.ENABLE_DIAGNOSTICS && (changed || force || sStatusIconPanelMode)) {
             XposedBridge.log(LOG_PREFIX + statusIconRowDebug(icons));
@@ -11670,13 +11650,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         // G22: remember what this pass considered the row, for the next toggle repaint.
         sStatusIconPaintedMembers = new ArrayList<View>(icons);
         if (!changed && !force) return;
-        if (!force) {
-            // vc760: only invalidate icons whose own identity/geometry changed.
-            // network_speed appearing/disappearing no longer repaints the whole row.
-            for (View v : geometryChanged) {
-                try { v.invalidate(); } catch (Throwable ignored) { }
-            }
-            return;
+        // vc410: static icons (signal / battery / charging) may not repaint after a toggle;
+        // force a redraw so the new draw-hook tint is visible immediately.
+        for (View v : icons) {
+            try { v.invalidate(); } catch (Throwable ignored) { }
         }
         if (force) {
             // vc476: 下拉状态栏之所以能刷新，是因为整行重新布局让“电池容器 + 其子 ImageView”
