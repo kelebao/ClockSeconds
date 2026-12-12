@@ -42,7 +42,7 @@
 | 界面语言 | 应用内界面已适配 **21 种语言**（跟随系统语言自动切换）：简体中文、English、繁體中文、日本語、한국어、Türkçe、Русский、Tiếng Việt、ไทย、Deutsch、Español、Français、Українська、Polski、Português (Brasil)、فارسی、العربية、Bahasa Indonesia、Italiano、Ελληνικά、ქართული；其余语言回落到英文 |
 | 持久化 / 适配范围 | 状态存于 `Settings.Secure`，跨进程共享，重启 SystemUI 或重启设备后保持。**ColorOS 15 / 16（Android 15 / 16）已真机验证**；核心链路只用 AOSP 公开 API，理论上其它厂商同样生效，但作者手上只有 OPPO / 一加的机器，**其它厂商尚未真机验证**。最低支持 Android 10 |
 
-> 当前构建版本为 **vc776 / 1.7.88**（modern API 102 为 `1.7.88-api102`）。更新说明见 [CHANGELOG](CHANGELOG.md)。发布 tag 必须与 `versionCode-versionName` 完全一致，例如 `747-1.7.67`。
+> 当前构建版本为 **vc777 / 1.7.89**（modern API 102 为 `1.7.89-api102`）。更新说明见 [CHANGELOG](CHANGELOG.md)。发布 tag 必须与 `versionCode-versionName` 完全一致，例如 `747-1.7.67`。
 
 ## 颜色效果
 

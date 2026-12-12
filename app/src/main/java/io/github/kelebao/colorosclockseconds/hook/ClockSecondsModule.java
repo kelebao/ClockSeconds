@@ -545,10 +545,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static long sLastSpanTheftLog;
     /** vc773: cached View.setMeasuredDimension for the protected StatClock.onMeasure width patch. */
     private static volatile java.lang.reflect.Method sSetMeasuredDimension;
-    /** vc776: 时钟冻结看门狗；系统超过 90 秒没有给状态栏时钟 setText 就自愈。 */
-    private static volatile long sLastStatusClockSetTextAt = 0L;
+    /** vc777: 每个状态栏时钟实例独立计时；弱引用 + 身份比较，避免厂商覆写 equals 把实例合并。 */
+    private static final Object CLOCK_WATCH_LOCK = new Object();
+    private static final List<ClockWatchState> sClockWatches = new ArrayList<>();
     private static volatile boolean sClockFreezeWatchdogStarted = false;
     private static volatile boolean sClockMeasureHookEnabled = true;
+
+    private static final class ClockWatchState {
+        final WeakReference<TextView> viewRef;
+        long lastSystemWriteAt;
+
+        ClockWatchState(TextView view, long now) {
+            viewRef = new WeakReference<TextView>(view);
+            lastSystemWriteAt = now;
+        }
+    }
 
     // ==================================================================
     // vc773: StatClock measured-width bridge for stacked year/month/day
@@ -756,37 +767,90 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    /** Find or create an identity-safe watch state; caller holds CLOCK_WATCH_LOCK. */
+    private static ClockWatchState findClockWatchLocked(TextView view, boolean addIfMissing, long now) {
+        for (java.util.Iterator<ClockWatchState> it = sClockWatches.iterator(); it.hasNext();) {
+            ClockWatchState state = it.next();
+            TextView watched = state.viewRef.get();
+            if (watched == null) {
+                it.remove();
+                continue;
+            }
+            if (watched == view) return state;
+        }
+        if (addIfMissing) {
+            ClockWatchState state = new ClockWatchState(view, now);
+            sClockWatches.add(state);
+            return state;
+        }
+        return null;
+    }
+
+    /** 新识别的时钟从发现时刻开始计时，覆盖“系统从未发出第一次 setText”的启动边界。 */
+    private static void noteClockWatchDiscovered(TextView view) {
+        if (view == null) return;
+        synchronized (CLOCK_WATCH_LOCK) {
+            findClockWatchLocked(view, true, android.os.SystemClock.uptimeMillis());
+        }
+    }
+
+    /** 记录系统真正写入某个状态栏时钟的时刻；模块自己的写回不调用这里。 */
+    private static void noteClockSystemWrite(TextView view) {
+        if (view == null) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        synchronized (CLOCK_WATCH_LOCK) {
+            ClockWatchState state = findClockWatchLocked(view, true, now);
+            if (state != null) state.lastSystemWriteAt = now;
+        }
+    }
+
     private static void startClockFreezeWatchdog() {
         if (sClockFreezeWatchdogStarted) return;
         sClockFreezeWatchdogStarted = true;
-        // Start the deadline at hook installation, not at the first setText: a clock
-        // that never receives its first system write must still self-heal.
-        sLastStatusClockSetTextAt = android.os.SystemClock.uptimeMillis();
         final Handler handler = new Handler(Looper.getMainLooper());
         handler.postDelayed(new Runnable() {
             @Override public void run() {
                 try {
                     if (!sSelfDisabled) {
-                        TextView view = sClockView;
-                        long last = sLastStatusClockSetTextAt;
                         long now = android.os.SystemClock.uptimeMillis();
-                        if (view != null && isStatusBarClock(view) && isClockEnabled(view)
-                                && last > 0L && now - last > 90_000L) {
-                            // A stuck clock should never leave the experimental width hook
-                            // fighting the layout forever.
-                            sClockMeasureHookEnabled = false;
-                            String base = android.text.format.DateFormat.getTimeFormat(
-                                    view.getContext()).format(new java.util.Date());
-                            if (base != null && !base.isEmpty()) {
+                        final List<TextView> stale = new ArrayList<>();
+                        synchronized (CLOCK_WATCH_LOCK) {
+                            for (java.util.Iterator<ClockWatchState> it = sClockWatches.iterator();
+                                 it.hasNext();) {
+                                ClockWatchState state = it.next();
+                                TextView view = state.viewRef.get();
+                                if (view == null) {
+                                    it.remove();
+                                    continue;
+                                }
+                                if (now - state.lastSystemWriteAt > 90_000L) stale.add(view);
+                            }
+                        }
+                        int healed = 0;
+                        for (TextView view : stale) {
+                            try {
+                                CharSequence cur = view.getText();
+                                boolean timeLike = looksLikeClockText(cur)
+                                        || looksLikeClockText(BASE_TEXT.get(view));
+                                if (!isClockEnabled(view) || !isLiveStatusBarClock(view)
+                                        || !timeLike) {
+                                    continue;
+                                }
+                                sClockMeasureHookEnabled = false;
+                                String base = android.text.format.DateFormat.getTimeFormat(
+                                        view.getContext()).format(new java.util.Date());
+                                if (base == null || base.isEmpty()) continue;
                                 BASE_TEXT.put(view, base);
                                 if (secondsOn()) writeTime(view); else writeMinuteOnly(view);
-                                sLastStatusClockSetTextAt =
-                                        android.os.SystemClock.uptimeMillis();
-                                if (BuildConfig.ENABLE_DIAGNOSTICS) {
-                                    XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-WATCHDOG self-heal"
-                                            + " lastAgeMs=" + (now - last));
-                                }
+                                noteClockSystemWrite(view);
+                                healed++;
+                            } catch (Throwable ignored) {
+                                // One bad clock instance must not block the others.
                             }
+                        }
+                        if (healed > 0 && BuildConfig.ENABLE_DIAGNOSTICS) {
+                            XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-WATCHDOG self-heal views="
+                                    + healed);
                         }
                     }
                 } catch (Throwable ignored) {
@@ -917,8 +981,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     logCandidate(view);
                     // DEBUG 探针：打印每一次命中状态栏时钟的 setText（含调用者），定位颜色覆盖源。
                     if (barClock) {
-                        // vc776: remember a real system-clock write; the watchdog uses this.
-                        sLastStatusClockSetTextAt = android.os.SystemClock.uptimeMillis();
+                        // vc777: per-view heartbeat; module self-heal writes also count,
+                        // so a still-frozen system cannot make the watchdog rewrite every 15s.
+                        noteClockSystemWrite(view);
                         logProbeSetText(view, param.args != null && param.args.length > 0
                                 ? param.args[0] : null);
                         // 抓凶探针 B：hook 时钟真实运行类的 setText（每类一次）。
@@ -1354,6 +1419,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (!isStatusBarClock(view)) {
             return;
         }
+        // vc777: start this instance's watchdog deadline as soon as it is recognized,
+        // even if the system never issues a first clock setText on this ROM.
+        noteClockWatchDiscovered(view);
         // 缓存时钟视图与其屏幕边界（供全局 dispatchTouchEvent 监听做点击/长按命中判断）。
         // 必须放在 CONFIGURED 去重检查之前：WeakHashMap 依赖 equals/hashCode，而部分厂商时钟
         // （如 Oplus StatClock）覆写了 equals，不同实例会被误判为「已配置」而提前 return，
