@@ -7,6 +7,11 @@
 - 真机像素对比：ColorOS15 在 99%/120%/140% 三档日期字号下，日期模式右侧空白在 16dp 与 8dp 都是 65px，8dp 没有缩小空白；时段模式为 31px。原因是 ColorOS 的 `88:88:88` minWidth 决定了时钟宽度，16dp 安全余量不是瓶颈。
 - 本版本保留 vc776 BASE_TEXT 修复与 vc777 多实例看门狗，仅回滚无效实验。
 
+### 发布
+- GitHub 主仓库：tag `v1.7.91`，Release https://github.com/kelebao/ClockSeconds/releases/tag/v1.7.91 ，附件为 modern/legacy 正式包与中英文完整说明。
+- Xposed-Modules-Repo 模块仓库：tag `779-1.7.91`，Release https://github.com/Xposed-Modules-Repo/io.github.kelebao.colorosclockseconds/releases/tag/779-1.7.91 ，附件为 legacy 正式包（模块仓库命名）与同一份中英文说明。
+- 两处 Release 均已置 draft=false；附件均无 `-test.clockprobe` 诊断包；正文 SHA-256 一致。
+
 ## [vc777] 1.7.89
 
 ### 改进
