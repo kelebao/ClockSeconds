@@ -6,7 +6,7 @@ local.properties
 .secrets/
 deliverables/
 
-# APK 产物不入库（交付统一放 deliverables/）
+# APK 产物不入库（交付统一归档到 dist/vc<versionCode>/）
 *.apk
 
 # 本机调试产物（logcat 导出、LSPosed 配置库快照）
@@ -39,3 +39,18 @@ docs/handoff/
 
 # 根目录旧交接文档（本地保留，勿入库）
 /项目交接-*.md
+
+# 大体积本地临时验证目录（截图/logcat/apk 缓存，勿入库）
+/.tmp*/
+/.tmp-*
+
+# 本地交付归档目录（APK + SHA256SUMS，由发布流程维护，不入库）
+/dist/
+
+# logcat/诊断导出
+*.log
+
+# 签名材料绝不入库；模板 tools/keystore.properties.template 例外
+keystore.properties
+*.jks
+*.p12
