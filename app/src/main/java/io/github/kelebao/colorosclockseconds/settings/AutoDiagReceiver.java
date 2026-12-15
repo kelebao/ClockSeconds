@@ -105,7 +105,7 @@ public final class AutoDiagReceiver extends BroadcastReceiver {
 
     private static void sendRun(Context context) {
         try {
-            Intent it = new Intent(ClockSecondsConfig.ACTION_AUTO_RUN_DIAGNOSTIC);
+            Intent it = new Intent(ClockSecondsConfig.ACTION_AUTO_DIAG_TRIGGER);
             it.setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE);
             context.sendBroadcast(it);
         } catch (Throwable t) {

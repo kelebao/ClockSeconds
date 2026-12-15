@@ -10414,13 +10414,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     XposedBridge.log(LOG_PREFIX + "config receiver register failed: " + t);
                 }
                 // vc639: debug 专用无界面诊断入口，绕过 CONFIG signature 门禁；
-                // 只注册 ACTION_AUTO_RUN_DIAGNOSTIC，release 不注册。
+                // 只注册 ACTION_AUTO_DIAG_TRIGGER，release 不注册。
                 if (BuildConfig.DEBUG) {
                     try {
                         BroadcastReceiver autoDiag = new BroadcastReceiver() {
                             @Override
                             public void onReceive(Context ctx, Intent intent) {
-                                if (!ClockSecondsConfig.ACTION_AUTO_RUN_DIAGNOSTIC.equals(
+                                if (!ClockSecondsConfig.ACTION_AUTO_DIAG_TRIGGER.equals(
                                         intent.getAction())) return;
                                 try {
                                     ContentResolver cr = ctx.getContentResolver();
@@ -10445,7 +10445,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                             }
                         };
                         IntentFilter autoFilter = new IntentFilter(
-                                ClockSecondsConfig.ACTION_AUTO_RUN_DIAGNOSTIC);
+                                ClockSecondsConfig.ACTION_AUTO_DIAG_TRIGGER);
                         if (Build.VERSION.SDK_INT >= 33) {
                             context.registerReceiver(autoDiag, autoFilter,
                                     null, null, Context.RECEIVER_EXPORTED);
