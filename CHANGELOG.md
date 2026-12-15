@@ -6,6 +6,7 @@
 - 听音乐灵动岛出现后状态栏时间消失：新增 debug-only `SIC-CLOCK-VIS` 探针，hook `View.setVisibility`，只记录 `StatClock` 及其祖先的变化（旧/新可见性、alpha、坐标、父链、文本、线程、调用栈）。
 - 诊断 JSON 新增 `clockVisibilityCheck`：当前缓存时钟/候选/祖先链可见性 + 最近可见性变化事件与 verdict，用于判断是系统隐藏、模块误操作还是父布局遮挡。
 - 新增 `SIC-CLOCK-HIDDEN` 探针，hook `HiddenIconDispatcherImpl.setHiddenIconAreas/setHiddenStatusBarIcon` 与 `StatClock.onHiddenChanged`，输出 hidden Rect、时钟屏幕矩形、是否相交和调用栈；诊断 JSON 增加 `hiddenAreaCheck`。
+- 直接 hook `StatClock.setVisibility`（重写方法，基类 `View.setVisibility` 捕不到），记录旧/新可见性与调用栈。
 - 已抓到现场：灵动岛胶囊隐藏区 `[430,0][810,139]`（宽380），时钟 `[60,22][454,126]`，重叠24px，随后 `StatClock.setVisibility(4)`；调用栈为 `CapsulePluginContainerController.notifyHomeRect ← ChangeListenerManager.notifyPlaceHolderWidth`。时钟缩窄到 `[59,25][309,129]` 后同一隐藏区 `overlap=false`，时钟恢复可见。
 - 该探针受 `BuildConfig.ENABLE_DIAGNOSTICS` 保护，正式 release 包不包含，行为不变；本次只做诊断，不改正式版行为。
 

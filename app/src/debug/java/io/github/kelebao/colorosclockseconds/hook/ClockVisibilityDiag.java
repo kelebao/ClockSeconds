@@ -95,6 +95,21 @@ final class ClockVisibilityDiag {
                     } catch (Throwable ignored) { }
                 }
             });
+            // StatClock overrides setVisibility; hook the override itself (the base View
+            // hook does not intercept virtual dispatch).
+            XposedBridge.hookAllMethods(clockClass, "setVisibility", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.thisObject instanceof View)) return;
+                        if (param.args == null || param.args.length == 0
+                                || !(param.args[0] instanceof Integer)) return;
+                        View v = (View) param.thisObject;
+                        int to = ((Integer) param.args[0]).intValue();
+                        int from = v.getVisibility();
+                        if (from != to) recordChange(v, from, to);
+                    } catch (Throwable ignored) { }
+                }
+            });
         } catch (Throwable ignored) { }
     }
 
