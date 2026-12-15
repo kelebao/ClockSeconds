@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc806] 1.8.12
+
+### 修复
+- 电池文字识别从“任意 2–5 位数字 + %”收紧到状态栏电池区：通知行/Heads-up 排除；AOD、锁屏电池容器保留；顶部状态栏内还要求父链属于 battery/charge 或状态栏图标区。避免图标颜色开启时误伤通知里的 “100%”。
+
+### 工程
+- 新增 LunarText 作为月/日名称唯一数据源；LunarMarkText、HolidayCalendar、WeatherClockWidgetProvider 共用，保留“冬月/腊月”和“十一月/十二月”两种既有显示。
+- 新增 LunarTextTest 覆盖三种月份风格与日期边界。
+
 ## [vc805] 1.8.11
 
 ### 修复
