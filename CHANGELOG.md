@@ -1,5 +1,14 @@
 # 更新日志（Changelog）
 
+## [vc809] 1.8.15
+
+### 修复
+- 横屏转竖屏后状态栏系统图标先变纯色、数秒后才恢复渐变：方向切换时 `sStatusIconOrientation` 的更新只在 `!panelMode` 分支执行，`STATUS_ICON_PENDING` 从不随旋转清理；旧方向 View 混入新 `STATUS_ICON_VIEWS`（实测 captured 25→47），并把 row band 从正常 504 拉到 574。
+- 旋转后 view 绝对坐标从横屏 x2173→2677 变为竖屏 x666→1170，两段宽度都为 504；但旧 sample 在 2 秒窗口内未过期，union 取 min(666)…max(2677)=2011。渐变按 2011 宽采样后右侧图标局部全是同一绿色，直到旧 sample 过期才恢复（实测纯色窗约 1.2–2.1 秒，色相跨度仅 9°）。
+- 现在 apply 入口无条件检测 orientation：变化时清空 row sample、清空 PENDING、强制重绘，并禁止新方向首次采样使用旧方向 band/坐标作为种子；实测旋转后首个 row band 直接为 504，1.3 秒时色相跨度已是完整 162°。
+- 注册 `Intent.ACTION_CONFIGURATION_CHANGED`，旋转/配置变化后按 0/150/400/800/1500/2500ms 多次主动重算，不再只等 1 秒 ticker 逐次追。
+- statusIconCheck 新增 orientation / pendingCount / rowSampleCount / rowOrientation，便于远程确认切换后的状态。
+
 ## [vc808] 1.8.14
 
 ### 修复

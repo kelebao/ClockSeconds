@@ -343,6 +343,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final int[] sRowSampleRight = new int[SIC_ROW_SAMPLE_MAX];
     private static int sRowSampleCount = 0;
     private static int sStatusIconOrientation = -1;
+    /** vc809: just changed orientation -> do not seed the new band with old-orientation screen coords. */
+    private static boolean sStatusIconOrientationReset = false;
     /** vc476: 充电态 number/TextView 与电池体分离，单独缓存后在绘制时压暗，恢复数字对比。 */
     private static final WeakIdentitySet<View> STATUS_ICON_BATTERY_NUMBERS = new WeakIdentitySet<View>();
     /** vc805: battery percentage TextViews whose current text colour was set to white by us. */
@@ -9736,6 +9738,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         filter.addAction(Intent.ACTION_SCREEN_ON);
         // vc656: AOD 在息屏后才出现，补 SCREEN_OFF 触发锁屏/AOD 电池捕获。
         filter.addAction(Intent.ACTION_SCREEN_OFF);
+        // vc809: rotation changes the config; re-apply immediately instead of waiting
+        // for the 1s status-icon ticker (the old behaviour left icons纯色 for seconds).
+        filter.addAction(Intent.ACTION_CONFIGURATION_CHANGED);
                 BroadcastReceiver receiver = new BroadcastReceiver() {
                     @Override
                     public void onReceive(Context ctx, Intent intent) {
@@ -9756,6 +9761,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 if (BuildConfig.ENABLE_DIAGNOSTICS) {
                                     scheduleLockscreenBatteryCapture(1200L);
                                 }
+                                return;
+                            }
+                            if (Intent.ACTION_CONFIGURATION_CHANGED.equals(action)) {
+                                scheduleStatusIconOrientationReflow();
                                 return;
                             }
                             if (Intent.ACTION_TIME_CHANGED.equals(action)
@@ -11780,6 +11789,28 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         scheduleStatusIconRefresh(120L);
     }
 
+    /** vc809: config/rotation change -> several fast re-applies before the 1s ticker catches up. */
+    private static void scheduleStatusIconOrientationReflow() {
+        if (!sStatusIconGradientOn || sSelfDisabled) return;
+        Handler h = sStatusIconHandler;
+        if (h == null) {
+            h = new Handler(Looper.getMainLooper());
+            sStatusIconHandler = h;
+        }
+        final Handler fh = h;
+        for (final long delay : new long[]{0L, 150L, 400L, 800L, 1500L, 2500L}) {
+            fh.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (!sStatusIconGradientOn || sSelfDisabled) return;
+                    try {
+                        sStatusIconForceRepaint = true;
+                        applyStatusIconGradientFromClock();
+                    } catch (Throwable ignored) { }
+                }
+            }, delay);
+        }
+    }
+
     private static void scheduleStatusIconRefresh(long delayMs) {
         if (!sStatusIconGradientOn || sSelfDisabled || sStatusIconRefreshScheduled) {
             return;
@@ -12014,6 +12045,20 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         View root = clock.getRootView();
         STATUS_ICON_VIEWS.clear();
+        // vc809: orientation changes leave old-orientation pending views and row samples.
+        // Reset them before collection (this block must run regardless of panelMode).
+        int orientationNow = ctx.getResources().getConfiguration().orientation;
+        if (sStatusIconOrientation != orientationNow) {
+            sStatusIconOrientation = orientationNow;
+            sStatusIconOrientationReset = true;
+            synchronized (SIC_ROW_BOUNDS_LOCK) { sRowSampleCount = 0; }
+            STATUS_ICON_PENDING.clear();
+            sStatusIconForceRepaint = true;
+            if (BuildConfig.ENABLE_DIAGNOSTICS) {
+                XposedBridge.log(LOG_PREFIX + "SIC-ORIENTATION " + orientationNow
+                        + " pending=" + STATUS_ICON_PENDING.size());
+            }
+        }
         // vc454: reset structural diagnostics every pass.
         sStatusIconUnknownSkipped = 0;
         sStatusIconStructuralSkipped = 0;
@@ -12155,23 +12200,14 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         if (!sStatusIconPanelMode && isOplusDevice()) {
             synchronized (SIC_ROW_BOUNDS_LOCK) {
                 long now = android.os.SystemClock.uptimeMillis();
-                // vc678: 横竖屏坐标不兼容，绝不能把竖屏 left 和横屏 right 拼在一起。
-                // 方向变化时清空窗口，并用上一帧带宽在新坐标系里做种子。
-                int orientation = ctx.getResources().getConfiguration().orientation;
-                if (sStatusIconOrientation != orientation) {
-                    int prevBand = STATUS_ICON_GRAD_W;
-                    sStatusIconOrientation = orientation;
-                    sRowSampleCount = 0;
-                    if (prevBand > 0 && rowRight > prevBand) {
-                        sRowSampleAt[0] = now;
-                        sRowSampleLeft[0] = rowRight - prevBand;
-                        sRowSampleRight[0] = rowRight;
-                        sRowSampleCount = 1;
-                    }
-                }
+                // vc809: orientation change is handled at apply entry; never seed the new
+                // orientation with the previous screen coordinates again. (Both orientations
+                // are 504 wide, but landscape x2173..2677 and portrait x666..1170 union to
+                // 2011, keeping icons solid for SIC_ROW_WINDOW_MS after rotation.)
                 // vc677: 面板停留超过 2 秒会让窗口为空，旋转/收起后的第一拍又会塌成 91。
                 // 用上一帧已生效的行带做种子，只桥接这一拍，随后仍按新样本收敛。
-                if (sRowSampleCount == 0 && STATUS_ICON_GRAD_W > 0) {
+                if (sRowSampleCount == 0 && STATUS_ICON_GRAD_W > 0
+                        && !sStatusIconOrientationReset) {
                     sRowSampleAt[0] = now;
                     sRowSampleLeft[0] = STATUS_ICON_GRAD_LEFT;
                     sRowSampleRight[0] = STATUS_ICON_GRAD_LEFT + STATUS_ICON_GRAD_W;
@@ -12202,6 +12238,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 rowRight = stableRight;
             }
         }
+        sStatusIconOrientationReset = false;
 
         int[] colors = digitColors(clock);
         int sysText = ClockSecondsConfig.getSystemTextColor(
@@ -13417,6 +13454,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         List<View> icons = statusIconList();
         try {
             o.put("switch", sStatusIconGradientOn);
+            try { if (sClockView != null) o.put("orientation",
+                    sClockView.getResources().getConfiguration().orientation); } catch (Throwable ignored) { }
+            o.put("pendingCount", STATUS_ICON_PENDING.size());
+            o.put("rowSampleCount", sRowSampleCount);
+            o.put("rowOrientation", sStatusIconOrientation);
             org.json.JSONObject btCheck = batteryTextDiagnosticJson();
             o.put("batteryTextCheck", btCheck);
             o.put("qsTileCheck", qsTileCheckJson());
