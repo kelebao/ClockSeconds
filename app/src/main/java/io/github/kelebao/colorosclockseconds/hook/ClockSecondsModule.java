@@ -10533,33 +10533,62 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return result;
     }
 
+    /**
+     * vc806: battery-text side effects must stay inside the status-bar battery area.
+     * Bare "100%" texts inside notification rows / heads-up / media content are not battery
+     * readouts and must never be recoloured, even when the icon-colour switch is on.
+     */
+    private static boolean isBatteryTextLocation(View v, boolean namedBattery) {
+        try {
+            if (isHeadsUpNotificationView(v) || isInsideNotificationRow(v)) return false;
+            if (isAodBatteryDigit(v)) return true;
+            String chain = statusIconParentChain(v).toLowerCase(java.util.Locale.ROOT);
+            boolean batteryParent = chain.contains("battery") || chain.contains("charge");
+            if (isKeyguardWindowView(v) && batteryParent) return true;
+            int[] loc = new int[2];
+            v.getLocationOnScreen(loc);
+            if (loc[1] < -8 || loc[1] > 300) return false;
+            boolean statusBarParent = chain.contains("status_bar") || chain.contains("statusbar")
+                    || chain.contains("status_icons") || chain.contains("statusicons");
+            // Resource names such as battery_percentage_view are strong evidence; bare
+            // digit% text additionally needs a battery/charge ancestor.
+            return namedBattery ? (batteryParent || statusBarParent) : batteryParent;
+        } catch (Throwable t) {
+            noteHookError(t);
+            return false;
+        }
+    }
+
     private static boolean computeBatteryTextLike(View v) {
+        boolean named = false;
         try {
             String rn = statusIconResName(v).toLowerCase(java.util.Locale.ROOT);
-            if (rn.contains("battery") || rn.contains("percent")) return true;
+            if (rn.contains("battery") || rn.contains("percent")) named = true;
         } catch (Throwable ignored) { }
         try {
             CharSequence cd = v.getContentDescription();
             if (cd != null) {
                 String d = cd.toString().toLowerCase(java.util.Locale.ROOT);
-                if (d.contains("battery") || d.contains("电量")) return true;
+                if (d.contains("battery") || d.contains("电量")) named = true;
             }
         } catch (Throwable ignored) { }
         // vc612: 部分 ROM 的充电百分比是独立 TextView，资源名不含 battery/percent。
+        boolean textPercent = false;
         if (v instanceof android.widget.TextView) {
             CharSequence txt = ((android.widget.TextView) v).getText();
             if (txt != null) {
                 String s = txt.toString().trim();
-                if (s.endsWith("%") && s.length() <= 4) {
+                if (s.endsWith("%") && s.length() >= 2 && s.length() <= 5) {
                     boolean digits = true;
                     for (int i = 0; i < s.length() - 1; i++) {
                         if (s.charAt(i) < '0' || s.charAt(i) > '9') { digits = false; break; }
                     }
-                    if (digits) return true;
+                    textPercent = digits;
                 }
             }
         }
-        return false;
+        if (!named && !textPercent) return false;
+        return isBatteryTextLocation(v, named);
     }
 
     private static final WeakHashMap<View, Boolean> BATTERY_ICON_CACHE =
@@ -13178,6 +13207,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         org.json.JSONObject o = new org.json.JSONObject();
         try {
             o.put("switch", sStatusIconGradientOn);
+            o.put("locationGuard", "statusbar-battery-or-aod");
             java.util.Set<TextView> seen = java.util.Collections.newSetFromMap(
                     new java.util.IdentityHashMap<TextView, Boolean>());
             java.util.List<TextView> found = new java.util.ArrayList<>();
