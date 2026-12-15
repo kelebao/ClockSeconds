@@ -1,5 +1,7 @@
 package io.github.kelebao.colorosclockseconds.widget;
 
+import io.github.kelebao.colorosclockseconds.LunarText;
+
 import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
@@ -89,15 +91,6 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
             };
     /** vc436：秒针交给前台服务，AlarmManager 只做 15 分钟看门狗。 */
     private static final long WATCHDOG_INTERVAL_MS = 15L * 60L * 1000L;
-
-    private static final String[] LUNAR_MONTHS = {
-            "正", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"
-    };
-    private static final String[] LUNAR_DAYS = {
-            "初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十",
-            "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十",
-            "廿一", "廿二", "廿三", "廿四", "廿五", "廿六", "廿七", "廿八", "廿九", "三十"
-    };
 
     private static ComponentName component(Context context) {
         return new ComponentName(context, WeatherClockWidgetProvider.class);
@@ -1056,7 +1049,7 @@ public class WeatherClockWidgetProvider extends AppWidgetProvider {
             int day = cal.get(android.icu.util.ChineseCalendar.DAY_OF_MONTH);
             boolean leap = cal.get(android.icu.util.ChineseCalendar.IS_LEAP_MONTH) != 0;
             if (month < 0 || month > 11 || day < 1 || day > 30) return "";
-            return (leap ? "闰" : "") + LUNAR_MONTHS[month] + "月" + LUNAR_DAYS[day - 1];
+            return (leap ? "闰" : "") + LunarText.monthWeather(month + 1) + "月" + LunarText.day(day);
         } catch (Throwable ignored) {
             return "";
         }
