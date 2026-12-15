@@ -141,6 +141,7 @@
     <string name="settings_mark_mode_period">Время суток</string>
     <string name="settings_mark_periods">Ночь,Раннее утро,Утро,Полдень,День,Вечер,Поздняя ночь</string>
     <string name="settings_mark_mode_date">Дата</string>
+    <string name="settings_mark_mode_lunar">Лунная дата</string>
     <string name="settings_mark_mode_custom">Свой</string>
     <string name="settings_mark_position_label">Положение</string>
     <string name="settings_mark_position_before">Префикс</string>

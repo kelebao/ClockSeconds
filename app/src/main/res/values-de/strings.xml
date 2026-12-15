@@ -141,6 +141,7 @@ Quellcode dieses Moduls: MIT © kelebao</string>
     <string name="settings_mark_mode_period">Tageszeit</string>
     <string name="settings_mark_periods">Nachts,Früh morgens,Vormittags,Mittags,Nachmittags,Abends,Spät nachts</string>
     <string name="settings_mark_mode_date">Datum</string>
+    <string name="settings_mark_mode_lunar">Mondkalender</string>
     <string name="settings_mark_mode_custom">Benutzerdef.</string>
     <string name="settings_mark_position_label">Position</string>
     <string name="settings_mark_position_before">Präfix</string>

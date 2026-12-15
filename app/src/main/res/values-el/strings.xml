@@ -141,6 +141,7 @@
     <string name="settings_mark_mode_period">Μέρος της ημέρας</string>
     <string name="settings_mark_periods">Νύχτα,Πρωί νωρίς,Πρωί,Μεσημέρι,Απόγευμα,Βράδυ,Αργά τη νύχτα</string>
     <string name="settings_mark_mode_date">Ημερομηνία</string>
+    <string name="settings_mark_mode_lunar">Σεληνιακή ημερομηνία</string>
     <string name="settings_mark_mode_custom">Προσαρμοσμένο</string>
     <string name="settings_mark_position_label">Θέση</string>
     <string name="settings_mark_position_before">Πρόθεμα</string>

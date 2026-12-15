@@ -25,7 +25,6 @@ public final class ClockTextParser {
 
     /** 解析结果；{@code null} 表示不是时钟文本。 */
     public static final class Parsed {
-        public final String original;
         /** 保留原始小时写法与分隔符的 HH:mm（可带上午/下午前缀），不含秒。 */
         public final String timePrefix;
         /** 时间之后的日期/星期后缀；没有则为空串。 */
@@ -38,9 +37,8 @@ public final class ClockTextParser {
         public final boolean hasDate;
         public final String period;
 
-        private Parsed(String original, String timePrefix, String suffix, int hour, int minute,
+        private Parsed(String timePrefix, String suffix, int hour, int minute,
                 int second, boolean hasSeconds, boolean hasDate, String period) {
-            this.original = original;
             this.timePrefix = timePrefix;
             this.suffix = suffix;
             this.hour = hour;
@@ -59,7 +57,7 @@ public final class ClockTextParser {
     private static final Pattern CLOCK = Pattern.compile(
             "^\\s*(?:(上午|下午|早上|晚上|凌晨|中午|深夜|AM|PM|am|pm)\\s*)?"
                     + "(\\d{1,2})[:：](\\d{2})(?:[:：](\\d{2}))?"
-                    + "(?:\\s*(.+?))?\\s*$");
+                    + "(?:\\s*(.+?))?\\s*(上午|下午|早上|晚上|凌晨|中午|深夜|AM|PM|am|pm)?\\s*$");
 
     /**
      * vc605: 前后缀放在时间前面时，系统看到的文本形如「2026/12/5 18:01」。
@@ -86,19 +84,30 @@ public final class ClockTextParser {
     private ClockTextParser() {
     }
 
-    /** 去掉零宽标记与首尾空白；不会改动正常字符。 */
+    /** vc794 L11: one invisible-padding definition shared by parse/render/measure paths. */
+    private static boolean isInvisiblePadding(char c) {
+        return c == (char) 0x200B || c == (char) 0x200C || c == (char) 0x200D
+                || c == (char) 0x200E || c == (char) 0x200F || c == (char) 0xFEFF
+                || c == (char) 0xE000 || c == (char) 0x2002 || c == (char) 0x2004
+                || c == (char) 0x2005 || c == (char) 0x2006 || c == (char) 0x2009
+                || c == (char) 0x200A;
+    }
+
+    /** 去掉零宽标记、不可见填充与首尾空白；不会改动正常字符。 */
     public static String clean(CharSequence text) {
         if (text == null) {
             return "";
         }
-        return text.toString()
-                .replace("\u200B", "")
-                .replace("\u200C", "")
-                .replace("\u200D", "")
-                .replace("\u200E", "")
-                .replace("\u200F", "")
-                .replace("\uFEFF", "")
-                .trim();
+        StringBuilder b = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\u00A0' || c == '\u202F') {
+                b.append(' ');
+            } else if (!isInvisiblePadding(c)) {
+                b.append(c);
+            }
+        }
+        return b.toString().trim();
     }
 
     /** 严格解析；不是时钟文本时返回 {@code null}。 */
@@ -107,7 +116,6 @@ public final class ClockTextParser {
         if (s.length() < 4 || s.length() > 64) {
             return null;
         }
-        String original = s;
         Matcher leading = LEADING_DATE.matcher(s);
         if (leading.find()) {
             s = s.substring(leading.end());
@@ -120,28 +128,70 @@ public final class ClockTextParser {
             int hour = Integer.parseInt(m.group(2));
             int minute = Integer.parseInt(m.group(3));
             int second = m.group(4) == null ? -1 : Integer.parseInt(m.group(4));
-            if (hour < 0 || hour > 23 || minute < 0 || minute > 59
-                    || (second >= 0 && second > 59)) {
-                return null;
-            }
             String suffix = m.group(5) == null ? "" : m.group(5).trim();
+            String trailingPeriod = m.group(6) == null ? "" : m.group(6);
+            // vc791 MH5: "3:43 PM" / "3:43:20 pm" 的时间段写在时间之后；
+            // CLOCK 的懒后缀会把 "PM" / "PM 周六" / "周六 PM" 吞进 group5，这里再从 suffix 剥离。
+            String periodInSuffix = trailingPeriod;
+            if (!suffix.isEmpty()) {
+                String[] pieces = suffix.split("\\s+", 2);
+                if (pieces.length == 1 && isPeriodWord(pieces[0])) {
+                    periodInSuffix = pieces[0];
+                    suffix = "";
+                } else if (pieces.length == 2 && isPeriodWord(pieces[0])) {
+                    periodInSuffix = pieces[0];
+                    suffix = pieces[1].trim();
+                } else if (pieces.length == 2 && isPeriodWord(pieces[1])) {
+                    periodInSuffix = pieces[1];
+                    suffix = pieces[0].trim();
+                }
+            }
             boolean hasDate = !suffix.isEmpty();
             if (hasDate && !DATE_SUFFIX.matcher(suffix).matches()) {
                 return null;
             }
-            int start = m.group(1) != null ? m.start(1) : m.start(2);
-            String timePrefix = s.substring(start, m.end(3)).trim();
-            String period = m.group(1) == null ? "" : m.group(1);
-            return new Parsed(original, timePrefix, suffix, hour, minute, second,
+            if (hour < 0 || hour > 23 || minute < 0 || minute > 59
+                    || (second >= 0 && second > 59)) {
+                return null;
+            }
+            String timePrefix = s.substring(
+                    m.group(1) != null ? m.start(1) : m.start(2), m.end(3)).trim();
+            String period = m.group(1) != null ? m.group(1) : periodInSuffix;
+            if (m.group(1) == null && !period.isEmpty()) {
+                timePrefix = timePrefix + " " + period;
+            }
+            return new Parsed(timePrefix, suffix, hour, minute, second,
                     m.group(4) != null, hasDate, period);
         } catch (NumberFormatException ignored) {
             return null;
         }
     }
 
+    private static boolean isPeriodWord(String s) {
+        return "上午".equals(s) || "下午".equals(s) || "早上".equals(s) || "晚上".equals(s)
+                || "凌晨".equals(s) || "中午".equals(s) || "深夜".equals(s)
+                || "AM".equals(s) || "PM".equals(s) || "am".equals(s) || "pm".equals(s);
+    }
+
+    /** vc793 M19: expose the system leading date stripped before clock matching. */
+    public static String leadingDatePart(CharSequence text) {
+        String s = clean(text);
+        Matcher leading = LEADING_DATE.matcher(s);
+        return leading.find() ? s.substring(0, leading.end()).trim() : "";
+    }
+
     /** 便捷判断：是否是可接管的时钟文本。 */
     public static boolean isClockText(CharSequence text) {
         return parse(text) != null;
+    }
+
+    /**
+     * vc791 H6: 当前文本是模块自己写入的（日期占位 "0" / 右贴 U+E000 / 尾部 U+200B）时，
+     * 解析会失败；回退用模块缓存的系统原文 BASE_TEXT 再解析，守卫不能因此失效。
+     */
+    public static Parsed parseWithFallback(CharSequence text, CharSequence fallback) {
+        Parsed p = parse(text);
+        return p != null ? p : parse(fallback);
     }
 
     /** 诊断用：角色/解析摘要。 */

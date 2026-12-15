@@ -141,6 +141,7 @@
     <string name="settings_mark_mode_period">დღის ნაწილი</string>
     <string name="settings_mark_periods">ღამე,დილის ადრე,დილა,შუადღე,ნაშუადღევი,საღამო,გვიან ღამე</string>
     <string name="settings_mark_mode_date">თარიღი</string>
+    <string name="settings_mark_mode_lunar">მთვარის თარიღი</string>
     <string name="settings_mark_mode_custom">მორგებული</string>
     <string name="settings_mark_position_label">მდებარეობა</string>
     <string name="settings_mark_position_before">პრეფიქსი</string>

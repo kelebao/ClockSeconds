@@ -98,6 +98,35 @@ public class ClockRoleClassifierTest {
     }
 
     @Test
+    public void phoneStillHandlesSundayLabel() {
+        ClockViewFacts f = live("clock", "com.android.systemui.statusbar.policy.Clock", "12:34 周日")
+                .windowType(2000)
+                .statusBarWindow(true)
+                .largeScreen(false)
+                .hasStatusBarName(true)
+                .hasClockName(true)
+                .build();
+        ClockRoleClassifier.Result r = ClockRoleClassifier.classify(f, parse("12:34 周日"), false);
+        assertEquals(ClockRoleClassifier.Role.STATUS_BAR, r.role);
+        assertTrue(r.writable);
+    }
+
+    @Test
+    public void notificationHeaderInsideRowIsStillRecognised() {
+        ClockViewFacts f = live("header_clock",
+                "com.android.systemui.statusbar.views.MiuiNotificationHeaderClock", "12:34:56")
+                .windowType(2040)
+                .shadeWindow(true)
+                .insideNotificationRow(true)
+                .parentChain("com.android.systemui.statusbar.notificationheader.NotificationHeaderView")
+                .hasQsName(true)
+                .build();
+        ClockRoleClassifier.Result r = ClockRoleClassifier.classify(f, parse("12:34:56"), false);
+        assertEquals(ClockRoleClassifier.Role.NOTIFICATION_HEADER, r.role);
+        assertTrue(r.writable);
+    }
+
+    @Test
     public void shadeQsClock() {
         ClockViewFacts f = live("qs_footer_clock", "com.oplus.systemui.qs.widget.SimpleQsClock",
                 "12:34:56")

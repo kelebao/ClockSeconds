@@ -141,6 +141,7 @@
     <string name="settings_mark_mode_period">시간대</string>
     <string name="settings_mark_periods">심야,이른 아침,오전,정오,오후,저녁,늦은 밤</string>
     <string name="settings_mark_mode_date">날짜</string>
+    <string name="settings_mark_mode_lunar">음력</string>
     <string name="settings_mark_mode_custom">사용자</string>
     <string name="settings_mark_position_label">위치</string>
     <string name="settings_mark_position_before">접두사</string>

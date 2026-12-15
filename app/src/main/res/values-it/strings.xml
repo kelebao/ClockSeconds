@@ -141,6 +141,7 @@ Codice sorgente di questo modulo: MIT © kelebao</string>
     <string name="settings_mark_mode_period">Fascia della giornata</string>
     <string name="settings_mark_periods">Notte,Prima mattina,Mattina,Mezzogiorno,Pomeriggio,Sera,Notte fonda</string>
     <string name="settings_mark_mode_date">Data</string>
+    <string name="settings_mark_mode_lunar">Data lunare</string>
     <string name="settings_mark_mode_custom">Personalizzato</string>
     <string name="settings_mark_position_label">Posizione</string>
     <string name="settings_mark_position_before">Prefisso</string>

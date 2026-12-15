@@ -29,6 +29,9 @@ import java.util.List;
  * 而 Activity 的 dispatchTouchEvent 是触摸分发最上游，UP/CANCEL 必然能收到。</p>
  */
 public class PressTiltEffect {
+    /** 明确标记“自带反馈/不该带动整卡”的控件；前后缀页签用它免倾斜。 */
+    public static final String NO_TILT_TAG = "no_press_tilt";
+
     /** 按下瞬间回调（可用于播放按压音等）。 */
     public interface OnPressDownListener {
         void onPressDown();
@@ -140,9 +143,12 @@ public class PressTiltEffect {
             return false;
         }
         // vc603: 自定义文字的「时间前面 / 时间后面」输入框点击/聚焦时也不该带动整张卡片倾斜。
-        if (v instanceof android.widget.Switch || v instanceof android.widget.SeekBar
+        // vc787: 时间前后缀所有页签/位置按钮自带选中反馈，点它们不带动整卡倾斜。
+        if (NO_TILT_TAG.equals(v.getTag())
+                || v instanceof android.widget.Switch || v instanceof android.widget.SeekBar
                 || v instanceof android.widget.EditText
-                || v instanceof android.widget.RadioButton) {
+                || v instanceof android.widget.RadioButton
+                || v instanceof android.widget.CheckBox) {
             v.getGlobalVisibleRect(mRect);
             if (mRect.contains((int) rx, (int) ry)) {
                 return true;

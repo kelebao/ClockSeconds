@@ -141,6 +141,7 @@ Código fuente de este módulo: MIT © kelebao</string>
     <string name="settings_mark_mode_period">Momento del día</string>
     <string name="settings_mark_periods">Madrugada,Mañana temprano,Mañana,Mediodía,Tarde,Noche,Medianoche</string>
     <string name="settings_mark_mode_date">Fecha</string>
+    <string name="settings_mark_mode_lunar">Fecha lunar</string>
     <string name="settings_mark_mode_custom">Personalizado</string>
     <string name="settings_mark_position_label">Posición</string>
     <string name="settings_mark_position_before">Prefijo</string>

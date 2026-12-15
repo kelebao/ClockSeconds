@@ -141,6 +141,7 @@
     <string name="settings_mark_mode_period">時間帯</string>
     <string name="settings_mark_periods">深夜,早朝,午前,正午,午後,夕方,夜</string>
     <string name="settings_mark_mode_date">日付</string>
+    <string name="settings_mark_mode_lunar">旧暦</string>
     <string name="settings_mark_mode_custom">カスタム</string>
     <string name="settings_mark_position_label">位置</string>
     <string name="settings_mark_position_before">接頭辞</string>

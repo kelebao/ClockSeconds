@@ -19,7 +19,7 @@ import io.github.kelebao.colorosclockseconds.BuildConfig;
  * GitHub Releases 版本检查（供设置页弹窗提醒用）。
  *
  * <p>数据源为 LSPosed 模块仓库的 Releases：模块仓库 tag 形如
- * {@code 5-1.0.4}（{versionCode}-{versionName}），取最后一段即版本名，
+ * {@code 5-1.0.4}（{versionCode}-{versionName}），按第一个连字符剥离 versionCode，
  * 与 {@link BuildConfig#VERSION_NAME} 比较。</p>
  *
  * <p>三级取数（U-20261119③）：GitHub 未认证 API 限额 60 次/小时/IP，
@@ -277,7 +277,7 @@ public final class UpdateChecker {
 
     /**
      * 模块仓库 tag = {@code {versionCode}-{versionName}}，如 {@code 346-1.3.0}；
-     * 取最后一段即版本名。没有 "-" 时按整串处理，并去掉可能存在的 "v" 前缀。
+     * 仅当前缀全为数字时，按第一个 "-" 剥离 versionCode；没有可剥离前缀时保留整串，并去掉 "v" 前缀。
      */
     static String versionFromTag(String tag) {
         if (tag == null) {

@@ -228,7 +228,7 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     public static final String ACTION_SET_MARK =
             "io.github.kelebao.colorosclockseconds.action.SET_MARK";
     /** int extra：内容模式（{@link #MARK_MODE_WEEKDAY} / {@link #MARK_MODE_PERIOD} /
-     *  {@link #MARK_MODE_DATE} / {@link #MARK_MODE_CUSTOM}）。 */
+     *  {@link #MARK_MODE_DATE} / {@link #MARK_MODE_LUNAR} / {@link #MARK_MODE_CUSTOM}）。 */
     public static final String EXTRA_MODE = "mode";
     /** int extra：前缀槽位绑定的内容模式（-1=无，0..3）。 */
     public static final String EXTRA_MARK_PREFIX_MODE = "markPrefixMode";
@@ -940,7 +940,7 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
 
 
     // ==================================================================
-    // 时间前后缀：时段 / 周几 / 年月日 / 自定义（默认关闭）
+    // 时间前后缀：时段 / 周几 / 年月日 / 农历 / 自定义（默认关闭）
     // ==================================================================
 
     /**
@@ -961,8 +961,10 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
     public static final int MARK_MODE_DATE = 2;
     /** 附加内容：用户自定义文字。 */
     public static final int MARK_MODE_CUSTOM = 3;
-    /** 内容选项个数（四选一）。 */
-    public static final int MARK_MODE_COUNT = 4;
+    /** 附加内容：中文农历月日（如 腊月廿六，闰月为 闰六月廿三）。 */
+    public static final int MARK_MODE_LUNAR = 4;
+    /** 内容选项个数（五选一）。 */
+    public static final int MARK_MODE_COUNT = 5;
 
     /** 附加内容存储键。 */
     public static final String MARK_MODE_KEY = "coloros_clock_seconds_mark_mode";
@@ -1168,12 +1170,12 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         }
     }
 
-    /** vc709: 读取槽位；默认前缀空、后缀=时段。 */
+    /** vc709: 读取槽位；默认前缀空、后缀空（vc796: 不再把旧版时段默认带出来）。 */
     private static int readMarkSlot(ContentResolver resolver, String key, int fallback) {
         if (resolver == null) return fallback;
         try {
             int v = Settings.Secure.getInt(resolver, key, fallback);
-            return v >= MARK_MODE_WEEKDAY && v < MARK_MODE_COUNT ? v : MARK_SLOT_NONE;
+            return v >= MARK_MODE_WEEKDAY && v < MARK_MODE_COUNT ? v : fallback;
         } catch (Throwable t) { return fallback; }
     }
 
@@ -1190,7 +1192,7 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
     }
 
     public static int getMarkSuffixMode(ContentResolver resolver) {
-        return readMarkSlot(resolver, MARK_SUFFIX_MODE_KEY, MARK_MODE_PERIOD);
+        return readMarkSlot(resolver, MARK_SUFFIX_MODE_KEY, MARK_SLOT_NONE);
     }
 
     public static void setMarkPrefixMode(ContentResolver resolver, int mode) {
@@ -1201,7 +1203,7 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         writeMarkSlot(resolver, MARK_SUFFIX_MODE_KEY, mode);
     }
 
-    /** 仅在新键不存在时迁移旧设置，绝不覆盖用户新设置。 */
+    /** 仅在新键不存在时迁移旧设置，绝不覆盖用户新设置；无任何旧配置时不默认时段。 */
     public static void migrateMarkSlots(ContentResolver resolver) {
         if (resolver == null) return;
         try {
@@ -1210,13 +1212,20 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         } catch (Throwable ignored) { }
         int prefix = MARK_SLOT_NONE, suffix = MARK_SLOT_NONE;
         try {
-            int oldPos = Settings.Secure.getInt(resolver, MARK_POSITION_KEY, MARK_POSITION_AFTER);
-            int oldMode = Settings.Secure.getInt(resolver, MARK_MODE_KEY, MARK_MODE_PERIOD);
+            int rawMode = Settings.Secure.getInt(resolver, MARK_MODE_KEY, -999);
+            int rawPos = Settings.Secure.getInt(resolver, MARK_POSITION_KEY, -999);
+            if (rawMode == -999 && rawPos == -999) {
+                setMarkPrefixMode(resolver, MARK_SLOT_NONE);
+                setMarkSuffixMode(resolver, MARK_SLOT_NONE);
+                return;
+            }
+            int oldPos = rawPos == -999 ? MARK_POSITION_AFTER : rawPos;
+            int oldMode = rawMode == -999 ? MARK_MODE_PERIOD : rawMode;
             if (oldMode < MARK_MODE_WEEKDAY || oldMode >= MARK_MODE_COUNT) oldMode = MARK_MODE_PERIOD;
             if (oldPos == MARK_POSITION_BEFORE) prefix = oldMode;
             else if (oldPos == MARK_POSITION_BOTH) { prefix = oldMode; suffix = oldMode; }
             else suffix = oldMode;
-        } catch (Throwable t) { suffix = MARK_MODE_PERIOD; }
+        } catch (Throwable t) { suffix = MARK_SLOT_NONE; }
         setMarkPrefixMode(resolver, prefix);
         setMarkSuffixMode(resolver, suffix);
     }
@@ -1329,21 +1338,31 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         return normalizeMarkCustomText(text);
     }
 
-    /** 清洗自定义文字：去换行 / 首尾空白 / 零宽字符，并截断到长度上限。 */
+    /** 清洗自定义文字：去换行/零宽字符/分隔符/数字，按 code point 截断，避免切裂 emoji。 */
     public static String normalizeMarkCustomText(String text) {
         if (text == null) {
             return "";
         }
         String cleaned = text.replace((char) 10, ' ').replace((char) 13, ' ').trim();
         StringBuilder sb = new StringBuilder(cleaned.length());
-        for (int i = 0; i < cleaned.length(); i++) {
-            char ch = cleaned.charAt(i);
-            if (ch != (char) 0x200B && ch != (char) 0xFEFF) {
-                sb.append(ch);
+        for (int i = 0; i < cleaned.length();) {
+            int cp = cleaned.codePointAt(i);
+            i += Character.charCount(cp);
+            if (cp == 0x200B || cp == 0xFEFF || cp == 0x200C || cp == 0x200D
+                    || cp == 0x200E || cp == 0x200F) {
+                continue;
             }
+            if (cp == ':' || cp == '：' || Character.isDigit(cp)) {
+                continue;
+            }
+            sb.appendCodePoint(cp);
         }
         String out = sb.toString().trim();
-        return out.length() > MARK_CUSTOM_MAX ? out.substring(0, MARK_CUSTOM_MAX) : out;
+        int count = out.codePointCount(0, out.length());
+        if (count <= MARK_CUSTOM_MAX) {
+            return out;
+        }
+        return out.substring(0, out.offsetByCodePoints(0, MARK_CUSTOM_MAX));
     }
 
     /** 前后缀是否跟随时间颜色（默认关闭）。 */
@@ -1691,26 +1710,58 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         return String.format(Locale.US, ":%02d", s);
     }
 
+    private static final java.util.regex.Pattern CLOCK_SPAN =
+            java.util.regex.Pattern.compile("\\d{1,2}[:：]\\d{2}(?:[:：]\\d{2})?");
+
     /**
      * 文本下标 → 数字位 slot（0 时十 / 1 时个 / 2 分十 / 3 分个 / 4 秒十 / 5 秒个）。
      *
-     * <p>约定文本形如 {@code HH:mm}、{@code HH:mm:ss}（可含结尾零宽空格），冒号分隔三个字段；
-     * 每个字段内第 1 个数字是「十位」、第 2 个是「个位」。无前导零的单位数小时（如 {@code 9:41}）
-     * 那一位属于「时个位」。</p>
+     * <p>vc791 H7: 先在整串中定位 HH:mm(:ss) 时间段，再只在该段里按冒号分三个字段；
+     * 时间后的日期占位、自定义数字不再把秒位顶成「秒十」。没有时间段时退回旧算法。</p>
      *
-     * @param text  时钟文本
+     * @param text  时钟文本（可带时间前缀/后缀）
      * @param index 字符下标
-     * @return 0..5；非数字字符、冒号或超出三个字段时返回 -1
+     * @return 0..5；非数字字符、冒号或不在时间段内时返回 -1
      */
     public static int slotOfChar(CharSequence text, int index) {
         if (text == null || index < 0 || index >= text.length()) {
+            return -1;
+        }
+        java.util.regex.Matcher m = CLOCK_SPAN.matcher(text);
+        int timeStart = -1;
+        int timeEnd = -1;
+        while (m.find()) {
+            if (index >= m.start() && index < m.end()) {
+                timeStart = m.start();
+                timeEnd = m.end();
+                break;
+            }
+            if (timeStart < 0) {
+                timeStart = m.start();
+                timeEnd = m.end();
+            }
+        }
+        if (timeStart >= 0) {
+            return slotOfChar(text, index, timeStart, timeEnd);
+        }
+        return slotOfChar(text, index, 0, text.length());
+    }
+
+    /** vc791 H7: 在已知时间区间 timeStart..timeEnd 内计算 slot；区间外一律 -1。 */
+    public static int slotOfChar(CharSequence text, int index, int timeStart, int timeEnd) {
+        if (text == null || index < 0 || index >= text.length()) {
+            return -1;
+        }
+        int from = Math.max(0, timeStart);
+        int to = Math.min(text.length(), timeEnd);
+        if (index < from || index >= to || to <= from) {
             return -1;
         }
         if (!Character.isDigit(text.charAt(index))) {
             return -1;
         }
         int field = 0;
-        for (int i = 0; i < index; i++) {
+        for (int i = from; i < index; i++) {
             if (isFieldSeparator(text.charAt(i))) {
                 field++;
             }
@@ -1719,11 +1770,11 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
             return -1;
         }
         int start = index;
-        while (start > 0 && !isFieldSeparator(text.charAt(start - 1))) {
+        while (start > from && !isFieldSeparator(text.charAt(start - 1))) {
             start--;
         }
         int end = index;
-        while (end + 1 < text.length() && !isFieldSeparator(text.charAt(end + 1))) {
+        while (end + 1 < to && !isFieldSeparator(text.charAt(end + 1))) {
             end++;
         }
         int digits = 0;
@@ -1740,7 +1791,7 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
             return -1;
         }
         // 单位数小时（如 9:41）没有十位，那一位置就是「时个位」。
-        int effective = (field == 0 && digits == 1) ? 1 : Math.min(posInField, 1);
+        int effective = (field == 0 && digits == 1) ? 1 : Math.min(Math.max(posInField, 0), 1);
         return field * 2 + effective;
     }
 
@@ -1749,11 +1800,4 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
         return c == ':' || c == '：';
     }
 
-    /** 文本开头是否为「两位数字」小时（用于仅标红十位，如 13 的 1、05 的 0）。 */
-    public static boolean hasTwoDigitHour(CharSequence text) {
-        if (text == null || text.length() < 2) {
-            return false;
-        }
-        return Character.isDigit(text.charAt(0)) && Character.isDigit(text.charAt(1));
-    }
 }

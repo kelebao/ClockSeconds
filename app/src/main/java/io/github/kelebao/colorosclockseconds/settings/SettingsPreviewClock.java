@@ -41,11 +41,32 @@ public class SettingsPreviewClock extends TextView {
     private TimeTextProvider mProvider;
     private boolean mAutoTick;
     private boolean mShowSeconds = true;
-    private final SimpleDateFormat mFmtSec =
-            new SimpleDateFormat("HH:mm:ss", Locale.US);
-    private final SimpleDateFormat mFmtNoSec =
-            new SimpleDateFormat("HH:mm", Locale.US);
     private final Handler mTickHandler = new Handler(Looper.getMainLooper());
+
+    /** vc791 MH3: 12/24 小时制 + 显秒开关对应的日期格式骨架。 */
+    public static String previewPatternSkeleton(boolean is24, boolean showSeconds) {
+        return is24
+                ? (showSeconds ? "Hms" : "Hm")
+                : (showSeconds ? "hms" : "hm");
+    }
+
+    /** vc796: 12h hms pattern includes a day-period field (下午/AM); the optional 时段 suffix owns that text. */
+    public static String stripDayPeriodPattern(String pattern) {
+        if (pattern == null) return "";
+        return pattern.replace("a", "").replace("A", "")
+                .replaceAll("\\s+", " ").trim();
+    }
+
+    /** vc791 MH3: 预览时间跟随系统 12/24 小时制与 locale（不再固定 HH:mm:ss）。 */
+    public static String formatPreviewTime(Context context, long nowMillis, boolean showSeconds) {
+        boolean is24 = android.text.format.DateFormat.is24HourFormat(context);
+        String skeleton = previewPatternSkeleton(is24, showSeconds);
+        String pattern = android.text.format.DateFormat.getBestDateTimePattern(
+                Locale.getDefault(), skeleton);
+        if (!is24) pattern = stripDayPeriodPattern(pattern);
+        return new SimpleDateFormat(pattern, Locale.getDefault())
+                .format(new Date(nowMillis));
+    }
     private final Runnable mTick = new Runnable() {
         @Override
         public void run() {
@@ -96,8 +117,9 @@ public class SettingsPreviewClock extends TextView {
             return;
         }
         mAutoTick = on;
+        // 关掉时无条件撤回调：未 attached 时 onDetachedFromWindow 不会再来兜底。
+        mTickHandler.removeCallbacks(mTick);
         if (mAutoTick && isAttachedToWindow()) {
-            mTickHandler.removeCallbacks(mTick);
             mTickHandler.post(mTick);
         }
     }
@@ -113,8 +135,7 @@ public class SettingsPreviewClock extends TextView {
         if (mProvider != null) {
             setText(mProvider.textAt(System.currentTimeMillis()));
         } else if (mAutoTick) {
-            setText((mShowSeconds ? mFmtSec : mFmtNoSec)
-                    .format(new Date(System.currentTimeMillis())));
+            setText(formatPreviewTime(getContext(), System.currentTimeMillis(), mShowSeconds));
         }
         // 取景框跟字形走：9:59:59→10:00:00 这类位数字数变化会让字形整体平移，
         // 帧绘制拿不到「刚换字」信号，下一帧补一次重绘把框对上新位置。
@@ -444,7 +465,6 @@ public class SettingsPreviewClock extends TextView {
         }
         final Paint paint = getPaint();
         android.text.Layout layout = getLayout();
-        int lastSlot = -1;
         // vc350：渐变自绘不走 layout，点击位改按同一套自动冒号宽度计算。
         if (!mGradOn && layout != null) {
             // vc349：用 layout 实际字形边界，和 ColonLiftSpan 自绘的冒号宽度保持一致。
@@ -452,15 +472,11 @@ public class SettingsPreviewClock extends TextView {
             for (int i = 0; i < cs.length(); i++) {
                 final float l = layout.getPrimaryHorizontal(i);
                 final float r = layout.getPrimaryHorizontal(i + 1);
-                final int slot = ClockSecondsConfig.slotOfChar(cs, i);
-                if (slot >= 0) {
-                    lastSlot = slot;
-                }
                 if (x >= l && x < r) {
-                    return slot;
+                    return ClockSecondsConfig.slotOfChar(cs, i);
                 }
             }
-            return lastSlot;
+            return -1;   // L5：点在文字外/空白处不选最后一格
         }
         final float[] xs = gradientCharX(paint, cs);
         final float band = xs[cs.length()];
@@ -471,12 +487,8 @@ public class SettingsPreviewClock extends TextView {
             if (x >= l && x < rr) {
                 return ClockSecondsConfig.slotOfChar(cs, i);
             }
-            final int slot = ClockSecondsConfig.slotOfChar(cs, i);
-            if (slot >= 0) {
-                lastSlot = slot;
-            }
         }
-        return lastSlot;
+        return -1;   // L5：空白处返回 -1，而不是最后一位
     }
 
     /** vc350：渐变自绘与 ColonLiftSpan 共用「冒号是否算冒号」判定。 */

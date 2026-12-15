@@ -141,6 +141,7 @@
     <string name="settings_mark_mode_period">فترة اليوم</string>
     <string name="settings_mark_periods">ليل,فجر,صباح,ظهر,بعد الظهر,مساء,آخر الليل</string>
     <string name="settings_mark_mode_date">التاريخ</string>
+    <string name="settings_mark_mode_lunar">التاريخ القمري</string>
     <string name="settings_mark_mode_custom">مخصص</string>
     <string name="settings_mark_position_label">الموضع</string>
     <string name="settings_mark_position_before">بادئة</string>

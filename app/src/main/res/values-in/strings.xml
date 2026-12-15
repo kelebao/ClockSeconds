@@ -141,6 +141,7 @@ Kode sumber modul ini: MIT © kelebao</string>
     <string name="settings_mark_mode_period">Waktu hari</string>
     <string name="settings_mark_periods">Malam,Dini pagi,Pagi,Siang,Sore,Malam,Larut malam</string>
     <string name="settings_mark_mode_date">Tanggal</string>
+    <string name="settings_mark_mode_lunar">Tanggal lunar</string>
     <string name="settings_mark_mode_custom">Khusus</string>
     <string name="settings_mark_position_label">Posisi</string>
     <string name="settings_mark_position_before">Awalan</string>

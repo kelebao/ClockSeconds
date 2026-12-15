@@ -141,6 +141,7 @@
     <string name="settings_mark_mode_period">Частина доби</string>
     <string name="settings_mark_periods">Ніч,Ранній ранок,Ранок,Полудень,День,Вечір,Пізня ніч</string>
     <string name="settings_mark_mode_date">Дата</string>
+    <string name="settings_mark_mode_lunar">Місячна дата</string>
     <string name="settings_mark_mode_custom">Власний</string>
     <string name="settings_mark_position_label">Положення</string>
     <string name="settings_mark_position_before">Префікс</string>

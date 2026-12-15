@@ -22,13 +22,14 @@ if (!hasReleaseSigning) {
 android {
     namespace = "io.github.kelebao.colorosclockseconds"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         applicationId = "io.github.kelebao.colorosclockseconds"
         minSdk = 29
         targetSdk = 35
-        versionCode = 779
-        versionName = "1.7.91"
+        versionCode = 805
+        versionName = "1.8.11"
     }
 
     signingConfigs {
@@ -43,6 +44,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             buildConfigField("boolean", "ENABLE_DIAGNOSTICS", "false")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -58,7 +60,7 @@ android {
         }
     }
 
-    // 启用 BuildConfig 生成（AGP 8.x 默认关闭），�?release 构建�?BuildConfig.DEBUG 门控排查日志�?
+    // 启用 BuildConfig 生成（AGP 8.x 默认关闭），release 构建由 BuildConfig.DEBUG 门控排查日志。
 
     flavorDimensions += "xposedapi"
     productFlavors {

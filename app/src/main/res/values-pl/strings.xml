@@ -141,6 +141,7 @@ Kod źródłowy tego modułu: MIT © kelebao</string>
     <string name="settings_mark_mode_period">Pora dnia</string>
     <string name="settings_mark_periods">Noc,Wczesny ranek,Rano,Południe,Popołudnie,Wieczór,Późna noc</string>
     <string name="settings_mark_mode_date">Data</string>
+    <string name="settings_mark_mode_lunar">Data księżycowa</string>
     <string name="settings_mark_mode_custom">Niestandardowy</string>
     <string name="settings_mark_position_label">Położenie</string>
     <string name="settings_mark_position_before">Prefiks</string>

@@ -118,16 +118,15 @@ public class ClockSecondsConfigTest {
         assertEquals(":00", ClockSecondsConfig.secondsSuffix(120));
     }
 
+
     @Test
-    public void hasTwoDigitHour_detects() {
-        assertTrue(ClockSecondsConfig.hasTwoDigitHour("13:45"));
-        assertTrue(ClockSecondsConfig.hasTwoDigitHour("05:09:30"));
-        // 单位数小时（无前导零）不是「两位数字开头」。
-        assertFalse(ClockSecondsConfig.hasTwoDigitHour("9:45"));
-        assertFalse(ClockSecondsConfig.hasTwoDigitHour(""));
-        assertFalse(ClockSecondsConfig.hasTwoDigitHour(null));
-        // 开头是字母 / 非数字，不算。
-        assertFalse(ClockSecondsConfig.hasTwoDigitHour("AM9:45"));
+    public void normalizeMarkCustomText_handlesEmojiAndSeparators() {
+        assertEquals("abc", ClockSecondsConfig.normalizeMarkCustomText("a:1b：2c"));
+        assertEquals("😀😀", ClockSecondsConfig.normalizeMarkCustomText("😀😀"));
+        String many = "😀".repeat(ClockSecondsConfig.MARK_CUSTOM_MAX + 3);
+        String out = ClockSecondsConfig.normalizeMarkCustomText(many);
+        assertEquals(ClockSecondsConfig.MARK_CUSTOM_MAX, out.codePointCount(0, out.length()));
+        assertEquals("", ClockSecondsConfig.normalizeMarkCustomText("12:34"));
     }
 
     @Test
@@ -200,6 +199,37 @@ public class ClockSecondsConfigTest {
         assertEquals(-1, ClockSecondsConfig.slotOfChar(s, 99));  // 越界
         assertEquals(-1, ClockSecondsConfig.slotOfChar(null, 0));
         assertEquals(-1, ClockSecondsConfig.slotOfChar("12:00", -1));
+    }
+
+    @Test
+    public void slotOfChar_dateSuffixDigits_areNotTimeSlots() {
+        // vc791 H7: 时间后的日期占位/自定义数字不能被算进秒位。
+        String s = "15:43:05 0";
+        assertEquals(4, ClockSecondsConfig.slotOfChar(s, 6));   // 秒十
+        assertEquals(5, ClockSecondsConfig.slotOfChar(s, 7));   // 秒个
+        assertEquals(-1, ClockSecondsConfig.slotOfChar(s, 9));  // 后缀占位
+        String d = "15:43:05 2026/12/5";
+        assertEquals(5, ClockSecondsConfig.slotOfChar(d, 7));
+        assertEquals(-1, ClockSecondsConfig.slotOfChar(d, 10));
+        assertEquals(-1, ClockSecondsConfig.slotOfChar(d, d.length() - 1));
+    }
+
+    @Test
+    public void slotOfChar_explicitRange_rejectsOutsideDigits() {
+        String s = "0 15:43:20​";
+        assertEquals(0, ClockSecondsConfig.slotOfChar(s, 2, 2, 10));
+        assertEquals(-1, ClockSecondsConfig.slotOfChar(s, 0, 2, 10));
+        assertEquals(5, ClockSecondsConfig.slotOfChar(s, 9, 2, 10));
+    }
+
+    @Test
+    public void slotOfChar_datePrefix_doesNotStealHourTens() {
+        // vc787: 年月日放前缀时，文本是 "0 15:43:20"，前面的 0 只是日期占位。
+        String s = "0 15:43:20\u200B";
+        assertEquals(-1, ClockSecondsConfig.slotOfChar(s, 0));  // 日期占位不属于时间
+        assertEquals(0, ClockSecondsConfig.slotOfChar(s, 2));   // 时十
+        assertEquals(1, ClockSecondsConfig.slotOfChar(s, 3));   // 时个
+        assertEquals(2, ClockSecondsConfig.slotOfChar(s, 5));   // 分十
     }
 
     @Test

@@ -36,6 +36,7 @@ import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import io.github.kelebao.colorosclockseconds.BreathSwatchDrawable;
 import io.github.kelebao.colorosclockseconds.HsvPickerView;
@@ -347,6 +348,7 @@ public class AdvancedSettingsActivity extends Activity {
             mPreviewClock.setAutoTick(false);
         }
         handler.removeCallbacks(breathTick);
+        handler.removeCallbacks(mClearPendingStops);
     }
 
     // ==================================================================
@@ -403,6 +405,7 @@ public class AdvancedSettingsActivity extends Activity {
             back.setPadding(dp(6), dp(2), dp(10), dp(2));
             back.setClickable(true);
             back.setFocusable(true);
+            back.setGravity(Gravity.CENTER);
             back.setOnClickListener(v -> finish());
             FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -410,6 +413,7 @@ public class AdvancedSettingsActivity extends Activity {
             blp.leftMargin = dp(6);
             back.setLayoutParams(blp);
             row.addView(back);
+            ensureTouchTarget(back, row);
 
             TextView title = new TextView(this);
             title.setText(R.string.settings_preset_all_title);
@@ -444,7 +448,8 @@ public class AdvancedSettingsActivity extends Activity {
         back.setClickable(true);
         back.setFocusable(true);
         back.setOnClickListener(v -> finish());
-        pill.addView(back, new LinearLayout.LayoutParams(dp(28), ViewGroup.LayoutParams.MATCH_PARENT));
+        pill.addView(back, new LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.MATCH_PARENT));
+        ensureTouchTarget(back, pill);
 
         View divider = new View(this);
         divider.setBackgroundColor(isNight() ? 0x22FFFFFF : 0xFFEDE8F6);
@@ -457,7 +462,7 @@ public class AdvancedSettingsActivity extends Activity {
                 () -> switchPage(true)));
 
         FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(34));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
         plp.leftMargin = dp(12);
         plp.rightMargin = dp(12);
         plp.topMargin = dp(5);
@@ -577,6 +582,7 @@ public class AdvancedSettingsActivity extends Activity {
         mHelpIcon.setGravity(Gravity.CENTER);
         mHelpIcon.setOnClickListener(v -> showAdaptiveHelp());
         title.addView(mHelpIcon);
+        ensureTouchTarget(mHelpIcon, title);
 
         // U-20261118⑪（01+光晕）：标题行整体居中——名称与问号作为一组，占满整行后居中。
         title.setLayoutParams(new LinearLayout.LayoutParams(
@@ -633,6 +639,25 @@ public class AdvancedSettingsActivity extends Activity {
                 .setMessage(R.string.settings_adaptive_help)
                 .setPositiveButton(android.R.string.ok, null)
                 .show();
+    }
+
+    /** L5：返回/帮助视觉尺寸不变，但把可点区域补到至少 48dp。 */
+    private void ensureTouchTarget(final View v, final ViewGroup parent) {
+        if (v == null || parent == null) {
+            return;
+        }
+        parent.setMinimumHeight(Math.max(parent.getMinimumHeight(), dp(48)));
+        v.post(() -> {
+            android.graphics.Rect hit = new android.graphics.Rect();
+            v.getHitRect(hit);
+            final int dx = Math.max(0, (dp(48) - hit.width()) / 2);
+            final int dy = Math.max(0, (dp(48) - hit.height()) / 2);
+            if (dx == 0 && dy == 0) {
+                return;
+            }
+            hit.inset(-dx, -dy);
+            parent.setTouchDelegate(new android.view.TouchDelegate(hit, v));
+        });
     }
 
     /** t26④：圆圈「?」帮助图标（样式复刻自适应卡 mHelpIcon），点击/长按都触发提示。 */
@@ -841,10 +866,15 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
      * 浅色副键真色优先；副键 FOLLOW(0)=浅色下该位跟随系统文字色（U-20261116x）；null 回落常规键。模块 effectiveSlotColor 同语义。
      */
     private int effectiveSlotPreviewColor(int slot) {
+        return effectiveSlotPreviewColor(slot, lightPaletteActive());
+    }
+
+    /** M10：按保存目标取该组数字色；useLight=true 优先浅色副键，false 只读常规键。 */
+    private int effectiveSlotPreviewColor(int slot, boolean useLight) {
         int[] colors = ClockSecondsConfig.getDigitColors(getContentResolver());
         int normal = colors != null && colors.length > slot
                 ? colors[slot] : ClockSecondsConfig.DIGIT_COLOR_FOLLOW;
-        if (lightPaletteActive()) {
+        if (useLight) {
             Integer light = ClockSecondsConfig.getDigitLightColor(getContentResolver(), slot);
             if (light != null && light != ClockSecondsConfig.DIGIT_COLOR_FOLLOW) {
                 return light;
@@ -896,9 +926,13 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
      * 保存预设与预览共用此判据，保证「保存的就是看到的」。
      */
     private int[] displayedGradientStops() {
+        return displayedGradientStops(lightPaletteActive());
+    }
+
+    /** M10：按保存目标（深色页=false / 浅色页=true）取该组端点色，不受系统当前显示模式影响。 */
+    private int[] displayedGradientStops(boolean useLight) {
         // U-20261115⑪：浅色调色板启用且当前浅色页签时，端点优先读浅色副键（与模块
         // gradientRawStart/End 同语义），否则读常规键——保证预览与状态栏渐变一致。
-        boolean useLight = lightPaletteActive();   // U-20261115⑬：与模块同语义
         Integer l0 = useLight
                 ? ClockSecondsConfig.getGradientStopLightColor(getContentResolver(), 0) : null;
         Integer l3 = useLight
@@ -950,9 +984,8 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
         // 与首页 updatePreview 同一套语义：任务窗口覆盖优先，没覆盖时回落总开关。
         boolean showSec = effSec >= 0 ? effSec == 1
                 : ClockSecondsConfig.isEnabled(getContentResolver());
-        java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat(
-                showSec ? "HH:mm:ss" : "HH:mm", java.util.Locale.US);
-        return fmt.format(new java.util.Date());
+        return SettingsPreviewClock.formatPreviewTime(this,
+                System.currentTimeMillis(), showSec);
     }
 
     /** 写入/切页签/应用预设后立即重画预览钟（编辑即所见）。 */
@@ -1302,9 +1335,22 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
         hs.setLayoutParams(hl);
         card.addView(hs);
 
+        // M11：UI 只暴露 0/1 和 19..25，旧方向 2..18 保留只读回显胶囊，避免静默变成水平。
+        boolean legacyDirection = currentDir >= ClockSecondsConfig.GRADIENT_DIRECTION_DIAGONAL
+                && currentDir <= ClockSecondsConfig.GRADIENT_DIRECTION_GLOW;
+        if (legacyDirection) {
+            TextView legacy = new TextView(this);
+            boolean zh = Locale.getDefault().getLanguage()
+                    .toLowerCase(Locale.US).startsWith("zh");
+            legacy.setText(zh ? "旧方向 " + currentDir : "Legacy " + currentDir);
+            legacy.setTextSize(11f);
+            legacy.setPadding(dp(10), dp(6), dp(10), dp(6));
+            row.addView(legacy);
+        }
         refreshDirPills(currentDir);
-        // t20②：进入页面把选中胶囊滚入视野（首帧布局完成后按选中 pill 的右缘滚动）
-        final TextView sel = mDirPills[currentDir];
+        // t20②：进入页面把选中胶囊滚入视野（首帧布局完成后按选中 pill 的右缘滚动）；旧方向回落到最近可见胶囊。
+        final TextView sel = !legacyDirection && mDirPills[currentDir] != null
+                ? mDirPills[currentDir] : mDirPills[ClockSecondsConfig.GRADIENT_DIRECTION_HORIZONTAL];
         hs.post(() -> {
             if (sel == null || hs.getWidth() <= 0) {
                 return;
@@ -1716,10 +1762,26 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
             if (dir < 0 || dir >= ClockSecondsConfig.GRADIENT_DIRECTION_COUNT) {
                 dir = -1;
             }
-            list.add(new Preset(o.optString("name",
-                    ctx.getString(R.string.settings_preset_default_name, i + 1)), colors, grad, dir));
+            String rawName = o.optString("name", "");
+            String name = isSeedPresetName(rawName, i + 1)
+                    ? ctx.getString(R.string.settings_preset_default_name, i + 1)
+                    : rawName;
+            if (name.isEmpty()) {
+                name = ctx.getString(R.string.settings_preset_default_name, i + 1);
+            }
+            list.add(new Preset(name, colors, grad, dir));
         }
         return list;
+    }
+
+    /** L7：内置预设名按当前语言显示（兼容已落盘的“预设 N”种子）。 */
+    private static boolean isSeedPresetName(String name, int index) {
+        if (name == null) {
+            return true;
+        }
+        String n = name.trim();
+        return n.equals("预设 " + index) || n.equals("预设" + index)
+                || n.equals("Preset " + index);
     }
 
     /** t34 F31-3：返回写盘是否成功，供调用方在确认后提示。 */
@@ -1767,9 +1829,10 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
     private void saveCurrentColors(boolean light) {
         // U-20261115⑮：保存「显示出来」的颜色——浅色调色板激活时读浅色副键、AUTO 回落，
         // 否则读常规键；与预览钟 effectiveSlotPreviewColor/displayedGradientStops 同一判据。
+        // M10：保存目标由按钮所在组决定，取色判据必须与目标组一致。
         int[] colors = new int[ClockSecondsConfig.DIGIT_COUNT];
         for (int i = 0; i < colors.length; i++) {
-            colors[i] = effectiveSlotPreviewColor(i);
+            colors[i] = effectiveSlotPreviewColor(i, light);
         }
         if (colors.length < 2) {
             Toast.makeText(this, R.string.settings_preset_saved, Toast.LENGTH_SHORT).show();
@@ -1779,7 +1842,7 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
         int[] grad = null;
         int dir = -1;
         if (mGradPage) {
-            grad = displayedGradientStops();
+            grad = displayedGradientStops(light);
             dir = ClockSecondsConfig.getGradientDirection(getContentResolver());
         }
         List<Preset>[] all = loadAllPresets();
@@ -1814,6 +1877,7 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
         // t26④：长按预设可重命名/删除的帮助「?」（样式与自适应卡 mHelpIcon 一致）
         TextView presetHelp = makeHelpIcon(v -> showPresetHelp());
         titleRow.addView(presetHelp);
+        ensureTouchTarget(presetHelp, titleRow);
         View spacer = new View(this);
         spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
         titleRow.addView(spacer);
@@ -2111,15 +2175,19 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
         if (dir >= 0 && dir < ClockSecondsConfig.GRADIENT_DIRECTION_COUNT) {
             applyGradientDirection(dir);
         }
-        try {
-            Settings.Secure.putInt(getContentResolver(),
-                    ClockSecondsConfig.GRADIENT_ENABLED_KEY, 1);
-        } catch (SecurityException ignored) {
-            // 无权限：广播已发给 SystemUI 代写
-        }
-        toast(R.string.settings_preset_applied);
-        styleTargets();
-        refreshPreview();
+        // vc791 H5: 走 applyConfig 的广播代写 + 回读确认；失败提示，不再吞异常后假成功。
+        applyConfig(ClockSecondsConfig.GRADIENT_ENABLED_KEY, 1,
+                new Intent(ClockSecondsConfig.ACTION_SET_GRADIENT)
+                        .putExtra(ClockSecondsConfig.EXTRA_ENABLED, 1),
+                ok -> {
+                    if (ok) {
+                        toast(R.string.settings_preset_applied);
+                    } else {
+                        toastWriteFailed();
+                    }
+                    styleTargets();
+                    refreshPreview();
+                });
     }
 
     private void applyPreset(int[] colors) {
@@ -2139,16 +2207,19 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
                 .putExtra(ClockSecondsConfig.EXTRA_COLORS, sb.toString());
         intent.setPackage(ClockSecondsConfig.SYSTEM_UI_PACKAGE);
         sendBroadcast(intent);
-        // 应用后立刻反馈并刷新调色盘
-        toast(R.string.settings_preset_applied);
-        try {
-            Settings.Secure.putInt(getContentResolver(),
-                    ClockSecondsConfig.HOUR_COLOR_ENABLED_KEY, 1);
-        } catch (SecurityException ignored) {
-            // 无权限：广播已发给 SystemUI 代写
-        }
-        syncSlidersToColor();
-        refreshPreview();
+        // vc791 H5: 显示颜色开关必须真正打开并用回读确认，确认成功才提示已应用。
+        applyConfig(ClockSecondsConfig.HOUR_COLOR_ENABLED_KEY, 1,
+                new Intent(ClockSecondsConfig.ACTION_SET_HOUR_COLOR_ENABLED)
+                        .putExtra(ClockSecondsConfig.EXTRA_ENABLED, 1),
+                ok -> {
+                    if (ok) {
+                        toast(R.string.settings_preset_applied);
+                    } else {
+                        toastWriteFailed();
+                    }
+                    syncSlidersToColor();
+                    refreshPreview();
+                });
     }
 
     /** t34 F31-3：删除按索引定位；写盘确认成功后才提示，避免假成功。 */
@@ -2320,7 +2391,14 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
      * 保证同一时刻全页最多命中 1 枚。
      */
     private boolean isPresetActive(Preset p, boolean light) {
+        // L9：颜色相同还不够，必须确实在执行该模式（颜色开关 / 渐变开关都打开）。
+        if (!ClockSecondsConfig.isHourColorEnabled(getContentResolver())) {
+            return false;
+        }
         if (p.grad != null) {
+            if (!ClockSecondsConfig.isGradientEnabled(getContentResolver())) {
+                return false;
+            }
             if (p.dir >= 0
                     && ClockSecondsConfig.getGradientDirection(getContentResolver()) != p.dir) {
                 return false;
@@ -2332,6 +2410,9 @@ mSelfThemeRecreate = true;   // t38④：标记本次 recreate 来自点页签�
                 }
             }
             return true;
+        }
+        if (ClockSecondsConfig.isGradientEnabled(getContentResolver())) {
+            return false;
         }
         for (int i = 0; i < p.colors.length; i++) {
             Integer cur = digitColorForCompare(i, light);

@@ -141,6 +141,7 @@ Código-fonte deste módulo: MIT © kelebao</string>
     <string name="settings_mark_mode_period">Período do dia</string>
     <string name="settings_mark_periods">Madrugada,Início da manhã,Manhã,Meio-dia,Tarde,Noite,Noite alta</string>
     <string name="settings_mark_mode_date">Data</string>
+    <string name="settings_mark_mode_lunar">Data lunar</string>
     <string name="settings_mark_mode_custom">Personalizado</string>
     <string name="settings_mark_position_label">Posição</string>
     <string name="settings_mark_position_before">Prefixo</string>

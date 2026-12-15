@@ -141,6 +141,7 @@
     <string name="settings_mark_mode_period">ช่วงเวลาของวัน</string>
     <string name="settings_mark_periods">ดึก,เช้าตรู่,เช้า,เที่ยง,บ่าย,เย็น,ดึกมาก</string>
     <string name="settings_mark_mode_date">วันที่</string>
+    <string name="settings_mark_mode_lunar">วันจันทรคติ</string>
     <string name="settings_mark_mode_custom">กำหนดเอง</string>
     <string name="settings_mark_position_label">ตำแหน่ง</string>
     <string name="settings_mark_position_before">คำนำหน้า</string>

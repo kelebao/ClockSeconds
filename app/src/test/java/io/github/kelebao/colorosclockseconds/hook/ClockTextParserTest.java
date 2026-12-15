@@ -128,7 +128,6 @@ public class ClockTextParserTest {
         assertEquals(1, p.minute);
         assertEquals("18:01", p.timePrefix);
         assertEquals("", p.suffix);
-        assertEquals("2026/12/5 18:01", p.original);
     }
 
     @Test
@@ -137,5 +136,60 @@ public class ClockTextParserTest {
         assertNotNull(p);
         assertEquals("18:01", p.timePrefix);
         assertEquals("周六", p.suffix);
+    }
+
+    @Test
+    public void leadingDatePartIsAvailableForRebuild() {
+        assertEquals("2026/12/5", ClockTextParser.leadingDatePart("2026/12/5 18:01 周六"));
+        assertEquals("12月15日", ClockTextParser.leadingDatePart("12月15日 18:01"));
+        assertEquals("", ClockTextParser.leadingDatePart("18:01 周六"));
+    }
+
+    @Test
+    public void acceptsTrailingAmPm() {
+        ClockTextParser.Parsed p = ClockTextParser.parse("3:43 PM");
+        assertNotNull(p);
+        assertEquals(3, p.hour);
+        assertEquals(43, p.minute);
+        assertEquals("PM", p.period);
+        assertEquals("3:43 PM", p.timePrefix);
+        assertEquals("", p.suffix);
+    }
+
+    @Test
+    public void acceptsTrailingAmPmWithSecondsAndNbsp() {
+        ClockTextParser.Parsed p = ClockTextParser.parse("3:43:20\u00A0PM");
+        assertNotNull(p);
+        assertTrue(p.hasSeconds);
+        assertEquals(20, p.second);
+        assertEquals("PM", p.period);
+        ClockTextParser.Parsed q = ClockTextParser.parse("下午\u202F3:43");
+        assertNotNull(q);
+        assertEquals("下午", q.period);
+    }
+
+    @Test
+    public void acceptsTrailingAmPmBeforeWeekdaySuffix() {
+        ClockTextParser.Parsed p = ClockTextParser.parse("3:43 PM 周六");
+        assertNotNull(p);
+        assertEquals("PM", p.period);
+        assertEquals("周六", p.suffix);
+        assertTrue(p.hasDate);
+    }
+
+    @Test
+    public void parseWithFallback_handlesModuleRenderedDatePlaceholder() {
+        // vc791 H6: 日期模式写出来的是 "0 15:43:20​"；整串解析失败，必须回退 BASE_TEXT。
+        assertNull(ClockTextParser.parse("0 15:43:20​"));
+        ClockTextParser.Parsed p = ClockTextParser.parseWithFallback(
+                "0 15:43:20​", "15:43");
+        assertNotNull(p);
+        assertEquals(15, p.hour);
+        assertEquals(43, p.minute);
+        // 日期后缀模式同理："15:43:20 0"。
+        assertNull(ClockTextParser.parse("15:43:20 0​"));
+        assertNotNull(ClockTextParser.parseWithFallback("15:43:20 0​", "15:43"));
+        // 回退也失败时仍然是 null。
+        assertNull(ClockTextParser.parseWithFallback("0 15:43:20​", "会议 13:01"));
     }
 }

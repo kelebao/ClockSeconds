@@ -141,6 +141,7 @@ Mã nguồn của mô-đun này: MIT © kelebao</string>
     <string name="settings_mark_mode_period">Buổi trong ngày</string>
     <string name="settings_mark_periods">Khuya,Sáng sớm,Buổi sáng,Buổi trưa,Buổi chiều,Buổi tối,Đêm muộn</string>
     <string name="settings_mark_mode_date">Ngày</string>
+    <string name="settings_mark_mode_lunar">Âm lịch</string>
     <string name="settings_mark_mode_custom">Tùy chỉnh</string>
     <string name="settings_mark_position_label">Vị trí</string>
     <string name="settings_mark_position_before">Tiền tố</string>

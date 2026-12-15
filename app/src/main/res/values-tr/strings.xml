@@ -141,6 +141,7 @@ Bu modülün kaynak kodu: MIT © kelebao</string>
     <string name="settings_mark_mode_period">Günün bölümü</string>
     <string name="settings_mark_periods">Gece,Sabah erken,Sabah,Öğlen,Öğleden sonra,Akşam,Gece geç</string>
     <string name="settings_mark_mode_date">Tarih</string>
+    <string name="settings_mark_mode_lunar">Ay takvimi</string>
     <string name="settings_mark_mode_custom">Özel</string>
     <string name="settings_mark_position_label">Konum</string>
     <string name="settings_mark_position_before">Önek</string>

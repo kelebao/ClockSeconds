@@ -74,13 +74,16 @@ public final class ClockRoleClassifier {
             reasons.add(f.insideKeyguard || f.keyguardWindow ? "keyguard" : "aod");
             return result(Role.NONE, 0, false, reasons);
         }
-        if (f.insideNotificationRow) {
+        boolean shade = f.insideShade || f.shadeWindow;
+        String chain = lower(f.parentChain);
+        boolean notifHeaderCandidate = containsAny(chain, "notificationheader", "headerclock")
+                || "header_clock".equals(f.resourceName);
+        // vc793 M22: notification header clock sits inside a notification row; allow it
+        // when the shade window confirms the role, but still reject ordinary row timestamps.
+        if (f.insideNotificationRow && !(shade && notifHeaderCandidate)) {
             reasons.add("notification-row");
             return result(Role.NONE, 0, false, reasons);
         }
-
-        boolean shade = f.insideShade || f.shadeWindow;
-        String chain = lower(f.parentChain);
 
         if (f.statusBarWindow && !shade) {
             reasons.add("window:status-bar");
@@ -99,8 +102,7 @@ public final class ClockRoleClassifier {
         if (shade) {
             boolean qsStrong = f.hasQsName || f.textSizeSp >= 20f
                     || containsAny(chain, "qs", "controlcenter", "quick", "notificationheader");
-            boolean notifHeader = containsAny(chain, "notificationheader", "headerclock")
-                    || "header_clock".equals(f.resourceName);
+            boolean notifHeader = notifHeaderCandidate;
             int score = 40;
             if (f.hasQsName) score += 30;
             if (f.textSizeSp >= 20f) score += 20;
@@ -171,8 +173,11 @@ public final class ClockRoleClassifier {
         if (suffix == null || suffix.isEmpty()) {
             return false;
         }
-        return suffix.contains("月") || suffix.contains("日") || suffix.contains("年")
-                || suffix.matches(".*\\d{1,4}[-/]\\d{1,2}.*");
+        // vc793 M16: "周日/星期四" is a weekday, not a calendar date. Strip weekday tokens first.
+        String rest = suffix.replaceAll("(?:周|星期)[一二三四五六日天]", "").trim();
+        if (rest.isEmpty()) return false;
+        return rest.contains("月") || rest.contains("日") || rest.contains("年")
+                || rest.matches(".*\\d{1,4}[-/]\\d{1,2}.*");
     }
 
     private static boolean containsAny(String haystack, String... needles) {

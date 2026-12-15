@@ -141,6 +141,7 @@
     <string name="settings_mark_mode_period">時段</string>
     <string name="settings_mark_periods">凌晨,早上,上午,中午,下午,晚上,深夜</string>
     <string name="settings_mark_mode_date">年月日</string>
+    <string name="settings_mark_mode_lunar">農曆</string>
     <string name="settings_mark_mode_custom">自訂</string>
     <string name="settings_mark_position_label">位置</string>
     <string name="settings_mark_position_before">前綴</string>

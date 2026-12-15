@@ -235,7 +235,7 @@ public final class ModuleSettingsActivity extends Activity {
     private int mCfgMarkPosition = ClockSecondsConfig.MARK_POSITION_AFTER;
     /** vc709: 前缀 / 后缀槽位；同一侧后设置覆盖前一个。 */
     private int mCfgMarkPrefixMode = ClockSecondsConfig.MARK_SLOT_NONE;
-    private int mCfgMarkSuffixMode = ClockSecondsConfig.MARK_MODE_PERIOD;
+    private int mCfgMarkSuffixMode = ClockSecondsConfig.MARK_SLOT_NONE;
     private int mCfgMarkPercent = ClockSecondsConfig.MARK_SIZE_PERCENT_DEFAULT;
     private String mCfgMarkCustom = "";
     /** vc599: 时间「前面」位置的自定义文字（与「后面」那套各自独立）。 */
@@ -251,6 +251,7 @@ public final class ModuleSettingsActivity extends Activity {
     private TextView mMarkTabPeriod;
     private TextView mMarkTabWeekday;
     private TextView mMarkTabDate;
+    private TextView mMarkTabLunar;
     private TextView mMarkTabCustom;
     private LinearLayout mMarkTabsView;
     private LinearLayout mMarkPositionTrack;
@@ -278,6 +279,9 @@ public final class ModuleSettingsActivity extends Activity {
     private long mMarkSizeLastApply;
     /** 正在拖动滑块：这期间不回写滑块进度，避免手指与 setProgress 互相拉扯（vc598）。 */
     private boolean mMarkSizeTracking;
+    /** vc791 MH1: 回滚 setChecked 期间临时屏蔽该开关的写入回调，防止回滚再次触发写入。 */
+    private final java.util.Set<Switch> mSwitchRollback =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<Switch, Boolean>());
     /** 「通知栏时间显秒」开关与其配置缓存（默认关闭）。 */
     private Switch mQsClockSwitch;
     private TextView mDesktopWidgetAdd;
@@ -393,6 +397,8 @@ public final class ModuleSettingsActivity extends Activity {
     private static final int WAVE_COLOR = 0xFFD4C5FF;
     private TextView netTimeView;
     private TextView previewHintView;
+    /** L6：首次展开才提示一次，之后不再重复弹出。 */
+    private boolean mPreviewHintShown;
     private TextView syncView;
     private LinearLayout mClockTestList;          // 测试卡片：候选时钟列表容器
     private final Map<String, Boolean> mClockEnabled = new HashMap<>();  // 测试卡片：key -> 是否启用
@@ -401,6 +407,9 @@ public final class ModuleSettingsActivity extends Activity {
     private TextView mRefreshBtn;
     /** 刷新请求是否在途（结果广播与兜底定时器二者只收尾一次）。 */
     private boolean mRefreshPending;
+    /** L8：刷新兜底与按钮还原回调，重排前先 remove，避免旧 900ms/1500ms 回调叠加。 */
+    private Runnable mRefreshFallback;
+    private Runnable mRefreshRestore;
     /** 接收 SystemUI 回传的「候选清单已重发」事件（跨 UID，同签名广播）。 */
     private final BroadcastReceiver mRefreshReceiver = new BroadcastReceiver() {
         @Override
@@ -600,6 +609,25 @@ public final class ModuleSettingsActivity extends Activity {
      */
     private final java.util.concurrent.atomic.AtomicInteger mWriteSeq =
             new java.util.concurrent.atomic.AtomicInteger(0);
+    /** M14：集中撤销所有 Handler.postDelayed 轮询，避免页面退出后继续跑。 */
+    private final java.util.List<Runnable> mPendingWritePolls = new ArrayList<>();
+
+    /** M13：本页尚未资源化的提示文案按当前语言选中文/英文，跟随系统语言。 */
+    private boolean zhLocale() {
+        return Locale.getDefault().getLanguage().toLowerCase(Locale.US).startsWith("zh");
+    }
+
+    private String chineseText(String zh, String en) {
+        return zhLocale() ? zh : en;
+    }
+
+    /** M12：自定义前后缀判空只看该槽位自己的模式与文本。 */
+    private boolean isCustomSlotEmpty(int slotMode, String customText) {
+        if (slotMode != ClockSecondsConfig.MARK_MODE_CUSTOM) {
+            return false;   // 非自定义槽位不参与判空
+        }
+        return customText == null || customText.isEmpty();
+    }
 
     private final Handler ticker = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
@@ -827,6 +855,8 @@ public final class ModuleSettingsActivity extends Activity {
         ticker.removeCallbacks(breathTick);
         ticker.removeCallbacks(hideHint);
         mBatteryTestHandler.removeCallbacks(mBatteryTestTick);
+        mMarkCustomHandler.removeCallbacks(mMarkCustomCommit);
+        mMarkSizeHandler.removeCallbacks(mMarkSizeCommit);
         unregisterConfigObserver();
         // vc652: 诊断接收器跨 pause 保留到 onDestroy，锁屏后仍能收到 SystemUI 回传结果。
         // 原实现 onPause 即注销，点诊断后锁屏会丢结果，8 秒后误显示“诊断超时”。
@@ -1331,6 +1361,8 @@ public final class ModuleSettingsActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        cancelPendingWritePolls();
+        cancelRefreshCallbacks();
         mBatteryTestHandler.removeCallbacks(mBatteryTestTick);
         if (mUpdateCheckHandle != null) {
             mUpdateCheckHandle.cancel();
@@ -1631,34 +1663,37 @@ public final class ModuleSettingsActivity extends Activity {
         if (mDigitsExpanded) {
             collapseDigits();
         }
-        mGradPage = gradient;
-        // 页签即开关：停在渐变页就启用渐变，回到逐位颜色页就关闭渐变。
-        if (mCfgGradientOn != gradient) {
-            mCfgGradientOn = gradient;   // 乐观更新，先让界面切过去，写盘失败再提示
+        // M9：页签不再乐观跟随点击；写入成功后才切页与高亮。
+        final boolean requested = gradient;
+        mGradPage = mCfgGradientOn;
+        if (mCfgGradientOn != requested) {
             Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_GRADIENT)
-                    .putExtra(ClockSecondsConfig.EXTRA_ENABLED, gradient ? 1 : 0);
-            applyConfig(ClockSecondsConfig.GRADIENT_ENABLED_KEY, gradient ? 1 : 0, intent, ok -> {
-                if (!ok) {
+                    .putExtra(ClockSecondsConfig.EXTRA_ENABLED, requested ? 1 : 0);
+            applyConfig(ClockSecondsConfig.GRADIENT_ENABLED_KEY, requested ? 1 : 0, intent, ok -> {
+                if (ok) {
+                    mGradPage = requested;
+                } else {
                     toastWriteFailed();
                 }
-                refreshDigitSwatches();
-                updatePreview();
+                if (mGradTarget < 0 && mGradPage) {
+                    mGradTarget = 0;
+                } else if (!mGradPage) {
+                    mGradTarget = -1;
+                }
+                applyTabVisuals(mGradPage);
             });
         }
-        if (gradient) {
-            if (mGradTarget < 0) {
-                mGradTarget = 0;
-            }
-        } else {
-            mGradTarget = -1;
-        }
+        applyTabVisuals(mGradPage);
+    }
+
+    /** M9：把 mGradPage 的当前状态统一落到页签高亮、页面可见性、预览与取景框。 */
+    private void applyTabVisuals(boolean gradient) {
         if (mPageDigit != null) {
             mPageDigit.setVisibility(gradient ? View.GONE : View.VISIBLE);
         }
         if (mPageGradient != null) {
             mPageGradient.setVisibility(gradient ? View.VISIBLE : View.GONE);
         }
-        // 渐变页用「渐变预设胶囊」，逐位颜色页才显示实心预设点，两套不混。
         if (mPresetWrap != null) {
             mPresetWrap.setVisibility(gradient ? View.GONE : View.VISIBLE);
         }
@@ -2163,11 +2198,10 @@ public final class ModuleSettingsActivity extends Activity {
         titleRow.addView(spacer);
 
         mQsClockSwitch = new Switch(this);
-        mQsClockSwitch.setChecked(mCfgQsClockOn);
         styleSwitch(mQsClockSwitch);
-        mQsClockSwitch.setOnCheckedChangeListener((button, checked) -> {
+        bindGuardedSwitch(mQsClockSwitch, mCfgQsClockOn, (checked, done) -> {
             mCfgQsClockOn = checked;
-            applyQsClockConfig();
+            applyQsClockConfig(done);
         });
         titleRow.addView(mQsClockSwitch);
         card.addView(titleRow);
@@ -2253,15 +2287,44 @@ public final class ModuleSettingsActivity extends Activity {
         mDesktopWidgetAdd.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
+    /** vc791 MH1: 开关写入失败时静默回滚，回滚的 setChecked 不触发写入回调。 */
+    private void setSwitchGuarded(Switch sw, boolean checked) {
+        if (sw == null) return;
+        mSwitchRollback.add(sw);
+        sw.setChecked(checked);
+        mSwitchRollback.remove(sw);
+    }
+
+    /** 绑定会回滚的开关监听：记住上次确认值，失败时回滚 UI；调用方 done(false) 里恢复内存状态。 */
+    private void bindGuardedSwitch(Switch sw, boolean initial,
+                                   java.util.function.BiConsumer<Boolean, java.util.function.Consumer<Boolean>> apply) {
+        sw.setChecked(initial);
+        final boolean[] confirmed = {initial};
+        java.util.function.Consumer<Boolean> listener = checked ->
+                apply.accept(checked, ok -> {
+                    if (ok) {
+                        confirmed[0] = checked;
+                        return;
+                    }
+                    toastWriteFailed();
+                    setSwitchGuarded(sw, confirmed[0]);
+                });
+        sw.setOnCheckedChangeListener((button, checked) -> {
+            if (mSwitchRollback.contains(sw)) return;
+            listener.accept(checked);
+        });
+    }
+
     /** 写入「通知栏时间跟随状态栏」开关（设置页无 WRITE_SECURE_SETTINGS，走广播由 SystemUI 代写）。 */
-    private void applyQsClockConfig() {
+    private void applyQsClockConfig(java.util.function.Consumer<Boolean> done) {
         final boolean on = mCfgQsClockOn;
         Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_QS_CLOCK)
                 .putExtra(ClockSecondsConfig.EXTRA_ENABLED, on ? 1 : 0);
         applyConfig(ClockSecondsConfig.QS_CLOCK_ENABLED_KEY, on ? 1 : 0, intent, ok -> {
             if (!ok) {
-                toastWriteFailed();
+                mCfgQsClockOn = !on;
             }
+            if (done != null) done.accept(ok);
         });
     }
 
@@ -2283,9 +2346,9 @@ public final class ModuleSettingsActivity extends Activity {
         titleRow.addView(spacer);
 
         Switch sw = new Switch(this);
-        sw.setChecked(ClockSecondsConfig.isStatusIconGradientEnabled(getContentResolver()));
         styleSwitch(sw);
-        sw.setOnCheckedChangeListener((button, checked) -> applyStatusIconGradientConfig(checked));
+        bindGuardedSwitch(sw, ClockSecondsConfig.isStatusIconGradientEnabled(getContentResolver()),
+                (checked, done) -> applyStatusIconGradientConfig(checked, done));
         titleRow.addView(sw);
         card.addView(titleRow);
 
@@ -2300,14 +2363,8 @@ public final class ModuleSettingsActivity extends Activity {
         desc.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
     }
 
-    /** 写入「状态栏图标跟随时间颜色」开关（SystemUI 持 WRITE_SECURE_SETTINGS 代写）。 */
-    private void applyStatusIconGradientConfig(boolean on) {
-        applyStatusIconGradientConfig(on, ok -> {
-            if (!ok) toastWriteFailed();
-        });
-    }
-
-    /** 耗电测试用：带写入结果回调，便于在记录里标记阶段切换是否真正生效。 */
+    /** 写入「状态栏图标跟随时间颜色」开关（SystemUI 持 WRITE_SECURE_SETTINGS 代写）；
+     *  耗电测试也复用此重载，便于在记录里标记阶段切换是否真正生效。 */
     private void applyStatusIconGradientConfig(boolean on,
                                                java.util.function.Consumer<Boolean> after) {
         Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_STATUS_ICON_GRADIENT)
@@ -2333,9 +2390,9 @@ public final class ModuleSettingsActivity extends Activity {
         titleRow.addView(spacer);
 
         Switch sw = new Switch(this);
-        sw.setChecked(ClockSecondsConfig.isClockBoldEnabled(getContentResolver()));
         styleSwitch(sw);
-        sw.setOnCheckedChangeListener((button, checked) -> applyClockBoldConfig(checked));
+        bindGuardedSwitch(sw, ClockSecondsConfig.isClockBoldEnabled(getContentResolver()),
+                (checked, done) -> applyClockBoldConfig(checked, done));
         titleRow.addView(sw);
         card.addView(titleRow);
 
@@ -2351,14 +2408,10 @@ public final class ModuleSettingsActivity extends Activity {
     }
 
     /** 写入「状态栏时间加粗」开关（SystemUI 持 WRITE_SECURE_SETTINGS 代写）。 */
-    private void applyClockBoldConfig(boolean on) {
+    private void applyClockBoldConfig(boolean on, java.util.function.Consumer<Boolean> done) {
         Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_CLOCK_BOLD)
                 .putExtra(ClockSecondsConfig.EXTRA_ENABLED, on ? 1 : 0);
-        applyConfig(ClockSecondsConfig.CLOCK_BOLD_KEY, on ? 1 : 0, intent, ok -> {
-            if (!ok) {
-                toastWriteFailed();
-            }
-        });
+        applyConfig(ClockSecondsConfig.CLOCK_BOLD_KEY, on ? 1 : 0, intent, done);
     }
 
     /** vc769：长按状态栏时间是否弹出悬浮时间，默认开启。 */
@@ -2379,9 +2432,9 @@ public final class ModuleSettingsActivity extends Activity {
         titleRow.addView(spacer);
 
         Switch sw = new Switch(this);
-        sw.setChecked(ClockSecondsConfig.isFloatPreviewEnabled(getContentResolver()));
         styleSwitch(sw);
-        sw.setOnCheckedChangeListener((button, checked) -> applyFloatPreviewConfig(checked, sw));
+        bindGuardedSwitch(sw, ClockSecondsConfig.isFloatPreviewEnabled(getContentResolver()),
+                (checked, done) -> applyFloatPreviewConfig(checked, done));
         titleRow.addView(sw);
         card.addView(titleRow);
 
@@ -2396,16 +2449,11 @@ public final class ModuleSettingsActivity extends Activity {
         desc.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
     }
 
-    /** 写入长按悬浮窗开关（SystemUI 持 WRITE_SECURE_SETTINGS 代写）。 */
-    private void applyFloatPreviewConfig(boolean on, Switch sw) {
+    /** 写入长按悬浮窗开关（SystemUI 持 WRITE_SECURE_SETTINGS 代写）；失败由 bindGuardedSwitch 回滚。 */
+    private void applyFloatPreviewConfig(boolean on, java.util.function.Consumer<Boolean> done) {
         Intent intent = new Intent(ClockSecondsConfig.ACTION_SET_FLOAT_PREVIEW_ENABLED)
                 .putExtra(ClockSecondsConfig.EXTRA_ENABLED, on ? 1 : 0);
-        applyConfig(ClockSecondsConfig.FLOAT_PREVIEW_ENABLED_KEY, on ? 1 : 0, intent, ok -> {
-            if (!ok) {
-                toastWriteFailed();
-                if (sw != null) sw.setChecked(!on);
-            }
-        });
+        applyConfig(ClockSecondsConfig.FLOAT_PREVIEW_ENABLED_KEY, on ? 1 : 0, intent, done);
     }
 
     /** vc766：数字字形三态——默认 tnum / tnum 且关闭斜杠零 / 关闭 tnum。 */
@@ -3233,6 +3281,14 @@ public final class ModuleSettingsActivity extends Activity {
         ClockSecondsConfig.migrateMarkSlots(getContentResolver());
         mCfgMarkPrefixMode = ClockSecondsConfig.getMarkPrefixMode(getContentResolver());
         mCfgMarkSuffixMode = ClockSecondsConfig.getMarkSuffixMode(getContentResolver());
+        // vc796: old migration left suffix=时段 with no chosen content; clear ghost before building UI.
+        boolean markSlotRepaired = false;
+        if (mCfgMarkPrefixMode == ClockSecondsConfig.MARK_SLOT_NONE
+                && mCfgMarkSuffixMode == ClockSecondsConfig.MARK_MODE_PERIOD
+                && mCfgMarkMode != ClockSecondsConfig.MARK_MODE_PERIOD) {
+            mCfgMarkSuffixMode = ClockSecondsConfig.MARK_SLOT_NONE;
+            markSlotRepaired = true;
+        }
         mCfgMarkPercent = ClockSecondsConfig.getMarkSizePercent(getContentResolver());
         mMarkSizePending = mCfgMarkPercent;
         mCfgMarkCustom = ClockSecondsConfig.getMarkCustomText(getContentResolver());
@@ -3283,7 +3339,7 @@ public final class ModuleSettingsActivity extends Activity {
         titleRow.addView(mMarkSwitch);
         card.addView(titleRow);
 
-        // 内容四选一：与数字颜色卡的单色 / 渐变页签同款，直接在卡片上选。
+        // 内容五选一：与数字颜色卡的单色 / 渐变页签同款，直接在卡片上选。
         LinearLayout markTrack = new LinearLayout(this);
         markTrack.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams mtlp = new LinearLayout.LayoutParams(
@@ -3298,9 +3354,12 @@ public final class ModuleSettingsActivity extends Activity {
         mMarkTabPeriod = makeTab(getString(R.string.settings_mark_mode_period));
         mMarkTabWeekday = makeTab(getString(R.string.settings_mark_mode_weekday));
         mMarkTabDate = makeTab(getString(R.string.settings_mark_mode_date));
+        mMarkTabLunar = makeTab(getString(R.string.settings_mark_mode_lunar));
         mMarkTabCustom = makeTab(getString(R.string.settings_mark_mode_custom));
-        TextView[] contentTabs = {mMarkTabPeriod, mMarkTabWeekday, mMarkTabDate, mMarkTabCustom};
+        TextView[] contentTabs = {mMarkTabPeriod, mMarkTabWeekday, mMarkTabDate,
+                mMarkTabLunar, mMarkTabCustom};
         for (int i = 0; i < contentTabs.length; i++) {
+            contentTabs[i].setTag(PressTiltEffect.NO_TILT_TAG);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (i > 0) {
@@ -3312,6 +3371,7 @@ public final class ModuleSettingsActivity extends Activity {
         mMarkTabPeriod.setOnClickListener(v -> selectMarkMode(ClockSecondsConfig.MARK_MODE_PERIOD));
         mMarkTabWeekday.setOnClickListener(v -> selectMarkMode(ClockSecondsConfig.MARK_MODE_WEEKDAY));
         mMarkTabDate.setOnClickListener(v -> selectMarkMode(ClockSecondsConfig.MARK_MODE_DATE));
+        mMarkTabLunar.setOnClickListener(v -> selectMarkMode(ClockSecondsConfig.MARK_MODE_LUNAR));
         mMarkTabCustom.setOnClickListener(v -> selectMarkMode(ClockSecondsConfig.MARK_MODE_CUSTOM));
         mMarkTabsView = markTrack;
         card.addView(markTrack);
@@ -3324,6 +3384,8 @@ public final class ModuleSettingsActivity extends Activity {
         // vc709: 删除「前后都有」第三档，只保留前缀 / 后缀两个槽位按钮。
         addMarkToggleTab(mMarkPositionTrack, mMarkPosBefore, 0);
         addMarkToggleTab(mMarkPositionTrack, mMarkPosAfter, 3);
+        mMarkPosBefore.setTag(PressTiltEffect.NO_TILT_TAG);
+        mMarkPosAfter.setTag(PressTiltEffect.NO_TILT_TAG);
         mMarkPosBefore.setOnClickListener(v -> assignMarkSlot(true));
         mMarkPosAfter.setOnClickListener(v -> assignMarkSlot(false));
         card.addView(mMarkPositionTrack);
@@ -3463,6 +3525,7 @@ public final class ModuleSettingsActivity extends Activity {
         card.addView(mMarkSummary);
 
         syncMarkCard();
+        if (markSlotRepaired) applyMarkConfig();
     }
 
     /** 小标题：位置 / 字号。 */
@@ -3671,6 +3734,9 @@ public final class ModuleSettingsActivity extends Activity {
         if (mode == ClockSecondsConfig.MARK_MODE_DATE) {
             return getString(R.string.settings_mark_mode_date);
         }
+        if (mode == ClockSecondsConfig.MARK_MODE_LUNAR) {
+            return getString(R.string.settings_mark_mode_lunar);
+        }
         if (mode == ClockSecondsConfig.MARK_MODE_CUSTOM) {
             return getString(R.string.settings_mark_mode_custom);
         }
@@ -3782,12 +3848,15 @@ public final class ModuleSettingsActivity extends Activity {
     private void selectMarkMode(int mode) {
         mCfgMarkCustom = readMarkCustomInput();
         mCfgMarkCustomBefore = readMarkCustomInputBefore();
-        if (mCfgMarkMode == mode && mCfgMarkOn) {
+        boolean changed = mCfgMarkMode != mode || !mCfgMarkOn;
+        mCfgMarkMode = mode;
+        mCfgMarkOn = true;
+        // vc799: content tab only changes the selected content. Prefix/suffix slots are
+        // changed only by the explicit 时间前面 / 时间后面 buttons.
+        if (!changed) {
             syncMarkCard();
             return;
         }
-        mCfgMarkMode = mode;
-        mCfgMarkOn = true;
         applyMarkConfig();
     }
 
@@ -3845,7 +3914,7 @@ public final class ModuleSettingsActivity extends Activity {
         return getString(R.string.settings_mark_periods).trim();
     }
 
-    /** 刷新「时间前后缀」卡片：开关、四选一、位置、字号、自定义输入与摘要，并让预览立刻跟着变。 */
+    /** 刷新「时间前后缀」卡片：开关、五选一、位置、字号、自定义输入与摘要，并让预览立刻跟着变。 */
     private void syncMarkCard() {
         if (mMarkSizeTracking) {
             // vc598: 拖动中只刷新摘要。原来每次都 setProgress(mCfgMarkPercent)，而 mCfgMarkPercent
@@ -3888,6 +3957,7 @@ public final class ModuleSettingsActivity extends Activity {
             styleTab(mMarkTabPeriod, mCfgMarkMode == ClockSecondsConfig.MARK_MODE_PERIOD);
             styleTab(mMarkTabWeekday, mCfgMarkMode == ClockSecondsConfig.MARK_MODE_WEEKDAY);
             styleTab(mMarkTabDate, mCfgMarkMode == ClockSecondsConfig.MARK_MODE_DATE);
+            styleTab(mMarkTabLunar, mCfgMarkMode == ClockSecondsConfig.MARK_MODE_LUNAR);
             styleTab(mMarkTabCustom, mCfgMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM);
             styleTab(mMarkPosBefore, mCfgMarkPrefixMode == mCfgMarkMode);
             styleTab(mMarkPosAfter, mCfgMarkSuffixMode == mCfgMarkMode);
@@ -3933,8 +4003,10 @@ public final class ModuleSettingsActivity extends Activity {
             mMarkSummary.setText(R.string.settings_mark_summary_off);
             return;
         }
+        // M12：摘要判空必须按当前 prefix/suffix 槽位，不再看旧 mCfgMarkPosition。
         if (mCfgMarkMode == ClockSecondsConfig.MARK_MODE_CUSTOM
-                && isMarkCustomEmpty(mCfgMarkPosition)) {
+                && isCustomSlotEmpty(mCfgMarkPrefixMode, mCfgMarkCustomBefore)
+                && isCustomSlotEmpty(mCfgMarkSuffixMode, mCfgMarkCustom)) {
             mMarkSummary.setText(R.string.settings_mark_custom_empty);
             return;
         }
@@ -3945,6 +4017,9 @@ public final class ModuleSettingsActivity extends Activity {
                 break;
             case ClockSecondsConfig.MARK_MODE_DATE:
                 modeRes = R.string.settings_mark_mode_date;
+                break;
+            case ClockSecondsConfig.MARK_MODE_LUNAR:
+                modeRes = R.string.settings_mark_mode_lunar;
                 break;
             case ClockSecondsConfig.MARK_MODE_CUSTOM:
                 modeRes = R.string.settings_mark_mode_custom;
@@ -3957,7 +4032,13 @@ public final class ModuleSettingsActivity extends Activity {
                 + modeName(mCfgMarkPrefixMode) + " "
                 + getString(R.string.settings_mark_position_after) + ":"
                 + modeName(mCfgMarkSuffixMode);
-        mMarkSummary.setText(getString(modeRes) + " · " + slotText + " · " + mCfgMarkPercent + "%");
+        String placementHint = (mCfgMarkPrefixMode == ClockSecondsConfig.MARK_SLOT_NONE
+                && mCfgMarkSuffixMode == ClockSecondsConfig.MARK_SLOT_NONE)
+                ? chineseText(" · 请点“时间前面/时间后面”放置才会显示",
+                        " · Tap Time prefix/suffix to display")
+                : "";
+        mMarkSummary.setText(getString(modeRes) + " · " + slotText + " · "
+                + mCfgMarkPercent + "%" + placementHint);
     }
 
         // 数字颜色：预览卡展开取色 / 六位分别上色
@@ -4041,6 +4122,11 @@ public final class ModuleSettingsActivity extends Activity {
         refreshDigitSwatches();
         previewView.postDelayed(this::fitExpandedText, 300L);
         previewView.setContentDescription(getString(R.string.settings_digit_sum));
+        // L6：首次展开预览时提示一次「点数字取色」，随后 3 秒自动收起。
+        if (!mPreviewHintShown) {
+            mPreviewHintShown = true;
+            showPreviewHint();
+        }
     }
 
     /** 「完成」：收起预览，下面两张统计卡回归。 */
@@ -5531,6 +5617,9 @@ public final class ModuleSettingsActivity extends Activity {
 
     /** 触发 SystemUI 重新扫描并发布候选清单，同时切换按钮文案为「刷新中…」。 */
     private void refreshClockList() {
+        if (mRefreshBtn != null) {
+            cancelRefreshCallbacks();
+        }
         mRefreshPending = true;
         if (mRefreshBtn != null) {
             mRefreshBtn.setText("刷新中…");
@@ -5551,7 +5640,23 @@ public final class ModuleSettingsActivity extends Activity {
         // 兜底：即便 SystemUI 的结果广播未回（跨进程偶发丢失），也主动重读并收尾，
         // 保证按钮不会一直停在「刷新中…」。
         if (mRefreshBtn != null) {
-            mRefreshBtn.postDelayed(this::finishClockRefresh, 900L);
+            mRefreshFallback = this::finishClockRefresh;
+            mRefreshBtn.postDelayed(mRefreshFallback, 900L);
+        }
+    }
+
+    /** L8：撤销尚未执行的刷新兜底与按钮还原回调。 */
+    private void cancelRefreshCallbacks() {
+        if (mRefreshBtn == null) {
+            return;
+        }
+        if (mRefreshFallback != null) {
+            mRefreshBtn.removeCallbacks(mRefreshFallback);
+            mRefreshFallback = null;
+        }
+        if (mRefreshRestore != null) {
+            mRefreshBtn.removeCallbacks(mRefreshRestore);
+            mRefreshRestore = null;
         }
     }
 
@@ -5563,14 +5668,22 @@ public final class ModuleSettingsActivity extends Activity {
         mRefreshPending = false;
         refreshClockTestList();
         if (mRefreshBtn != null) {
+            if (mRefreshFallback != null) {
+                mRefreshBtn.removeCallbacks(mRefreshFallback);
+                mRefreshFallback = null;
+            }
+            if (mRefreshRestore != null) {
+                mRefreshBtn.removeCallbacks(mRefreshRestore);
+            }
             mRefreshBtn.setText("刷新完成");
             mRefreshBtn.setTextColor(0xFFE53935);   // 红色提醒「已刷新」
-            mRefreshBtn.postDelayed(() -> {
+            mRefreshRestore = () -> {
                 if (mRefreshBtn != null) {
                     mRefreshBtn.setText("刷新列表");
                     mRefreshBtn.setTextColor(accent());  // 恢复强调色
                 }
-            }, 1500L);
+            };
+            mRefreshBtn.postDelayed(mRefreshRestore, 1500L);
         }
     }
 
@@ -5931,10 +6044,10 @@ public final class ModuleSettingsActivity extends Activity {
         mActiveText.setTextColor(text());
         mActiveText.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        mActiveText.setText("正在检测模块状态…");
+        mActiveText.setText(chineseText("正在检测模块状态…", "Checking module status…"));
         row.addView(mActiveText);
 
-        TextView recheck = pillButton("重新检测");
+        TextView recheck = pillButton(chineseText("重新检测", "Recheck"));
         recheck.setTextSize(12f);
         recheck.setPadding(dp(14), dp(6), dp(14), dp(6));
         recheck.setOnClickListener(v -> pingModule());
@@ -6073,15 +6186,18 @@ public final class ModuleSettingsActivity extends Activity {
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
 
         TextView title = new TextView(this);
-        title.setText("⚠ 同时安装了两个版本");
+        title.setText(chineseText("⚠ 同时安装了两个版本", "⚠ Two versions installed"));
         title.setTextSize(14f);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         title.setTextColor(0xFFE53935);
         card.addView(title);
 
         TextView body = new TextView(this);
-        body.setText("检测到另一个版本也已安装：" + other
-                + "\n两个版本都会 hook 系统界面，同一秒各写一次时钟文本，会出现时间闪烁、颜色来回跳、秒数卡住等问题。请只保留一个版本。");
+        body.setText(chineseText(
+                "检测到另一个版本也已安装：" + other
+                        + "\n两个版本都会 hook 系统界面，同一秒各写一次时钟文本，会出现时间闪烁、颜色来回跳、秒数卡住等问题。请只保留一个版本。",
+                "Another version is also installed: " + other
+                        + "\nBoth hook SystemUI and write the clock text twice per second, causing flicker, color jumps and stuck seconds. Keep only one version."));
         body.setTextSize(12.5f);
         body.setTextColor(text2());
         body.setLineSpacing(dp(3), 1f);
@@ -6099,27 +6215,27 @@ public final class ModuleSettingsActivity extends Activity {
         rowLp.topMargin = dp(10);
         row.setLayoutParams(rowLp);
 
-        TextView uninstall = pillButton("卸载另一个版本");
+        TextView uninstall = pillButton(chineseText("卸载另一个版本", "Uninstall the other"));
         uninstall.setOnClickListener(v -> {
             try {
                 startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + other)));
             } catch (Throwable t) {
-                Toast.makeText(this, "无法调起卸载：" + t.getMessage(), Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, chineseText("无法调起卸载：", "Cannot open uninstall: ") + t.getMessage(), Toast.LENGTH_SHORT).show();
             }
         });
         row.addView(uninstall);
 
         TextView recheck = new TextView(this);
-        recheck.setText("已卸载，重新检测");
+        recheck.setText(chineseText("已卸载，重新检测", "Uninstalled, recheck"));
         recheck.setTextSize(12f);
         recheck.setTextColor(text3());
         recheck.setPadding(dp(12), dp(8), dp(12), dp(8));
         recheck.setOnClickListener(v -> {
             if (!isSiblingInstalled()) {
                 card.setVisibility(View.GONE);
-                Toast.makeText(this, "已只剩一个版本 ✓", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, chineseText("已只剩一个版本 ✓", "Only one version left ✓"), Toast.LENGTH_SHORT).show();
             } else {
-                Toast.makeText(this, "另一个版本仍在：请先在系统里卸载", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, chineseText("另一个版本仍在：请先在系统里卸载", "The other version is still installed: uninstall it in Settings first"), Toast.LENGTH_LONG).show();
             }
         });
         LinearLayout.LayoutParams reLp = new LinearLayout.LayoutParams(
@@ -6131,7 +6247,9 @@ public final class ModuleSettingsActivity extends Activity {
         card.addView(row);
         root.addView(card);
         card.post(() -> Toast.makeText(this,
-                "检测到同时安装了 legacy 与 API 102 两个版本，请卸载其中一个（两份会同时 hook 系统界面）",
+                chineseText(
+                        "检测到同时安装了 legacy 与 API 102 两个版本，请卸载其中一个（两份会同时 hook 系统界面）",
+                        "Both legacy and API 102 are installed; uninstall one (both hook SystemUI)"),
                 Toast.LENGTH_LONG).show());
     }
 
@@ -6182,8 +6300,9 @@ public final class ModuleSettingsActivity extends Activity {
         if (mPingAttempt < PING_MAX_RETRIES) {
             mPingAttempt++;
             if (mActiveText != null) {
-                mActiveText.setText("正在重试检测（" + (mPingAttempt + 1) + "/"
-                        + (PING_MAX_RETRIES + 1) + "）…");
+                mActiveText.setText(zhLocale()
+                        ? "正在重试检测（" + (mPingAttempt + 1) + "/" + (PING_MAX_RETRIES + 1) + "）…"
+                        : "Retrying (" + (mPingAttempt + 1) + "/" + (PING_MAX_RETRIES + 1) + ")…");
             }
             mPingHandler.removeCallbacks(mPingRetryRunnable);
             mPingHandler.postDelayed(mPingRetryRunnable, 400L);
@@ -6243,44 +6362,48 @@ public final class ModuleSettingsActivity extends Activity {
         String msg;
         if (state == ACTIVE_YES) {
             color = 0xFF4CAF50;
-            StringBuilder sb = new StringBuilder("模块已激活");
+            StringBuilder sb = new StringBuilder(chineseText("模块已激活", "Module active"));
             if (version != null && !version.isEmpty()) {
                 sb.append(" · v").append(version);
             }
-            sb.append("（显秒").append(secondsOn ? "开" : "关").append("）");
+            sb.append(chineseText("（显秒", " (seconds: "))
+                    .append(chineseText(secondsOn ? "开" : "关", secondsOn ? "on" : "off"))
+                    .append(chineseText("）", ")"));
             msg = sb.toString();
         } else if (state == ACTIVE_OTHER_FLAVOR) {
             color = 0xFFFFB300;
-            StringBuilder sb = new StringBuilder("检测到另一个版本仍在系统界面运行");
-            if (version != null && !version.isEmpty()) sb.append("（v").append(version).append("）");
+            StringBuilder sb = new StringBuilder(chineseText("检测到另一个版本仍在系统界面运行", "Another version is still running in SystemUI"));
+            if (version != null && !version.isEmpty()) sb.append(" (v").append(version).append(")");
             if (mOtherPongPackage != null && !mOtherPongPackage.isEmpty()) {
-                sb.append("（").append(mOtherPongPackage).append("）");
+                sb.append(" (").append(mOtherPongPackage).append(")");
             }
-            sb.append("。如果已经卸载/切换版本，SystemUI 仍持有旧代码，必须重启 SystemUI 或手机；"
-                    + "如果两个版本都装着，请只保留一个");
+            sb.append(chineseText(
+                    "。如果已经卸载/切换版本，SystemUI 仍持有旧代码，必须重启 SystemUI 或手机；如果两个版本都装着，请只保留一个",
+                    ". If it was uninstalled or switched, SystemUI still holds old code: restart SystemUI or the device; if both are installed, keep only one"));
             msg = sb.toString();
         } else if (state == ACTIVE_LIKELY) {
             color = 0xFFFFB300;
-            StringBuilder sb = new StringBuilder("本次开机后模块注入过");
-            if (version != null && !version.isEmpty()) sb.append("（心跳 v").append(version).append("）");
-            sb.append("，但本次 PING 无响应：SystemUI 可能刚重启/正忙，或回传被系统拦截。");
-            sb.append("请点「重新检测」；仍不行用「重启 SystemUI」");
+            StringBuilder sb = new StringBuilder(chineseText("本次开机后模块注入过", "Module was injected this boot"));
+            if (version != null && !version.isEmpty()) sb.append(" (heartbeat v").append(version).append(")");
+            sb.append(chineseText(
+                    "，但本次 PING 无响应：SystemUI 可能刚重启/正忙，或回传被系统拦截。请点「重新检测」；仍不行用「重启 SystemUI」",
+                    ", but PING got no reply: SystemUI may have just restarted, be busy, or the reply was blocked. Tap Recheck; if it still fails, restart SystemUI"));
             msg = sb.toString();
         } else if (state == ACTIVE_NO_MISMATCH) {
             color = 0xFFFFB300;
-            StringBuilder sb = new StringBuilder("模块在运行，但运行的是旧版本");
+            StringBuilder sb = new StringBuilder(chineseText("模块在运行，但运行的是旧版本", "Module is running an old version"));
             if (version != null && !version.isEmpty()) sb.append(" v").append(version);
-            sb.append("（已安装 v").append(BuildConfig.VERSION_NAME).append("）。");
-            sb.append("覆盖更新后请点「重启 SystemUI」或重启手机，再重新检测");
+            sb.append(" (installed v").append(BuildConfig.VERSION_NAME).append("). ");
+            sb.append(chineseText("覆盖更新后请点「重启 SystemUI」或重启手机，再重新检测", "After an update, restart SystemUI or the device, then recheck"));
             msg = sb.toString();
         } else if (state == ACTIVE_NO) {
             color = 0xFFE53935;
-            msg = "未检测到模块运行。若已勾选仍提示：① 临时 root 重启后 LSPosed 未生效，请先恢复 root 再重启手机；"
-                    + "② LSPosed 未勾选「系统界面」作用域；③ LSPosed 安全模式（重启手机恢复）；"
-                    + "④ modern/legacy 包装反了。检查后点「重新检测」";
+            msg = chineseText(
+                    "未检测到模块运行。若已勾选仍提示：① 临时 root 重启后 LSPosed 未生效，请先恢复 root 再重启手机；② LSPosed 未勾选「系统界面」作用域；③ LSPosed 安全模式（重启手机恢复）；④ modern/legacy 包装反了。检查后点「重新检测」",
+                    "Module not detected. If still shown after enabling it: (1) temporary root can leave LSPosed inactive, restore root and reboot; (2) enable the SystemUI scope in LSPosed; (3) LSPosed safe mode (reboot to recover); (4) modern/legacy packages are swapped. Fix these and tap Recheck");
         } else {
             color = 0xFFFFB300;
-            msg = "正在检测模块状态…";
+            msg = chineseText("正在检测模块状态…", "Checking module status…");
         }
         if (mActiveDot != null && mActiveDot.getBackground() instanceof GradientDrawable) {
             ((GradientDrawable) mActiveDot.getBackground()).setColor(color);
@@ -7439,9 +7562,9 @@ public final class ModuleSettingsActivity extends Activity {
             hourOn = ClockSecondsConfig.isHourColorEnabled(getContentResolver());
         }
         // 任务窗口会临时把显秒翻面（如整点前 2 分钟自动开秒）：优先用模块发布的「此刻是否真的显秒」，
-        // 未写过（-1）时回落到总开关。否则到点显秒时预览仍停在 HH:mm。
-        final int effSec = ClockSecondsConfig.getEffectiveSeconds(getContentResolver());
-        final boolean showSec = effSec >= 0 ? (effSec == 1) : seconds;
+        // 未写过（-1）时回落到总开关。预览文本与状态胶囊共用同一判据。
+        final int effectiveSeconds = ClockSecondsConfig.getEffectiveSeconds(getContentResolver());
+        final boolean showSec = effectiveSeconds >= 0 ? (effectiveSeconds == 1) : seconds;
         if (mCfgDigitColors == null || mCfgDigitColors.length < ClockSecondsConfig.DIGIT_COUNT) {
             mCfgDigitColors = ClockSecondsConfig.getDigitColors(getContentResolver());
         }
@@ -7450,7 +7573,8 @@ public final class ModuleSettingsActivity extends Activity {
         mCfgGradEnd = ClockSecondsConfig.getGradientEndColor(getContentResolver());
         mCfgGradientDir = ClockSecondsConfig.getGradientDirection(getContentResolver());
         mNowDate.setTime(System.currentTimeMillis());
-        final String text = (showSec ? mFmtSec : mFmtNoSec).format(mNowDate);
+        final String text = SettingsPreviewClock.formatPreviewTime(this,
+                System.currentTimeMillis(), showSec);
         // 时间后缀只在状态栏显示（用户 m26480：悬浮时间与预览卡都不要后缀）。
         final SpannableStringBuilder sb = new SpannableStringBuilder(text);
         // 总开关关掉时整串回到默认文字色（用户 m19679 反馈「关闭颜色开关预览还是彩色」）：
@@ -7528,7 +7652,8 @@ public final class ModuleSettingsActivity extends Activity {
 
         // 状态胶囊也每秒跟随：用户在状态栏点击切换后，页面能立刻反映真实状态。
         if (chipView != null) {
-            chipView.setText(seconds ? R.string.settings_enabled : R.string.settings_disabled);
+            // M15：任务窗口覆盖以 getEffectiveSeconds() 为准，状态胶囊不能只看总开关。
+            chipView.setText(showSec ? R.string.settings_enabled : R.string.settings_disabled);
         }
         updateNetworkTimeLine();
         if (mDigitsExpanded) {
@@ -7543,8 +7668,7 @@ public final class ModuleSettingsActivity extends Activity {
         }
         long localNow = System.currentTimeMillis();
         long netNow = localNow + netDriftMs;
-        String netText = new java.text.SimpleDateFormat("HH:mm:ss", Locale.US)
-                .format(new java.util.Date(netNow));
+        String netText = SettingsPreviewClock.formatPreviewTime(this, netNow, true);
         // 用「本地 快/慢」的直观含义：正值 = 本地比网络快。
         long diffSec = Math.round((localNow - netNow) / 1000.0);
         String diff = (diffSec > 0 ? "+" : "") + diffSec + "s";
@@ -9181,8 +9305,9 @@ public final class ModuleSettingsActivity extends Activity {
             onResult.accept(false);
             return;
         }
-        new Handler(Looper.getMainLooper()).postDelayed(
-                () -> verifyWriteString(key, expected, attempt + 1, seq, onResult), 250);
+        final Runnable poll = () -> verifyWriteString(key, expected, attempt + 1, seq, onResult);
+        mPendingWritePolls.add(poll);
+        new Handler(Looper.getMainLooper()).postDelayed(poll, 250);
     }
 
     // ==================================================================
@@ -9761,8 +9886,9 @@ public final class ModuleSettingsActivity extends Activity {
             onResult.accept(false);
             return;
         }
-        new Handler(Looper.getMainLooper()).postDelayed(
-                () -> verifyWrite(key, value, attempt + 1, onResult), 250);
+        final Runnable poll = () -> verifyWrite(key, value, attempt + 1, onResult);
+        mPendingWritePolls.add(poll);
+        new Handler(Looper.getMainLooper()).postDelayed(poll, 250);
     }
 
     /**
@@ -9830,12 +9956,21 @@ public final class ModuleSettingsActivity extends Activity {
             onResult.accept(false);
             return;
         }
-        new Handler(Looper.getMainLooper()).postDelayed(
-                () -> verifyLightWrite(key, value, attempt + 1, onResult), 250);
+        final Runnable poll = () -> verifyLightWrite(key, value, attempt + 1, onResult);
+        mPendingWritePolls.add(poll);
+        new Handler(Looper.getMainLooper()).postDelayed(poll, 250);
     }
 
     private void toastWriteFailed() {
         Toast.makeText(this, R.string.settings_write_failed, Toast.LENGTH_LONG).show();
+    }
+
+    /** M14：撤销并清空仍在排队的写入确认轮询。 */
+    private void cancelPendingWritePolls() {
+        for (Runnable poll : mPendingWritePolls) {
+            new Handler(Looper.getMainLooper()).removeCallbacks(poll);
+        }
+        mPendingWritePolls.clear();
     }
 
     private int dp(int value) {

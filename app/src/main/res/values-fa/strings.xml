@@ -141,6 +141,7 @@
     <string name="settings_mark_mode_period">بخش روز</string>
     <string name="settings_mark_periods">شب,سپیده‌دم,صبح,ظهر,بعدازظهر,عصر,نیمه‌شب</string>
     <string name="settings_mark_mode_date">تاریخ</string>
+    <string name="settings_mark_mode_lunar">تاریخ قمری</string>
     <string name="settings_mark_mode_custom">سفارشی</string>
     <string name="settings_mark_position_label">جایگاه</string>
     <string name="settings_mark_position_before">پیشوند</string>
