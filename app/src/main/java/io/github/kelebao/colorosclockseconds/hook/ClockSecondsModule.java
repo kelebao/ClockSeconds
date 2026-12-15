@@ -3951,6 +3951,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (bmp != null) {
                 try { bmp.recycle(); } catch (Throwable ignored) {}
             }
+        }
+        return o;
+    }
+
     /** vc638: 只读统计中性白连通块，定位 ColorOS15 未充电白块。 */
     private static org.json.JSONObject batteryWhiteComponentsJson(int[] pix, int w, int h) {
         org.json.JSONObject o = new org.json.JSONObject();
