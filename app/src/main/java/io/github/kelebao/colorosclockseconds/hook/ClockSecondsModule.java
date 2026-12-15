@@ -4330,6 +4330,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 o.put("contentDesc", v.getContentDescription() == null ? ""
                         : String.valueOf(v.getContentDescription()));
                 o.put("headsUp", true);
+                o.put("headsUpReason", headsUpReason(v));
                 o.put("notificationIcon", isNotificationIcon(v));
                 o.put("statusIconMember", STATUS_ICON_VIEWS.contains(v));
                 o.put("rowMember", STATUS_ICON_ROW_MEMBERS.contains(v));
@@ -9134,38 +9135,81 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
     private static final Map<View, Boolean> SIC_HEADSUP_VIEW_CACHE =
             Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    /** vc807: a cached false is only valid for the same parent/root (notification views are recycled). */
+    private static final Map<View, ViewParent> SIC_HEADSUP_PARENT_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<View, ViewParent>());
+    private static final Map<View, View> SIC_HEADSUP_ROOT_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<View, View>());
 
     /** 资源名/类名是否落在「状态栏时钟」排除名单（锁屏/AOD/日期/分隔符/下拉面板无关控件）。 */
+    /** vc731/vc807: heads-up wording used by AOSP, ColorOS and HyperOS. */
+    private static boolean isHeadsUpNameToken(String text) {
+        if (text == null || text.isEmpty()) return false;
+        String s = text.toLowerCase(java.util.Locale.ROOT);
+        // Keep StartSideExceptHeadsUpLayout out: it is a status-bar class, not a popup.
+        return s.contains("headsupnotification") || s.contains("headsupwindow")
+                || s.contains("heads_up_notification")
+                || s.contains("headsupcontainerwindow") || s.contains("headsupstatusbarview")
+                || s.contains("notificationcompactheadsup")
+                || s.contains("notificationcontent") || s.contains("notificationrow")
+                || s.contains("notificationheader") || s.contains("notificationtopline");
+    }
+
     /** vc731: 通知抬头/弹窗（Heads-up）整棵视图树不参与状态图标上色与绘制接管。 */
     private static boolean isHeadsUpNotificationView(View v) {
         if (v == null) return false;
         Boolean cached = SIC_HEADSUP_VIEW_CACHE.get(v);
-        if (cached != null) return cached.booleanValue();
+        ViewParent parent = v.getParent();
+        View root = v.getRootView();
+        View cachedRoot = SIC_HEADSUP_ROOT_CACHE.get(v);
+        ViewParent cachedParent = SIC_HEADSUP_PARENT_CACHE.get(v);
+        if (cached != null) {
+            if (cached.booleanValue()) return true;
+            // vc807: notification views are reused. A false cached before the view was
+            // attached (or under its old row/shade root) must not survive a reparent.
+            if (v.isAttachedToWindow() && parent == cachedParent && root == cachedRoot) {
+                return false;
+            }
+        }
         boolean result = false;
         try {
             String cls = v.getClass().getName().toLowerCase(java.util.Locale.ROOT);
             String res = statusIconResName(v).toLowerCase(java.util.Locale.ROOT);
-            String parent = statusIconParentChain(v).toLowerCase(java.util.Locale.ROOT);
-            String s = cls + " " + res + " " + parent;
-            // vc731: 只认真正的抬头通知窗口/内容，不能把状态栏的
-            // StartSideExceptHeadsUpLayout（类名也含 HeadsUp）当成弹窗。
-            if (s.contains("headsupnotification") || s.contains("headsupwindow")
-                    || s.contains("heads_up_notification")
-                    || s.contains("notificationcontent") || s.contains("notificationrow")
-                    || s.contains("notificationheader") || s.contains("notificationtopline")) {
-                result = true;
-            } else {
-                View root = v.getRootView();
-                String rc = root == null ? "" : root.getClass().getName()
-                        .toLowerCase(java.util.Locale.ROOT);
-                result = rc.contains("headsupnotification") || rc.contains("headsupwindow")
-                        || rc.contains("heads_up_notification");
+            String parentChain = statusIconParentChain(v).toLowerCase(java.util.Locale.ROOT);
+            String s = cls + " " + res + " " + parentChain;
+            result = isHeadsUpNameToken(s) || isInsideNotificationRow(v);
+            if (!result && root != null) {
+                result = isHeadsUpNameToken(root.getClass().getName());
             }
         } catch (Throwable ignored) {
             result = false;
         }
         SIC_HEADSUP_VIEW_CACHE.put(v, Boolean.valueOf(result));
+        SIC_HEADSUP_PARENT_CACHE.put(v, parent);
+        SIC_HEADSUP_ROOT_CACHE.put(v, root);
         return result;
+    }
+
+    /** vc807: human-readable reason for the headsUpCheck diagnostic. */
+    private static String headsUpReason(View v) {
+        try {
+            String s = (v.getClass().getName() + " " + statusIconResName(v) + " "
+                    + statusIconParentChain(v)).toLowerCase(java.util.Locale.ROOT);
+            if (s.contains("headsupcontainerwindow")) return "headsup-container-window";
+            if (s.contains("notificationcompactheadsup")) return "compact-headsup-template";
+            if (s.contains("headsupstatusbarview")) return "headsup-statusbar-view";
+            if (s.contains("headsupnotification") || s.contains("headsupwindow")
+                    || s.contains("heads_up_notification")) return "headsup-window";
+            if (s.contains("notificationrow") || s.contains("notificationcontent")
+                    || s.contains("notificationheader") || s.contains("notificationtopline")) {
+                return "notification-row";
+            }
+            if (isInsideNotificationRow(v)) return "notification-child";
+            View root = v.getRootView();
+            if (root != null && isHeadsUpNameToken(root.getClass().getName())) return "headsup-root";
+        } catch (Throwable ignored) {
+        }
+        return "unknown";
     }
 
     /** vc728: 灵动岛/胶囊/胶囊 App 图标整棵视图树不参与状态图标上色与绘制接管。 */

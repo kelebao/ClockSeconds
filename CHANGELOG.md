@@ -1,5 +1,12 @@
 # 更新日志（Changelog）
 
+## [vc807] 1.8.13
+
+### 修复
+- 横屏 Heads-up 弹窗偶尔被上色：ColorOS 16 使用 `HeadsUpContainerWindow` / `HeadsUpLayout` / `NotificationCompactHeadsUpTemplateViewWrapper`，旧判定只认 `headsupnotification` / `headsupwindow` / `heads_up_notification`；现补充这些新容器名并将 `isInsideNotificationRow` 作为兜底。
+- 修复 Heads-up 负缓存过期：通知 View 会复用，先前未挂载或位于旧父容器/旧 root 时缓存的 false 不再永久生效，父容器或 root 变化会重新判定。
+- `headsUpCheck` 每项新增 `headsUpReason`（`headsup-container-window` / `compact-headsup-template` / `notification-row` 等），便于远程确认弹窗判定命中了哪条路径。
+
 ## [vc806] 1.8.12
 
 ### 修复

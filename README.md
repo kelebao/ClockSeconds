@@ -42,7 +42,7 @@
 | 界面语言 | 应用内界面已适配 **21 种语言**（跟随系统语言自动切换）：简体中文、English、繁體中文、日本語、한국어、Türkçe、Русский、Tiếng Việt、ไทย、Deutsch、Español、Français、Українська、Polski、Português (Brasil)、فارسی、العربية、Bahasa Indonesia、Italiano、Ελληνικά、ქართული；其余语言回落到英文 |
 | 持久化 / 适配范围 | 状态存于 `Settings.Secure`，跨进程共享，重启 SystemUI 或重启设备后保持。**ColorOS 15 / 16（Android 15 / 16）已真机验证**；核心链路只用 AOSP 公开 API，理论上其它厂商同样生效，但作者手上只有 OPPO / 一加的机器，**其它厂商尚未真机验证**。最低支持 Android 10 |
 
-> 当前稳定版为 **v1.7.91（vc779，modern API 102 为 `1.7.91-api102`）**；下一交付候选版本为 **vc806 / 1.8.12**（待发布确认，见 `app/build.gradle.kts` 与 docs/当前版本说明.md）。历史版本 vc790 / 1.7.96 见 [版本说明](docs/版本说明-1.7.96.md) 与 [当前版本说明](docs/当前版本说明.md)。主仓库 tag 为 `v<versionName>`；模块仓库 tag 必须与 `versionCode-versionName` 完全一致，例如 `790-1.7.96`。
+> 当前稳定版为 **v1.7.91（vc779，modern API 102 为 `1.7.91-api102`）**；下一交付候选版本为 **vc807 / 1.8.13**（待发布确认，见 `app/build.gradle.kts` 与 docs/当前版本说明.md）。历史版本 vc790 / 1.7.96 见 [版本说明](docs/版本说明-1.7.96.md) 与 [当前版本说明](docs/当前版本说明.md)。主仓库 tag 为 `v<versionName>`；模块仓库 tag 必须与 `versionCode-versionName` 完全一致，例如 `790-1.7.96`。
 
 ## 颜色效果
 
