@@ -17,6 +17,17 @@
             android:exported="true"
             android:label="@string/weather_widget_label" />
         <receiver
+            android:name=".settings.AutoDiagReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.github.kelebao.colorosclockseconds.action.AUTO_DIAG" />
+            </intent-filter>
+        </receiver>
+        <activity
+            android:name=".settings.AutoDiagActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <receiver
             android:name=".settings.BatteryTestAlarmReceiver"
             android:exported="false">
             <intent-filter>

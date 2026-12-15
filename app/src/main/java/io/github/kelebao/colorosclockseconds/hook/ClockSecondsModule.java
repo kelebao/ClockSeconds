@@ -915,6 +915,91 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         installTextViewMeasureWidthOverride();
         installStatClockMeasureHook(lpparam.classLoader);
         startClockFreezeWatchdog();
+        // vc646: 不依赖任何 Application hook；后台轮询 currentApplication，拿到 SystemUI Context
+        // 后主动注册配置/诊断 receiver。部分 ROM 的 Application.attach 早于模块加载。
+        try {
+            Thread receiverBootstrap = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    for (int i = 0; i < 30; i++) {
+                        try {
+                            Object appObj = Class.forName("android.app.ActivityThread")
+                                    .getMethod("currentApplication").invoke(null);
+                            final android.app.Application app = appObj instanceof android.app.Application
+                                    ? (android.app.Application) appObj : null;
+                            if (app != null) {
+                                final android.content.Context c = app.getApplicationContext();
+                                if (c != null) {
+                                    new android.os.Handler(android.os.Looper.getMainLooper())
+                                            .post(new Runnable() {
+                                                @Override
+                                                public void run() {
+                                                    registerConfigReceiver(c);
+                                                    if (BuildConfig.DEBUG) XposedBridge.log(
+                                                            LOG_PREFIX
+                                                                    + "receiver bootstrap registered"
+                                                                    + " from currentApplication");
+                                                }
+                                            });
+                                    return;
+                                }
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                        try {
+                            Thread.sleep(500L);
+                        } catch (Throwable ignored) {
+                            return;
+                        }
+                    }
+                }
+            }, "ClockSecondsReceiverBootstrap");
+            receiverBootstrap.setDaemon(true);
+            receiverBootstrap.start();
+        } catch (Throwable ignored) {
+        }
+
+        // vc643: 不依赖首次 setText。SystemUI 进程一 attach 就注册配置/诊断 receiver，
+        // 否则 ColorOS15 上可能一直没有任何 receiver，RUN_DIAGNOSTIC 全部收不到。
+        try {
+            XposedBridge.hookAllMethods(android.app.Application.class, "attach",
+                    new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            try {
+                                if (param.args != null && param.args.length > 0
+                                        && param.args[0] instanceof android.content.Context) {
+                                    registerConfigReceiver((android.content.Context) param.args[0]);
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    });
+        } catch (Throwable ignored) {
+        }
+        // vc644: Application.attach 在部分 ROM 上早于模块 hook 安装；再挂 Instrumentation.createApplication。
+        try {
+            XposedBridge.hookAllMethods(android.app.Instrumentation.class, "callApplicationOnCreate",
+                    new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            try {
+                                if (param.args != null && param.args.length > 0
+                                        && param.args[0] instanceof android.app.Application) {
+                                    android.content.Context c =
+                                            ((android.app.Application) param.args[0]).getApplicationContext();
+                                    if (c != null) {
+                                        registerConfigReceiver(c);
+                                        if (BuildConfig.DEBUG) XposedBridge.log(LOG_PREFIX
+                                                + "AUTO/DIAG receiver register from callApplicationOnCreate");
+                                    }
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    });
+        } catch (Throwable ignored) {
+        }
 
         XposedBridge.hookAllMethods(TextView.class, "setText", new XC_MethodHook() {
             @Override
@@ -972,14 +1057,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                         // 探针绝不影响主流程
                     }
                 }
-                if (WRITING_CLOCK.get()
-                        || !(param.thisObject instanceof TextView)) {
+                if (!(param.thisObject instanceof TextView)) {
+                    return;
+                }
+                // vc645: 注册必须发生在 WRITING_CLOCK 判断之前；否则首次 setText 若是模块自己写入，
+                // 会一直 return，配置/诊断 receiver 永远不注册。
+                try {
+                    registerConfigReceiver(view.getContext());
+                } catch (Throwable ignored) {
+                }
+                if (WRITING_CLOCK.get()) {
                     return;
                 }
                 try {
-                    // 配置写入通道与"是否识别到时钟"解耦：任意 TextView 触发时注册一次，
-                    // 这样即使某些厂商的时钟 id 没被识别，设置页改颜色/手势也能写进去。
-                    registerConfigReceiver(view.getContext());
                     // 状态（显秒 / 通知栏开关 / 识别名）在第一次 setText 前加载好，
                     // 否则面板时钟的接管理由要等状态栏时钟先跑一次 configureClockView 才成立。
                     ensureStateLoaded(view);
@@ -3861,6 +3951,74 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (bmp != null) {
                 try { bmp.recycle(); } catch (Throwable ignored) {}
             }
+    /** vc638: 只读统计中性白连通块，定位 ColorOS15 未充电白块。 */
+    private static org.json.JSONObject batteryWhiteComponentsJson(int[] pix, int w, int h) {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            int n = w * h;
+            boolean[] mask = new boolean[n];
+            for (int i = 0; i < n; i++) {
+                int p = pix[i];
+                int a = (p >>> 24) & 0xff;
+                int r = (p >> 16) & 0xff, g = (p >> 8) & 0xff, b = p & 0xff;
+                int mx = Math.max(r, Math.max(g, b)), mn = Math.min(r, Math.min(g, b));
+                mask[i] = a >= 200 && mx - mn <= 24 && StatusIconBatteryGlyph.luma(p) >= 217;
+            }
+            boolean[] seen = new boolean[n];
+            int[] stack = new int[n];
+            java.util.ArrayList<int[]> comps = new java.util.ArrayList<int[]>();
+            for (int i = 0; i < n; i++) {
+                if (!mask[i] || seen[i]) continue;
+                int top = 0;
+                stack[top++] = i;
+                seen[i] = true;
+                int area = 0, minX = w, maxX = 0, minY = h, maxY = 0;
+                while (top > 0) {
+                    int cur = stack[--top];
+                    int cx = cur % w, cy = cur / w;
+                    area++;
+                    if (cx < minX) minX = cx;
+                    if (cx > maxX) maxX = cx;
+                    if (cy < minY) minY = cy;
+                    if (cy > maxY) maxY = cy;
+                    int[] nb = {cur - 1, cur + 1, cur - w, cur + w};
+                    for (int q = 0; q < 4; q++) {
+                        int j = nb[q];
+                        if (j < 0 || j >= n) continue;
+                        if (q == 0 && cx == 0) continue;
+                        if (q == 1 && cx == w - 1) continue;
+                        if (!mask[j] || seen[j]) continue;
+                        seen[j] = true;
+                        stack[top++] = j;
+                    }
+                }
+                comps.add(new int[]{area, maxX - minX + 1, maxY - minY + 1, minX, minY});
+            }
+            comps.sort((a, b) -> Integer.compare(b[0], a[0]));
+            int blockCount = 0, blockPixels = 0;
+            org.json.JSONArray arr = new org.json.JSONArray();
+            for (int k = 0; k < comps.size(); k++) {
+                int[] c = comps.get(k);
+                if (c[1] >= 8 && c[2] >= 6) {
+                    blockCount++;
+                    blockPixels += c[0];
+                }
+                if (k < 12) {
+                    org.json.JSONObject e = new org.json.JSONObject();
+                    e.put("area", c[0]);
+                    e.put("w", c[1]);
+                    e.put("h", c[2]);
+                    e.put("x", c[3]);
+                    e.put("y", c[4]);
+                    arr.put(e);
+                }
+            }
+            o.put("whiteComponentCount", comps.size());
+            o.put("whiteBlockCount", blockCount);
+            o.put("whiteBlockPixels", blockPixels);
+            o.put("whiteComponents", arr);
+        } catch (Throwable t) {
+            try { o.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
         }
         return o;
     }
@@ -3920,6 +4078,19 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                     : Math.round(neutralWhite * 100f / opaque) / 100f);
             o.put("maxRowRunRatio", w == 0 ? 0f
                     : Math.round(maxNeutralRun * 100f / w) / 100f);
+            o.put("whiteComponentStats", batteryWhiteComponentsJson(pix, w, h));
+            try {
+                int n = w * h;
+                int[] raw = pix.clone();
+                int[] rawGlyph = new int[n];
+                o.put("extractWhiteCount", StatusIconBatteryGlyph.extractWhite(
+                        raw, w, h, rawGlyph));
+                int[] digitsPix = pix.clone();
+                int[] digitsGlyph = new int[n];
+                o.put("extractWhiteDigitsCount", StatusIconBatteryGlyph.extractWhiteDigits(
+                        digitsPix, w, h, digitsGlyph));
+            } catch (Throwable ignored) {
+            }
         } catch (Throwable t) {
             try { o.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
         } finally {
@@ -10226,13 +10397,59 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 // 安全加固（F1）：以 signature 级自定义权限作为 broadcastPermission，
                 // 要求发送方持有该权限（设置页/磁贴同签名天然持有，其它 App 被拒），
                 // 防止任意应用广播代写 Secure/Global。
-                if (Build.VERSION.SDK_INT >= 33) {
-                    context.registerReceiver(receiver, filter,
-                            ClockSecondsConfig.CONFIG_PERMISSION, null,
-                            Context.RECEIVER_EXPORTED);
-                } else {
-                    context.registerReceiver(receiver, filter,
-                            ClockSecondsConfig.CONFIG_PERMISSION, null);
+                try {
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        context.registerReceiver(receiver, filter,
+                                ClockSecondsConfig.CONFIG_PERMISSION, null,
+                                Context.RECEIVER_EXPORTED);
+                    } else {
+                        context.registerReceiver(receiver, filter,
+                                ClockSecondsConfig.CONFIG_PERMISSION, null);
+                    }
+                } catch (Throwable t) {
+                    XposedBridge.log(LOG_PREFIX + "config receiver register failed: " + t);
+                }
+                // vc639: debug 专用无界面诊断入口，绕过 CONFIG signature 门禁；
+                // 只注册 ACTION_AUTO_RUN_DIAGNOSTIC，release 不注册。
+                if (BuildConfig.DEBUG) {
+                    try {
+                        BroadcastReceiver autoDiag = new BroadcastReceiver() {
+                            @Override
+                            public void onReceive(Context ctx, Intent intent) {
+                                if (!ClockSecondsConfig.ACTION_AUTO_RUN_DIAGNOSTIC.equals(
+                                        intent.getAction())) return;
+                                try {
+                                    ContentResolver cr = ctx.getContentResolver();
+                                    org.json.JSONObject diag = buildDiagnostic(cr);
+                                    try {
+                                        Settings.Secure.putString(cr,
+                                                ClockSecondsConfig.CLOCK_DIAG_KEY,
+                                                diag.toString());
+                                    } catch (Throwable ignored) {
+                                    }
+                                    captureBatteryToggleSnapshot("auto");
+                                    scheduleLockscreenBatteryCapture();
+                                    Intent res = new Intent(
+                                            ClockSecondsConfig.ACTION_DIAG_RESULT);
+                                    res.setPackage(ClockSecondsConfig.MODULE_PACKAGE);
+                                    res.putExtra(ClockSecondsConfig.EXTRA_DIAG_JSON,
+                                            diag.toString());
+                                    ctx.sendBroadcast(res);
+                                } catch (Throwable t) {
+                                    XposedBridge.log(LOG_PREFIX + "AUTO DIAG failed: " + t);
+                                }
+                            }
+                        };
+                        IntentFilter autoFilter = new IntentFilter(
+                                ClockSecondsConfig.ACTION_AUTO_RUN_DIAGNOSTIC);
+                        if (Build.VERSION.SDK_INT >= 33) {
+                            context.registerReceiver(autoDiag, autoFilter,
+                                    null, null, Context.RECEIVER_EXPORTED);
+                        } else {
+                            context.registerReceiver(autoDiag, autoFilter);
+                        }
+                    } catch (Throwable ignored) {
+                    }
                 }
                 if (BuildConfig.DEBUG) {
                     // 自检：本模块 App 是否真的持有该签名权限（应为 GRANTED）。
