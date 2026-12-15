@@ -11983,6 +11983,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     static boolean clockDiagReapplyMark(View v) {
         return v instanceof TextView && rebuildMarkNow((TextView) v, true);
     }
+    static boolean clockDiagIslandVisible() {
+        try {
+            return islandSnapshotJson().optInt("islandLaidOutCount", 0) > 0;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
 
     private static void installStatusIconDrawHook() {
         if (sStatusIconDrawHooked) {

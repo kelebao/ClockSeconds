@@ -1,6 +1,8 @@
 package io.github.kelebao.colorosclockseconds.hook;
 
 import android.graphics.Rect;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.ViewParent;
 import android.widget.TextView;
@@ -35,6 +37,28 @@ final class ClockVisibilityDiag {
     private static final WeakHashMap<View, Float> ORIGINAL_TEXT_SCALE =
             new WeakHashMap<View, Float>();
     private static Object sPendingHiddenAreas;
+    private static java.util.List<Rect> sLastHiddenAreas = new ArrayList<Rect>();
+    private static final Handler FIT_HANDLER = new Handler(Looper.getMainLooper());
+    private static WeakReference<TextView> sFittedClock;
+    private static boolean sFitActive;
+    private static final Runnable FIT_WATCH = new Runnable() {
+        @Override public void run() {
+            if (!sFitActive) return;
+            TextView tv = sFittedClock == null ? null : sFittedClock.get();
+            if (tv == null || !tv.isAttachedToWindow()) {
+                sFitActive = false;
+                return;
+            }
+            try {
+                if (!hasActiveHiddenArea()) {
+                    restoreClockScale(tv);
+                    sFitActive = false;
+                    return;
+                }
+            } catch (Throwable ignored) { }
+            FIT_HANDLER.postDelayed(this, 1000L);
+        }
+    };
 
     private ClockVisibilityDiag() { }
 
@@ -169,6 +193,23 @@ final class ClockVisibilityDiag {
         }
     }
 
+    private static java.util.List<Rect> activeRects(Object areas) {
+        java.util.List<Rect> out = new ArrayList<Rect>();
+        if (!(areas instanceof Iterable)) return out;
+        try {
+            for (Object o : (Iterable<?>) areas) {
+                if (o instanceof Rect && ((Rect) o).width() > 0 && ((Rect) o).height() > 0) {
+                    out.add((Rect) o);
+                }
+            }
+        } catch (Throwable ignored) { }
+        return out;
+    }
+
+    private static boolean hasActiveHiddenArea() {
+        return !activeRects(sLastHiddenAreas).isEmpty();
+    }
+
     private static boolean overlapsClock(Object areas, Rect clockRect) {
         if (clockRect == null || areas == null || !(areas instanceof Iterable)) return false;
         try {
@@ -220,19 +261,18 @@ final class ClockVisibilityDiag {
         if (!(v instanceof TextView)) return;
         TextView tv = (TextView) v;
         try {
-            float minLeft = Float.MAX_VALUE;
-            boolean any = false;
-            if (areas instanceof Iterable) {
-                for (Object o : (Iterable<?>) areas) {
-                    if (o instanceof Rect && ((Rect) o).height() > 0) {
-                        minLeft = Math.min(minLeft, ((Rect) o).left);
-                        any = true;
-                    }
-                }
-            }
-            if (!any) {
+            sLastHiddenAreas = activeRects(areas);
+            // One shrink per island cycle; stale hidden areas after the island is gone
+            // must not keep compressing the clock.
+            if (sFitActive) return;
+            java.util.List<Rect> rects = sLastHiddenAreas;
+            if (rects.isEmpty()) {
                 restoreClockScale(tv);
                 return;
+            }
+            float minLeft = Float.MAX_VALUE;
+            for (Rect r : rects) {
+                minLeft = Math.min(minLeft, r.left);
             }
             int width = tv.getWidth();
             if (width <= 0) return;
@@ -250,8 +290,12 @@ final class ClockVisibilityDiag {
                 ORIGINAL_TEXT_SCALE.put(tv, original);
             }
             float factor = target / (float) width;
-            float next = Math.max(0.55f, Math.min(1f, current * factor));
+            float next = Math.max(0.75f, Math.min(1f, current * factor));
             if (next < current - 0.005f) {
+                sFittedClock = new WeakReference<TextView>(tv);
+                sFitActive = true;
+                FIT_HANDLER.removeCallbacks(FIT_WATCH);
+                FIT_HANDLER.postDelayed(FIT_WATCH, 1000L);
                 tv.setTextScaleX(next);
                 tv.requestLayout();
                 // The clock is already INVISIBLE; layout of an invisible child may be
@@ -268,6 +312,9 @@ final class ClockVisibilityDiag {
 
     private static void restoreClockScale(TextView tv) {
         try {
+            sFitActive = false;
+            sFittedClock = null;
+            FIT_HANDLER.removeCallbacks(FIT_WATCH);
             Float original = ORIGINAL_TEXT_SCALE.remove(tv);
             if (original == null) return;
             float current = tv.getTextScaleX();
