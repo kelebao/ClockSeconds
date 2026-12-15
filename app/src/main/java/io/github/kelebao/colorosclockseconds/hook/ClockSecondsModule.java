@@ -10868,6 +10868,15 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 sStatusIconDrawCheapSkips++;
                 return;
             }
+            // vc808: Control Center tile captions are geometrically small and live in
+            // the top band, but are not status icons. Keep them out before the generic
+            // isPlausibleStatusIconShape() geometry fallback.
+            if (isQsControlCenterTileView(v)) {
+                STATUS_ICON_DRAW_CLASS.put(v, SIC_CLASS_EXCLUDED);
+                sStatusIconStructuralSkipped++;
+                STATUS_ICON_SKIP_REASONS.put(v, "控制中心磁贴（不上色）");
+                return;
+            }
             Integer cls = STATUS_ICON_DRAW_CLASS.get(v);
             Integer mappedColor = STATUS_ICON_DRAW_COLORS.get(v);
             if (cls != null && cls == SIC_CLASS_NOTIF) {
@@ -11369,6 +11378,28 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return statusIconNameHasRowContainer(statusIconIdentity(v));
     }
 
+    /** vc808: Control Center tile captions ("蓝牙", "手电筒", ...) live under
+     *  id/label_group or id/tile_label. They are text labels, never status icons. */
+    private static final Map<View, Boolean> SIC_QS_LABEL_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+
+    private static boolean isQsControlCenterTileView(View v) {
+        if (v == null || !v.isAttachedToWindow()) return false;
+        Boolean cached = SIC_QS_LABEL_CACHE.get(v);
+        if (cached != null) return cached.booleanValue();
+        boolean result = false;
+        try {
+            String chain = statusIconParentChain(v).toLowerCase(java.util.Locale.ROOT);
+            result = chain.contains("label_group") || chain.contains("tile_label")
+                    || chain.contains("qs_tile_container") || chain.contains("qs_fix_tile_container")
+                    || chain.contains("qs_view_pager") || chain.contains("separate_hl_tile");
+        } catch (Throwable t) {
+            noteHookError(t);
+        }
+        SIC_QS_LABEL_CACHE.put(v, Boolean.valueOf(result));
+        return result;
+    }
+
     /** vc474: 面板内容（磁贴/通知行）的轻量祖先判定，只走资源名与类名短路词，命中即退出。 */
     private static boolean ancestorHasPanelContentMarker(View v) {
         if (v == null) return false;
@@ -11483,6 +11514,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static boolean isPlausibleStatusIconShape(View v, boolean panel) {
         if (v == null || v == sClockView || !v.isAttachedToWindow()
                 || v.getVisibility() != View.VISIBLE) return false;
+        if (isQsControlCenterTileView(v)) return false;
         if (isShadeSystemRowChild(v) && isSystemRowRelaxedShape(v)) return true;
         if (panel && isPanelTopBandLeaf(v)) return true;
         int maxW = panel ? 180 : 120;
@@ -12890,6 +12922,11 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 continue;
             }
             boolean systemRowChild = isShadeSystemRowChild(v);
+            if (isQsControlCenterTileView(v)) {
+                sStatusIconStructuralSkipped++;
+                STATUS_ICON_SKIP_REASONS.put(v, "控制中心磁贴（不上色）");
+                continue;
+            }
             if ((!systemRowChild && isNotificationIcon(v)) || isNonIconChrome(v)
                     || !isPlausibleStatusIconShape(v, sStatusIconPanelMode)) {
                 STATUS_ICON_SKIP_REASONS.put(v, !systemRowChild && isNotificationIcon(v)
@@ -13320,6 +13357,57 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         return o;
     }
 
+    private static void collectQsTileTexts(View v, java.util.Set<View> seen,
+                                               org.json.JSONArray out, int depth) {
+        if (v == null || depth > 24 || out.length() >= 40 || !seen.add(v)) return;
+        try {
+            if (v instanceof TextView && isQsControlCenterTileView(v)) {
+                String text = String.valueOf(((TextView) v).getText());
+                if (!text.isEmpty()) {
+                    int[] loc = new int[2];
+                    v.getLocationOnScreen(loc);
+                    org.json.JSONObject o = new org.json.JSONObject();
+                    o.put("text", text.length() > 32 ? text.substring(0, 32) : text);
+                    o.put("cls", v.getClass().getName());
+                    o.put("x", loc[0]); o.put("y", loc[1]);
+                    o.put("w", v.getWidth()); o.put("h", v.getHeight());
+                    o.put("shown", v.isShown());
+                    o.put("inStatusIconViews", STATUS_ICON_VIEWS.contains(v));
+                    o.put("tinted", STATUS_ICON_TINTED.contains(v));
+                    Integer mc = STATUS_ICON_DRAW_COLORS.get(v);
+                    o.put("mappedColor", mc == null ? "" : String.format(java.util.Locale.US, "#%08X", mc.intValue()));
+                    o.put("isQsControlCenterTileView", true);
+                    out.put(o);
+                }
+            }
+            if (v instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++) {
+                    collectQsTileTexts(g.getChildAt(i), seen, out, depth + 1);
+                }
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    /** vc808: read-only proof list: control-center tile texts are excluded from tinting. */
+    private static org.json.JSONObject qsTileCheckJson() {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            java.util.List<View> roots = new java.util.ArrayList<>();
+            addAllWindowRoots(roots);
+            java.util.Set<View> seen = java.util.Collections.newSetFromMap(
+                    new java.util.IdentityHashMap<View, Boolean>());
+            org.json.JSONArray items = new org.json.JSONArray();
+            for (View r : roots) collectQsTileTexts(r, seen, items, 0);
+            o.put("count", items.length());
+            o.put("verdict", items.length() > 0 ? "qs-tile-texts-excluded" : "no-qs-tile-text");
+            o.put("items", items);
+        } catch (Throwable t) {
+            try { o.put("error", String.valueOf(t)); } catch (Throwable ignored) { }
+        }
+        return o;
+    }
+
     private static org.json.JSONObject statusIconDiagnosticJson() {
         org.json.JSONObject o = new org.json.JSONObject();
         // 诊断时立刻按当前可见图标重采一次，避免只包含进程启动瞬间的旧快照。
@@ -13331,6 +13419,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             o.put("switch", sStatusIconGradientOn);
             org.json.JSONObject btCheck = batteryTextDiagnosticJson();
             o.put("batteryTextCheck", btCheck);
+            o.put("qsTileCheck", qsTileCheckJson());
             o.put("gradPeriod", STATUS_ICON_GRAD_PERIOD);
             o.put("gradDir", STATUS_ICON_GRAD_DIR);
             o.put("tickerScheduled", sStatusIconTickerScheduled);

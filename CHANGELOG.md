@@ -1,5 +1,11 @@
 # 更新日志（Changelog）
 
+## [vc808] 1.8.14
+
+### 修复
+- 横屏控制中心的磁贴内容（如“蓝牙”“手电筒”“计算器”“NFC”等文字，以及磁贴图标）被状态图标渐变上色：这些文字属于 `label_group`/`tile_label`，但横屏布局把它们放在顶部 300px 内，`handleStatusIconDraw` 的“小型顶部 TextView”几何兜底把它们误认成状态图标。
+- 修复：识别整个控制中心磁贴内容的 `qs_tile_container` / `qs_fix_tile_container` / `qs_view_pager` / `separate_hl_tile` / `label_group` / `tile_label` 祖先，在 `isPlausibleStatusIconShape`、`statusIconList` 和绘制入口统一排除；诊断新增 `statusIconCheck.qsTileCheck`，列出磁贴文字并标记 `isQsControlCenterTileView=true`、`tinted=false`。
+
 ## [vc807] 1.8.13
 
 ### 修复
