@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -28,6 +29,12 @@ final class ClockVisibilityDiag {
     private static final int HIDDEN_TRACE_MAX = 80;
     private static final Object HIDDEN_LOCK = new Object();
     private static final ArrayDeque<JSONObject> HIDDEN_TRACE = new ArrayDeque<JSONObject>();
+    private static final int FIT_TRACE_MAX = 80;
+    private static final Object FIT_LOCK = new Object();
+    private static final ArrayDeque<JSONObject> FIT_TRACE = new ArrayDeque<JSONObject>();
+    private static final WeakHashMap<View, Float> ORIGINAL_TEXT_SCALE =
+            new WeakHashMap<View, Float>();
+    private static Object sPendingHiddenAreas;
 
     private ClockVisibilityDiag() { }
 
@@ -87,11 +94,31 @@ final class ClockVisibilityDiag {
             Class<?> clockClass = Class.forName(
                     "com.oplus.systemui.statusbar.widget.StatClock", false, cl);
             XposedBridge.hookAllMethods(clockClass, "onHiddenChanged", new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam param) {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
                     try {
                         View v = param.thisObject instanceof View ? (View) param.thisObject : null;
                         Object areas = param.args != null && param.args.length > 0 ? param.args[0] : null;
+                        if (v == null || !(areas instanceof Iterable)) return;
+                        if (!overlapsClock(areas, clockRect(v))) return;
+                        // Shrink first, then suppress this one hide so the clock stays
+                        // visible while the narrower layout is being applied.
+                        applyCapsuleWidthFit(v, areas);
+                        sPendingHiddenAreas = areas;
+                        param.args[0] = new ArrayList<Rect>();
+                        XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-FIT defer-hide areas=["
+                                + rectText(areas) + "]");
+                    } catch (Throwable ignored) { }
+                }
+
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        View v = param.thisObject instanceof View ? (View) param.thisObject : null;
+                        Object original = sPendingHiddenAreas;
+                        sPendingHiddenAreas = null;
+                        Object areas = original != null ? original
+                                : (param.args != null && param.args.length > 0 ? param.args[0] : null);
                         recordHiddenCall("onHiddenChanged", null, areas, v, true);
+                        if (original == null) applyCapsuleWidthFit(v, areas);
                     } catch (Throwable ignored) { }
                 }
             });
@@ -129,6 +156,17 @@ final class ClockVisibilityDiag {
             sb.append("err:").append(t);
         }
         return sb.toString();
+    }
+
+    private static Rect clockRect(View clock) {
+        if (clock == null || !clock.isAttachedToWindow()) return null;
+        try {
+            int[] loc = new int[2];
+            clock.getLocationOnScreen(loc);
+            return new Rect(loc[0], loc[1], loc[0] + clock.getWidth(), loc[1] + clock.getHeight());
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static boolean overlapsClock(Object areas, Rect clockRect) {
@@ -175,6 +213,100 @@ final class ClockVisibilityDiag {
                     + " clockVis=" + o.opt("clockVisibility")
                     + " areas=[" + o.opt("areas") + "]"
                     + " stack=" + o.opt("stack"));
+        } catch (Throwable ignored) { }
+    }
+
+    private static void applyCapsuleWidthFit(View v, Object areas) {
+        if (!(v instanceof TextView)) return;
+        TextView tv = (TextView) v;
+        try {
+            float minLeft = Float.MAX_VALUE;
+            boolean any = false;
+            if (areas instanceof Iterable) {
+                for (Object o : (Iterable<?>) areas) {
+                    if (o instanceof Rect && ((Rect) o).height() > 0) {
+                        minLeft = Math.min(minLeft, ((Rect) o).left);
+                        any = true;
+                    }
+                }
+            }
+            if (!any) {
+                restoreClockScale(tv);
+                return;
+            }
+            int width = tv.getWidth();
+            if (width <= 0) return;
+            int[] loc = new int[2];
+            tv.getLocationOnScreen(loc);
+            float margin = 8f * tv.getResources().getDisplayMetrics().density;
+            float target = minLeft - loc[0] - margin;
+            if (target <= 40f || target >= width) {
+                return;
+            }
+            float current = tv.getTextScaleX();
+            Float original = ORIGINAL_TEXT_SCALE.get(tv);
+            if (original == null) {
+                original = current;
+                ORIGINAL_TEXT_SCALE.put(tv, original);
+            }
+            float factor = target / (float) width;
+            float next = Math.max(0.55f, Math.min(1f, current * factor));
+            if (next < current - 0.005f) {
+                tv.setTextScaleX(next);
+                tv.requestLayout();
+                // The clock is already INVISIBLE; layout of an invisible child may be
+                // skipped, so force one visible layout to let HiddenIconDispatcher
+                // re-evaluate with the narrower width.
+                if (tv.getVisibility() != View.VISIBLE) {
+                    tv.setVisibility(View.VISIBLE);
+                }
+                tv.invalidate();
+                recordFit(tv, "shrink", loc[0], width, (int) target, current, next, areas);
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    private static void restoreClockScale(TextView tv) {
+        try {
+            Float original = ORIGINAL_TEXT_SCALE.remove(tv);
+            if (original == null) return;
+            float current = tv.getTextScaleX();
+            if (Math.abs(current - original) <= 0.005f) return;
+            tv.setTextScaleX(original);
+            tv.requestLayout();
+            tv.invalidate();
+            int[] loc = new int[2];
+            tv.getLocationOnScreen(loc);
+            recordFit(tv, "restore", loc[0], tv.getWidth(), tv.getWidth(),
+                    current, original, null);
+        } catch (Throwable ignored) { }
+    }
+
+    private static void recordFit(TextView tv, String action, int left, int width,
+                                  int target, float fromScale, float toScale, Object areas) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("at", System.currentTimeMillis());
+            o.put("uptime", android.os.SystemClock.uptimeMillis());
+            o.put("action", action);
+            o.put("left", left);
+            o.put("width", width);
+            o.put("target", target);
+            o.put("fromScale", Math.round(fromScale * 1000f) / 1000f);
+            o.put("toScale", Math.round(toScale * 1000f) / 1000f);
+            o.put("visibility", tv.getVisibility());
+            o.put("text", tv.getText() == null ? "" : String.valueOf(tv.getText()));
+            o.put("areas", rectText(areas));
+            o.put("stack", stackString(new Throwable().getStackTrace()));
+            synchronized (FIT_LOCK) {
+                if (FIT_TRACE.size() >= FIT_TRACE_MAX) FIT_TRACE.removeFirst();
+                FIT_TRACE.addLast(o);
+            }
+            XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-FIT " + action
+                    + " left=" + left + " width=" + width + " target=" + target
+                    + " scale=" + o.opt("fromScale") + "->" + o.opt("toScale")
+                    + " vis=" + o.opt("visibility")
+                    + " areas=[" + o.opt("areas") + "]");
         } catch (Throwable ignored) { }
     }
 
@@ -402,6 +534,27 @@ final class ClockVisibilityDiag {
             }
             hidden.put("verdict", hiddenVerdict);
             o.put("hiddenAreaCheck", hidden);
+            JSONObject fit = new JSONObject();
+            JSONArray fitEvents = new JSONArray();
+            synchronized (FIT_LOCK) {
+                for (JSONObject f : FIT_TRACE) fitEvents.put(f);
+            }
+            fit.put("count", fitEvents.length());
+            fit.put("events", fitEvents);
+            String fitVerdict = "no-fit-event";
+            if (fitEvents.length() > 0) {
+                boolean anyShrink = false;
+                for (int i = 0; i < fitEvents.length(); i++) {
+                    JSONObject f = fitEvents.optJSONObject(i);
+                    if (f != null && "shrink".equals(f.optString("action"))) {
+                        anyShrink = true;
+                        break;
+                    }
+                }
+                fitVerdict = anyShrink ? "clock-width-fitted" : "clock-width-restored";
+            }
+            fit.put("verdict", fitVerdict);
+            o.put("fitCheck", fit);
             String verdict = "no-visibility-event";
             if (events.length() > 0) {
                 JSONObject last = events.optJSONObject(events.length() - 1);
