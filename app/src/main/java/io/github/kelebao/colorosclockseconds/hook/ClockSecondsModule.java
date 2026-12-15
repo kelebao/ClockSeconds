@@ -1296,6 +1296,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
         // vc793 M5: alpha 转场诊断 + 显示帧 span 被洗掉时的修复；写入受 WRITING_CLOCK 保护。
         installClockAlphaDiagHook();
+        // vc810: 诊断包专用——debug 源集实现，release 为空 stub。
+        ClockVisibilityDiag.install(lpparam.classLoader);
         // vc401：状态栏图标整排渐变——1s 兜底扫描 + 广播即时刷新，不绑定固定图标名。
         installStatusIconDrawHook();
         installLockscreenBatteryTextHook();
@@ -4483,6 +4485,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             root.put("notificationAlarmCheck", notificationAlarmDiagnosticJson());
             // vc727: 灵动岛 / 状态栏 App 图标专项只读快照与切换历史。
             root.put("islandCheck", islandDiagnosticJson());
+            // vc810: 状态栏时钟可见性变化专项（仅 debug 源集实现）。
+            ClockVisibilityDiag.putDiagnostic(root);
             // vc731: 通知弹窗（Heads-up）专项只读快照。
             root.put("headsUpCheck", headsUpDiagnosticJson());
             root.put("batteryToggleCheck", batteryToggleCheckJson());
@@ -11969,6 +11973,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             });
         } catch (Throwable ignored) { }
     }
+
+    /** vc810: debug source set ClockVisibilityDiag accessors; no behavior in release. */
+    static View clockDiagCachedClock() { return sClockView; }
+    static java.util.List<WeakReference<TextView>> clockDiagCandidates() { return sClockCandidates; }
+    static boolean clockDiagContainsCandidate(View v) { return sClockCandidatesContains(v); }
+    static String clockDiagResName(View v) { return statusIconResName(v); }
+    static String clockDiagParentChain(View v) { return statusIconParentChain(v); }
 
     private static void installStatusIconDrawHook() {
         if (sStatusIconDrawHooked) {
