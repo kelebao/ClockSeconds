@@ -11980,6 +11980,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     static boolean clockDiagContainsCandidate(View v) { return sClockCandidatesContains(v); }
     static String clockDiagResName(View v) { return statusIconResName(v); }
     static String clockDiagParentChain(View v) { return statusIconParentChain(v); }
+    static boolean clockDiagReapplyMark(View v) {
+        return v instanceof TextView && rebuildMarkNow((TextView) v, true);
+    }
 
     private static void installStatusIconDrawHook() {
         if (sStatusIconDrawHooked) {

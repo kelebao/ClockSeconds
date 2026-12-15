@@ -275,6 +275,17 @@ final class ClockVisibilityDiag {
             tv.setTextScaleX(original);
             tv.requestLayout();
             tv.invalidate();
+            // Mark spans were sized while the clock was narrow; rebuild after the
+            // restored layout so prefix/suffix return to their normal size too.
+            tv.postDelayed(new Runnable() {
+                @Override public void run() {
+                    try {
+                        boolean applied = ClockSecondsModule.clockDiagReapplyMark(tv);
+                        XposedBridge.log(LOG_PREFIX + "SIC-CLOCK-FIT mark-reapply "
+                                + "applied=" + applied + " scale=" + tv.getTextScaleX());
+                    } catch (Throwable ignored) { }
+                }
+            }, 120L);
             int[] loc = new int[2];
             tv.getLocationOnScreen(loc);
             recordFit(tv, "restore", loc[0], tv.getWidth(), tv.getWidth(),
