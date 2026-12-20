@@ -266,6 +266,8 @@ public final class ModuleSettingsActivity extends Activity {
     private boolean mMarkCustomSyncing;
     private Switch mMarkColorSwitch;
     private boolean mCfgMarkColor;
+    private Switch mMarkHideWhenSecondsOffSwitch;
+    private boolean mCfgMarkHideWhenSecondsOff;
     private final android.os.Handler mMarkCustomHandler =
             new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable mMarkCustomCommit;
@@ -3294,6 +3296,7 @@ public final class ModuleSettingsActivity extends Activity {
         mCfgMarkCustom = ClockSecondsConfig.getMarkCustomText(getContentResolver());
         mCfgMarkCustomBefore = ClockSecondsConfig.getMarkCustomTextBefore(getContentResolver());
         mCfgMarkColor = ClockSecondsConfig.isMarkColorEnabled(getContentResolver());
+        mCfgMarkHideWhenSecondsOff = ClockSecondsConfig.isMarkHiddenWhenSecondsOff(getContentResolver());
 
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -3474,6 +3477,35 @@ public final class ModuleSettingsActivity extends Activity {
         });
         colorRow.addView(mMarkColorSwitch);
         card.addView(colorRow);
+
+        // vc811: 显秒关闭时隐藏前后缀内容页；默认关闭，保持旧行为。
+        LinearLayout hideRow = new LinearLayout(this);
+        hideRow.setOrientation(LinearLayout.HORIZONTAL);
+        hideRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams hideLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hideLp.topMargin = dp(10);
+        hideRow.setLayoutParams(hideLp);
+        TextView hideTitle = new TextView(this);
+        hideTitle.setText(R.string.settings_mark_hide_when_seconds_off);
+        hideTitle.setTextSize(13f);
+        hideTitle.setTextColor(text());
+        hideRow.addView(hideTitle);
+        View hideSpacer = new View(this);
+        hideSpacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+        hideRow.addView(hideSpacer);
+        mMarkHideWhenSecondsOffSwitch = new Switch(this);
+        mMarkHideWhenSecondsOffSwitch.setChecked(mCfgMarkHideWhenSecondsOff);
+        styleSwitch(mMarkHideWhenSecondsOffSwitch);
+        mMarkHideWhenSecondsOffSwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (mMarkSyncing) {
+                return;
+            }
+            mCfgMarkHideWhenSecondsOff = checked;
+            applyMarkConfig();
+        });
+        hideRow.addView(mMarkHideWhenSecondsOffSwitch);
+        card.addView(hideRow);
 
         // 自定义文字（仅选中「自定义」时显示）：输入即生效，失焦/收起输入法时提交。
         mMarkCustomRow = new LinearLayout(this);
@@ -3875,6 +3907,8 @@ public final class ModuleSettingsActivity extends Activity {
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_SUFFIX_MODE, mCfgMarkSuffixMode)
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_SIZE, mCfgMarkPercent)
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_COLOR, mCfgMarkColor ? 1 : 0)
+                .putExtra(ClockSecondsConfig.EXTRA_MARK_HIDE_WHEN_SECONDS_OFF,
+                        mCfgMarkHideWhenSecondsOff ? 1 : 0)
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_TEXT, custom)
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_TEXT_BEFORE, customBefore)
                 .putExtra(ClockSecondsConfig.EXTRA_MARK_PERIODS, periods);
@@ -3897,6 +3931,9 @@ public final class ModuleSettingsActivity extends Activity {
                         ClockSecondsConfig.MARK_SIZE_KEY, mCfgMarkPercent);
                 Settings.Secure.putInt(getContentResolver(),
                         ClockSecondsConfig.MARK_COLOR_KEY, mCfgMarkColor ? 1 : 0);
+                Settings.Secure.putInt(getContentResolver(),
+                        ClockSecondsConfig.MARK_HIDE_WHEN_SECONDS_OFF_KEY,
+                        mCfgMarkHideWhenSecondsOff ? 1 : 0);
                 Settings.Secure.putString(getContentResolver(),
                         ClockSecondsConfig.MARK_PERIODS_KEY, periods);
                 Settings.Secure.putString(getContentResolver(),
@@ -3953,6 +3990,12 @@ public final class ModuleSettingsActivity extends Activity {
                 mMarkColorSwitch.setChecked(mCfgMarkColor);
                 mMarkSyncing = false;
                 mMarkColorSwitch.setAlpha(alpha);
+            }
+            if (mMarkHideWhenSecondsOffSwitch != null) {
+                mMarkSyncing = true;
+                mMarkHideWhenSecondsOffSwitch.setChecked(mCfgMarkHideWhenSecondsOff);
+                mMarkSyncing = false;
+                mMarkHideWhenSecondsOffSwitch.setAlpha(alpha);
             }
             styleTab(mMarkTabPeriod, mCfgMarkMode == ClockSecondsConfig.MARK_MODE_PERIOD);
             styleTab(mMarkTabWeekday, mCfgMarkMode == ClockSecondsConfig.MARK_MODE_WEEKDAY);

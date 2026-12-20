@@ -294,4 +294,17 @@ public class ClockSecondsConfigTest {
         int out = ClockSecondsConfig.adaptColorForBackground(0xFF0000FF, 0xFFFFFFFF);
         assertTrue(contrastRatio(out, 0xFF000000) >= 3.0f);
     }
+
+    @Test
+    public void markHideWhenSecondsOff_defaultOff() {
+        assertFalse(ClockSecondsConfig.isMarkHiddenWhenSecondsOff(null));
+    }
+
+    @Test
+    public void shouldHideMarkWhenSecondsOff_truthTable() {
+        assertFalse(ClockSecondsConfig.shouldHideMarkWhenSecondsOff(false, false));
+        assertFalse(ClockSecondsConfig.shouldHideMarkWhenSecondsOff(false, true));
+        assertFalse(ClockSecondsConfig.shouldHideMarkWhenSecondsOff(true, true));
+        assertTrue(ClockSecondsConfig.shouldHideMarkWhenSecondsOff(true, false));
+    }
 }

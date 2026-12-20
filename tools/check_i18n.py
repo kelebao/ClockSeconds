@@ -12,7 +12,7 @@ Hard gates (exit non-zero on any failure):
      placeholders (%s, %1$s, %2$d, ...) as the base string.
   6. Every string referenced from code (R.string.*, excluding android.R.string)
      or XML (@string/* in layouts / manifest) is defined in base values.
-  7. README table row counts match across README.md and all docs/README_*.md files.
+  7. README table row counts match across README.md and all docs/i18n/README_*.md files.
 """
 import glob
 import os
@@ -180,9 +180,9 @@ def read_first_table_rows(lines):
 def check_readme_rows(root=ROOT):
     counts = {}
     paths = [os.path.join(root, 'README.md')] + sorted(
-        glob.glob(os.path.join(root, 'docs', 'README_*.md')))
+        glob.glob(os.path.join(root, 'docs', 'i18n', 'README_*.md')))
     if len(paths) != 21:
-        print('ERROR: expected README.md plus 20 docs/README_*.md files, found %d' % len(paths))
+        print('ERROR: expected README.md plus 20 docs/i18n/README_*.md files, found %d' % len(paths))
         return False
     for path in paths:
         with open(path, encoding='utf-8') as handle:

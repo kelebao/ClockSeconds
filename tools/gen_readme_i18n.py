@@ -6,8 +6,8 @@ Run:  python tools/gen_readme_i18n.py
 
 Outputs (repo root + docs/):
     README.md            (简体中文, bold at position 1, stays at root)
-    docs/README_EN.md    (English)
-    docs/README_zh-TW.md ... docs/README_ka.md
+    docs/i18n/README_EN.md    (English)
+    docs/i18n/README_zh-TW.md ... docs/i18n/README_ka.md
 
 Also (re)generates the module-repo copy at
     ../../deliverables/lsposed-repo/README.md
@@ -99,8 +99,8 @@ def lang_line(cur, base=''):
     简体中文 (README.md) stays at the repo root; every other language lives
     in docs/ next to each other.  Links therefore depend on where the
     current file lives:
-      * from the root README.md      -> docs/README_xx.md
-      * from docs/README_xx.md       -> README_yy.md (same dir)
+      * from the root README.md      -> docs/i18n/README_xx.md
+      * from docs/i18n/README_xx.md       -> README_yy.md (same dir)
       * from docs/ back to 简体中文  -> ../README.md
     """
     parts = []

@@ -118,20 +118,24 @@ def select_baseline(expected_vc, expected_vn, root=".", baseline_vc=None, baseli
     root = Path(root)
     if current_tag:
         _check_current_tag(current_tag, expected_vc, expected_vn, root)
-    previous = _scan_tags(expected_vc, expected_vn, root, current_tag)
 
     if bool(baseline_vc) != bool(baseline_vn):
         fail("baseline-version-code and baseline-version-name must be supplied together")
     if baseline_vc or baseline_vn:
+        # Explicit baselines are used for isolated tests and CI environments without tags.
+        # Do not scan repository tags in this mode: unrelated historical release tags must not
+        # invalidate a deliberately supplied baseline.
         baseline_vc, baseline_vn = str(baseline_vc), str(baseline_vn)
         _validate_pair(baseline_vc, baseline_vn)
         baseline = {"source": "explicit", "tag": "", "version_code": baseline_vc,
                     "version_name": baseline_vn}
-    elif previous:
-        baseline = {"source": "git-tag", "tag": previous[2], "version_code": str(previous[1]),
-                    "version_name": previous[0]}
     else:
-        fail("no trustworthy previous release tag found; pass --baseline-version-code/--baseline-version-name")
+        previous = _scan_tags(expected_vc, expected_vn, root, current_tag)
+        if previous:
+            baseline = {"source": "git-tag", "tag": previous[2], "version_code": str(previous[1]),
+                        "version_name": previous[0]}
+        else:
+            fail("no trustworthy previous release tag found; pass --baseline-version-code/--baseline-version-name")
 
     if int(expected_vc) <= int(baseline["version_code"]):
         fail("versionCode must increase: current %s <= baseline %s (%s)" % (

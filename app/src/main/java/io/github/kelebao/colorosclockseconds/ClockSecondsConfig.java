@@ -246,6 +246,8 @@ public static final String EFFECTIVE_SECONDS_KEY = "coloros_clock_seconds_effect
     public static final String EXTRA_MARK_TEXT_BEFORE = "markTextBefore";
     /** int extra：前后缀是否跟随时间颜色（0=关闭，1=开启）。 */
     public static final String EXTRA_MARK_COLOR = "markColor";
+    /** int extra：显秒关闭时是否隐藏时间前后缀内容页（0=关闭，1=开启）。 */
+    public static final String EXTRA_MARK_HIDE_WHEN_SECONDS_OFF = "markHideWhenSecondsOff";
 
     /** 设置页 → SystemUI 写入整份自定义任务列表（{@link #EXTRA_TASKS}）。 */
     /** 设置页把「任务进行中」提示文案推给模块（模块在 SystemUI 进程里弹 toast，用当前系统语言）。 */
@@ -1013,6 +1015,10 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
     /** 前后缀是否跟随时间颜色：渐变时整排一起渐变，单色时取时间颜色；默认关闭。 */
     public static final String MARK_COLOR_KEY = "coloros_clock_seconds_mark_color";
 
+    /** 显秒关闭时是否隐藏时间前后缀内容页：默认关闭，沿用旧行为。 */
+    public static final String MARK_HIDE_WHEN_SECONDS_OFF_KEY =
+            "coloros_clock_seconds_mark_hide_when_seconds_off";
+
     /** 时间前后缀排版：0=普通空格（默认），1=固定槽位内右贴后缀（实验性，仅后缀位置生效）。 */
     public static final String MARK_LAYOUT_KEY = "coloros_clock_seconds_mark_layout";
 
@@ -1390,6 +1396,33 @@ public static int getEffectiveSeconds(ContentResolver resolver) {
             Settings.Secure.putInt(resolver, MARK_COLOR_KEY, enabled ? 1 : 0);
         } catch (Throwable ignored) {
         }
+    }
+
+    /** 显秒关闭时是否隐藏时间前后缀内容页（默认关闭）。 */
+    public static boolean isMarkHiddenWhenSecondsOff(ContentResolver resolver) {
+        try {
+            return resolver != null
+                    && Settings.Secure.getInt(resolver, MARK_HIDE_WHEN_SECONDS_OFF_KEY, 0) == 1;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 写入「显秒关闭时隐藏内容页」开关。 */
+    public static void setMarkHiddenWhenSecondsOff(ContentResolver resolver, boolean enabled) {
+        if (resolver == null) {
+            return;
+        }
+        try {
+            Settings.Secure.putInt(resolver, MARK_HIDE_WHEN_SECONDS_OFF_KEY, enabled ? 1 : 0);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 纯函数：显秒主开关关闭且用户打开跟随开关时，前后缀内容页必须隐藏。 */
+    public static boolean shouldHideMarkWhenSecondsOff(boolean hideWhenSecondsOff,
+            boolean secondsEnabled) {
+        return hideWhenSecondsOff && !secondsEnabled;
     }
 
     /** 年月日显示格式：2026/12/5（两行日期绘制的原始文本）。 */

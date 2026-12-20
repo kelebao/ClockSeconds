@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ClockSeconds 状态栏图标上色回归脚本（配合 docs/防负优化-状态栏图标上色.md）。
+# ClockSeconds 状态栏图标上色回归脚本（配合 docs/specs/防负优化-状态栏图标上色.md）。
 #
 # 用途：读取设备心跳，或在竖屏/横屏通知栏与快捷设置里抓图，供人工比对。
 # 所需环境：PATH 中的 adb；若未给出 -s/ADB_SERIAL，必须有且只有一个已连接设备。

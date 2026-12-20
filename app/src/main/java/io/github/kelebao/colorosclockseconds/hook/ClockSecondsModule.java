@@ -201,6 +201,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     /** vc599: 时间「前面」位置的自定义文字（与 sMarkCustom 各自独立）。 */
     private static volatile String sMarkCustomBefore = "";
     private static volatile boolean sMarkColor = false;
+    /** vc811: 显秒关闭时隐藏前后缀内容页；默认关闭，保持旧行为。 */
+    private static volatile boolean sMarkHideWhenSecondsOff = false;
     /** 年月日文案按天缓存：秒级渲染每秒都调 DateFormat 会产生无谓分配。 */
     private static volatile int sMarkDateKey = -1;
     private static volatile String sMarkDateText = "";
@@ -604,9 +606,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (!sMarkLoaded && view != null && view.getContext() != null) {
                 loadMarkConfig(view.getContext());
             }
-            boolean hasDate = sMarkPrefixMode == ClockSecondsConfig.MARK_MODE_DATE
-                    || sMarkSuffixMode == ClockSecondsConfig.MARK_MODE_DATE;
-            if (!hasDate || sMarkDateText == null) return 0;
+            if (!StackedDateWidthGate.active(sMarkOn, sMarkHideWhenSecondsOff,
+                    sSecondsEnabled, sMarkPrefixMode, sMarkSuffixMode)) return 0;
+            if (sMarkDateText == null) return 0;
             String dateText = sMarkDateText;
             int slash = dateText.indexOf('/');
             if (slash <= 0 || slash + 1 >= dateText.length()) return 0;
@@ -642,9 +644,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             if (!sMarkLoaded && view != null && view.getContext() != null) {
                 loadMarkConfig(view.getContext());
             }
-            boolean hasDate = sMarkPrefixMode == ClockSecondsConfig.MARK_MODE_DATE
-                    || sMarkSuffixMode == ClockSecondsConfig.MARK_MODE_DATE;
-            if (!hasDate || sMarkDateText == null) return 0;
+            if (!StackedDateWidthGate.active(sMarkOn, sMarkHideWhenSecondsOff,
+                    sSecondsEnabled, sMarkPrefixMode, sMarkSuffixMode)) return 0;
+            if (sMarkDateText == null) return 0;
             String dateText = sMarkDateText;
             int slash = dateText.indexOf('/');
             if (slash <= 0 || slash + 1 >= dateText.length()) return 0;
@@ -664,6 +666,30 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             return Math.max(0, Math.round(timeWidth + dateWidth + safety));
         } catch (Throwable ignored) {
             return 0;
+        }
+    }
+
+    /** 配置关掉内容页后主动重测，清掉上一次被年月日桥撑大的 measuredWidth。 */
+    private static void requestClockLayoutRefresh() {
+        List<TextView> targets = new ArrayList<>();
+        TextView clock = sClockView;
+        if (clock != null) targets.add(clock);
+        synchronized (CONFIGURED) {
+            for (TextView v : CONFIGURED) {
+                if (v != null && !targets.contains(v)) targets.add(v);
+            }
+        }
+        synchronized (QS_CONFIGURED) {
+            for (TextView v : QS_CONFIGURED) {
+                if (v != null && !targets.contains(v)) targets.add(v);
+            }
+        }
+        for (TextView v : targets) {
+            try {
+                v.requestLayout();
+                v.invalidate();
+            } catch (Throwable ignored) {
+            }
         }
     }
 
@@ -1852,6 +1878,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             String state;
             if (!sMarkOn) {
                 state = "off";
+            } else if (ClockSecondsConfig.shouldHideMarkWhenSecondsOff(
+                    sMarkHideWhenSecondsOff, sSecondsEnabled)) {
+                state = "hidden_by_seconds";
             } else if (loaded < 0 || applied < 0 || clockPx <= 0) {
                 state = "no_mark";
             } else if (loaded != settingsPercent) {
@@ -1865,6 +1894,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             }
             o.put("state", state);
             o.put("on", sMarkOn);
+            o.put("hideWhenSecondsOff", sMarkHideWhenSecondsOff);
             o.put("mode", sMarkMode);
             o.put("position", sMarkPosition);
             o.put("prefixMode", sMarkPrefixMode);
@@ -2200,10 +2230,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         int markEnd2 = -1;
         String text;
         if (!sMarkLoaded) loadMarkConfig(view.getContext());
+        boolean markHiddenBySeconds = ClockSecondsConfig.shouldHideMarkWhenSecondsOff(
+                sMarkHideWhenSecondsOff, sSecondsEnabled);
         String prefixLabel = suffix.isEmpty() && !dateClock && !qs && sMarkOn
-                ? markLabelForMode(sMarkPrefixMode, true) : "";
+                && !markHiddenBySeconds ? markLabelForMode(sMarkPrefixMode, true) : "";
         String suffixLabel = suffix.isEmpty() && !dateClock && !qs && sMarkOn
-                ? markLabelForMode(sMarkSuffixMode, false) : "";
+                && !markHiddenBySeconds ? markLabelForMode(sMarkSuffixMode, false) : "";
         if (!prefixLabel.isEmpty() || !suffixLabel.isEmpty()) {
             String beforePart = prefixLabel.isEmpty() ? "" : prefixLabel + " ";
             String afterPart = suffixLabel.isEmpty() ? "" : " " + suffixLabel;
@@ -7139,6 +7171,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             sMarkCustom = ClockSecondsConfig.getMarkCustomText(cr);
             sMarkCustomBefore = ClockSecondsConfig.getMarkCustomTextBefore(cr);
             sMarkColor = ClockSecondsConfig.isMarkColorEnabled(cr);
+            sMarkHideWhenSecondsOff = ClockSecondsConfig.isMarkHiddenWhenSecondsOff(cr);
         } catch (Throwable ignored) {
             // 读不到就保持上一次的值（首次失败则维持关闭 + 兜底文案），不影响时钟本身。
         }
@@ -10204,8 +10237,12 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                         ClockSecondsConfig.EXTRA_MARK_TEXT_BEFORE));
                                 ClockSecondsConfig.setMarkColorEnabled(cr, intent.getIntExtra(
                                         ClockSecondsConfig.EXTRA_MARK_COLOR, 0) == 1);
+                                ClockSecondsConfig.setMarkHiddenWhenSecondsOff(cr,
+                                        intent.getIntExtra(ClockSecondsConfig
+                                                .EXTRA_MARK_HIDE_WHEN_SECONDS_OFF, 0) == 1);
                                 sMarkLoaded = false;   // 下次渲染按新的内容 / 位置 / 字号重建
                                 refreshClockNow();
+                                requestClockLayoutRefresh();
                             } else if (ClockSecondsConfig.ACTION_SET_HOUR_COLOR_ENABLED.equals(action)) {
                                 ClockSecondsConfig.setHourColorEnabled(cr, intent.getIntExtra(
                                         ClockSecondsConfig.EXTRA_ENABLED, 1) == 1);
@@ -10511,11 +10548,13 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                             || ClockSecondsConfig.MARK_SUFFIX_MODE_KEY.equals(key)
                                             || ClockSecondsConfig.MARK_SIZE_KEY.equals(key)
                                             || ClockSecondsConfig.MARK_COLOR_KEY.equals(key)
+                                            || ClockSecondsConfig.MARK_HIDE_WHEN_SECONDS_OFF_KEY.equals(key)
                                             || ClockSecondsConfig.MARK_CUSTOM_KEY.equals(key)) {
                                         // 前后缀排版 / 位置 / 字号 / 自定义文字被外部直写（adb / 测试）：
                                         // 重读配置并立即重写时钟。
                                         sMarkLoaded = false;
                                         refreshClockNow();
+                                        requestClockLayoutRefresh();
                                     }
                                 } catch (Throwable ignored2) {
                                     // 同步失败不影响系统
@@ -10540,6 +10579,8 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                                 ClockSecondsConfig.MARK_SIZE_KEY), false, sSecureObserver);
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
                                 ClockSecondsConfig.MARK_COLOR_KEY), false, sSecureObserver);
+                        ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
+                                ClockSecondsConfig.MARK_HIDE_WHEN_SECONDS_OFF_KEY), false, sSecureObserver);
                         ocr.registerContentObserver(android.provider.Settings.Secure.getUriFor(
                                 ClockSecondsConfig.MARK_CUSTOM_KEY), false, sSecureObserver);
                     } catch (Throwable ignored2) {
@@ -10585,6 +10626,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
         publishEffectiveSeconds(cr);
         refreshClockNow();
+        requestClockLayoutRefresh();
     }
 
     /**
@@ -13983,5 +14025,25 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
             } catch (Throwable ignored) {
             }
         }
+    }
+}
+
+/**
+ * 年月日测宽桥门控（纯函数，独立于 Xposed 类，便于 JVM 单测）。
+ *
+ * <p>槽位可以保留，但内容页被总开关关闭、或被「显秒关闭时隐藏内容页」隐藏时，
+ * 不能继续按年月日撑宽，否则纯时间文本旁边会留下大片空白。</p>
+ */
+final class StackedDateWidthGate {
+    private StackedDateWidthGate() {
+    }
+
+    static boolean active(boolean markOn, boolean hideWhenSecondsOff,
+            boolean secondsEnabled, int prefixMode, int suffixMode) {
+        if (!markOn) return false;
+        if (ClockSecondsConfig.shouldHideMarkWhenSecondsOff(
+                hideWhenSecondsOff, secondsEnabled)) return false;
+        return prefixMode == ClockSecondsConfig.MARK_MODE_DATE
+                || suffixMode == ClockSecondsConfig.MARK_MODE_DATE;
     }
 }
