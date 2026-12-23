@@ -6335,7 +6335,21 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
      * @param allowShadeTransition vc383：面板下拉/展开过程中也允许写秒，
      *        即使视图尚未达到 live（alpha<51、尚未完全 laidOut）。只对 shade 角色放开。
      */
+    /** 诊断实测：同一秒多个钩子重复进入 writeTime，每次重建 Span/Shader 并触发测量绘制。 */
+    private static final java.util.WeakHashMap<TextView, Long> LAST_WRITE_AT =
+            new java.util.WeakHashMap<TextView, Long>();
+
     private static void writeTime(TextView view, boolean allowShadeTransition) {
+        if (view != null && !sForceRewrite) {
+            long now = SystemClock.uptimeMillis();
+            synchronized (LAST_WRITE_AT) {
+                Long last = LAST_WRITE_AT.get(view);
+                if (last != null && now - last.longValue() < 850L) {
+                    return;
+                }
+                LAST_WRITE_AT.put(view, now);
+            }
+        }
         // 面板/大钟在展开收起动画里会被缩放，动画期间每次 setText 都会让动画重新测量 → 视觉抖动。
         // 检测到尺寸正在剧烈变化就跳过这一帧写入（动画结束尺寸稳定后自然恢复）。
         // vc383：QS ticker 的过渡写入不受该限制，否则下拉全程都不走秒。
