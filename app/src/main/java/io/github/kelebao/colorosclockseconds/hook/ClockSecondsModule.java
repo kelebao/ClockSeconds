@@ -722,6 +722,17 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final java.util.Set<String> sClockMeasureCandidates =
             new java.util.HashSet<>();
 
+    private static final java.util.WeakHashMap<Class<?>, Boolean> CLOCK_MEASURE_CLASS_CACHE =
+            new java.util.WeakHashMap<Class<?>, Boolean>();
+
+    private static boolean isClockMeasureCandidateClass(Class<?> cls) {
+        Boolean cached = CLOCK_MEASURE_CLASS_CACHE.get(cls);
+        if (cached != null) return cached.booleanValue();
+        boolean result = isClockMeasureCandidateClass(cls.getName());
+        CLOCK_MEASURE_CLASS_CACHE.put(cls, Boolean.valueOf(result));
+        return result;
+    }
+
     private static boolean isClockMeasureCandidateClass(String name) {
         if (name == null) return false;
         return name.endsWith(".StatClock") || name.endsWith(".MiuiClock")
@@ -737,7 +748,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                             || param.args.length == 0) return;
                     TextView view = (TextView) param.thisObject;
                     if (!sClockMeasureHookEnabled || sSkipMeasureHookOnce) return;
-                    if (!isClockMeasureCandidateClass(view.getClass().getName())) return;
+                    if (!isClockMeasureCandidateClass(view.getClass())) return;
                     int target = stackedDateTargetWidth(view);
                     if (target <= 0) return;
                     int oldSpec = ((Integer) param.args[0]).intValue();
@@ -6341,13 +6352,23 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
 
     private static void writeTime(TextView view, boolean allowShadeTransition) {
         if (view != null && !sForceRewrite) {
-            long now = SystemClock.uptimeMillis();
+            // 系统整分(:00)或转场会把时钟文本洗成纯 HH:mm；此时必须立即补回秒和渐变，
+            // 不能被 850ms 节流挡住。只在“已经是我们写过的带渐变文本”时节流重复写。
+            CharSequence cur = view.getText();
+            boolean ours = cur instanceof android.text.Spanned
+                    && ((android.text.Spanned) cur).getSpans(0, cur.length(),
+                            GradientTextSpan.class).length > 0;
             synchronized (LAST_WRITE_AT) {
-                Long last = LAST_WRITE_AT.get(view);
-                if (last != null && now - last.longValue() < 850L) {
-                    return;
+                if (ours) {
+                    long now = SystemClock.uptimeMillis();
+                    Long last = LAST_WRITE_AT.get(view);
+                    if (last != null && now - last.longValue() < 850L) {
+                        return;
+                    }
+                    LAST_WRITE_AT.put(view, now);
+                } else {
+                    LAST_WRITE_AT.put(view, SystemClock.uptimeMillis());
                 }
-                LAST_WRITE_AT.put(view, now);
             }
         }
         // 面板/大钟在展开收起动画里会被缩放，动画期间每次 setText 都会让动画重新测量 → 视觉抖动。
@@ -11023,8 +11044,9 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
     private static final int SIC_CLASS_EXCLUDED = 5;
     /** vc748: 仅测试包：每个新状态图标第一次绘制打印一次分类现场。 */
     private static final WeakIdentitySet<View> SIC_NEW_DRAW_LOGGED = new WeakIdentitySet<View>();
-    private static final WeakHashMap<View, Integer> STATUS_ICON_DRAW_CLASS =
-            new WeakHashMap<View, Integer>();
+    /** vc814: 每帧按 View 身份查表，避免同步锁与 equals/hashCode 开销；不改变钩子覆盖范围。 */
+    private static final WeakIdentityMap<View, Integer> STATUS_ICON_DRAW_CLASS =
+            new WeakIdentityMap<View, Integer>();
     private static final WeakHashMap<View, Bitmap[]> STATUS_ICON_SCRATCH =
             new WeakHashMap<View, Bitmap[]>();
     private static final ThreadLocal<int[]> STATUS_ICON_PIXELS = new ThreadLocal<int[]>();
@@ -11097,6 +11119,10 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
         }
     }
 
+    private static final ThreadLocal<int[]> SIC_LOC = new ThreadLocal<int[]>() {
+        @Override protected int[] initialValue() { return new int[2]; }
+    };
+
     private static void handleStatusIconDraw(XC_MethodHook.MethodHookParam param) {
         if (Boolean.TRUE.equals(STATUS_ICON_DRAW_BYPASS.get())) return;
         try {
@@ -11134,7 +11160,7 @@ public final class ClockSecondsModule implements IXposedHookLoadPackage {
                 sStatusIconDrawCheapSkips++;
                 return;
             }
-            int[] loc = new int[2];
+            int[] loc = SIC_LOC.get();
             v.getLocationOnScreen(loc);
             if (loc[1] < -8 || loc[1] > 300) {
                 sStatusIconDrawCheapSkips++;
