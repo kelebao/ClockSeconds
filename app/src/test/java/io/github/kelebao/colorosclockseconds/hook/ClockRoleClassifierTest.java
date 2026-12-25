@@ -247,4 +247,20 @@ public class ClockRoleClassifierTest {
         assertEquals(ClockRoleClassifier.Role.NONE, r.role);
         assertFalse(r.writable);
     }
+
+    @Test
+    public void mediaProgressTimeIsNeverAClock() {
+        ClockViewFacts f = live("media_progress_time", "android.widget.TextView", "02:30")
+                .windowType(2030)
+                .shadeWindow(true)
+                .insideShade(true)
+                .textSizeSp(22f)
+                .hasQsName(true)
+                .parentChain("com.android.systemui.media.MediaControlView media_session seekbar progress")
+                .build();
+        ClockRoleClassifier.Result r = ClockRoleClassifier.classify(f, parse("02:30"), false);
+        assertEquals(ClockRoleClassifier.Role.NONE, r.role);
+        assertFalse(r.writable);
+        assertTrue(r.reasons.contains("media-control"));
+    }
 }

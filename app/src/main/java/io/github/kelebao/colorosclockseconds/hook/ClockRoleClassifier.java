@@ -99,6 +99,15 @@ public final class ClockRoleClassifier {
             return result(Role.STATUS_BAR, 100, live, reasons);
         }
 
+        // vc815: 媒体进度/时长/seek 控件绝不是时钟，直接排除（避免 MM:SS 被追加当前秒）。
+        if (containsAny(chain, "media", "seek", "progress", "duration", "elapsed",
+                "playback", "media_session", "player", "music", "audio")
+                || containsAny(lower(f.resourceName), "media", "seek", "progress",
+                        "duration", "elapsed", "playback", "player", "music", "audio")) {
+            reasons.add("media-control");
+            return result(Role.NONE, 0, false, reasons);
+        }
+
         if (shade) {
             boolean qsStrong = f.hasQsName || f.textSizeSp >= 20f
                     || containsAny(chain, "qs", "controlcenter", "quick", "notificationheader");
